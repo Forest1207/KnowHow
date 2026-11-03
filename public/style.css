@@ -4731,3 +4731,20 @@ body.mac-file-open {
 }
 
 .identify-match{display:inline-flex;width:max-content;margin-top:4px;padding:2px 7px;border-radius:5px;background:#0a84ff14;color:#0a84ff;font-size:11px}
+
+.mac-file-toolbar{flex:none;display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--bg)}
+.mac-file-toolbar input{flex:1;height:28px;padding:4px 10px;border-radius:7px;font-size:12px;background:var(--side);border-color:transparent}
+.mac-file-add{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;padding:0;background:var(--soft)}
+.mac-file-add svg{width:16px;height:16px}
+.mac-file-main{padding:0;display:flex;flex-direction:column}
+.mac-file-table{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}
+.mac-file-table th{position:sticky;top:0;background:var(--bg);color:var(--muted);font-weight:500;text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}
+.mac-file-table th:first-child{width:55%}.mac-file-table th:nth-child(2){width:20%}.mac-file-table th:last-child{width:25%}
+.mac-file-row{border-bottom:1px solid var(--line)}
+.mac-file-row td{padding:7px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mac-file-row:hover{background:var(--soft)}
+.mac-file-row.selected{background:#0a84ff1a}
+.mac-file-name{display:flex;align-items:center;gap:8px;min-width:0}
+.mac-file-icon{display:inline-flex;flex:none}.mac-file-icon svg{width:17px;height:17px;color:var(--muted)}
+.mac-file-empty{padding:38px 16px;text-align:center;color:var(--muted);font-size:12px}
+.mac-file-main.is-over{outline:2px dashed #0a84ff;outline-offset:-8px;background:#0a84ff0a}

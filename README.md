@@ -74,3 +74,5 @@ A PDF attachment exposes **检索文献信息** in an item's attachment list. Up
 
 Attachment previews open as a macOS-style floating window with traffic lights: red closes the reader, yellow returns to the library, and green toggles full screen. PDFs render page by page to a canvas; images render on a canvas from decoded pixels. Bytes are never given a document URL.
 
+Attachment upload uses a Finder-like **最近使用** panel: recent library attachments are listed with name, kind and date; selecting one opens it, while the **+** button or a drop adds a new local file. The operating system's file chooser still appears after **+**, because a web page cannot restyle it.
+
