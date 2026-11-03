@@ -3927,39 +3927,39 @@ body[data-view=notes] .composer-dock {
   padding: 16px;
 }
 
+/* Outline after Typora: indentation shows the level, long headings wrap, the current one is bold.
+   Collapse toggles appear only while hovering a row that has children. */
 .note-outline {
-  padding: 8px 8px 16px;
+  padding: 10px 10px 16px;
 }
 
 .note-outline-row {
   display: flex;
-  align-items: center;
-  gap: 2px;
+  align-items: flex-start;
   min-width: 0;
-  border-radius: var(--radius-xs);
-}
-
-.note-outline-row:hover {
-  background: var(--soft);
-}
-
-.note-outline-row.active {
-  background: var(--selected);
 }
 
 .sidebar .note-outline-toggle,
 .note-outline-spacer {
-  flex: 0 0 18px;
-  width: 18px;
-  height: 18px;
+  flex: 0 0 14px;
+  width: 14px;
+  height: 26px;
 }
 
 .sidebar .note-outline-toggle {
   display: grid;
   place-items: center;
   padding: 0;
-  border-radius: 4px;
+  border-radius: 0;
+  background: none;
   color: var(--muted);
+  opacity: 0;
+}
+
+.note-outline-row:hover .note-outline-toggle,
+.sidebar .note-outline-toggle.collapsed,
+.sidebar .note-outline-toggle:focus-visible {
+  opacity: 1;
 }
 
 .sidebar .note-outline-toggle::before {
@@ -3980,29 +3980,33 @@ body[data-view=notes] .composer-dock {
   background: none;
   color: var(--ink);
 }
+
 .sidebar .note-outline-item {
   flex: 1;
   min-width: 0;
-  text-align: left;
-  padding: 5px 6px;
+  padding: 3px 4px;
   border-radius: 0;
   background: none;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  color: var(--ink);
   font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
-.sidebar .note-outline-item:hover,
+.sidebar .note-outline-item:hover {
+  background: none;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .sidebar .note-outline-row.active .note-outline-item {
   background: none;
+  font-weight: var(--weight-strong);
 }
-
-.sidebar .note-outline-h1 { font-weight: var(--weight-strong); }
-.sidebar .note-outline-h2 { font-weight: var(--weight-medium); }
-.sidebar .note-outline-h4,
-.sidebar .note-outline-h5,
-.sidebar .note-outline-h6 { color: var(--muted); }
 
 .sidebar .note-item.menu-open {
   outline: 2px solid var(--line);
@@ -4062,6 +4066,40 @@ body[data-view=notes] .composer-dock {
   height: 1px;
   margin: 4px 6px;
   background: var(--line);
+}
+
+.note-context-item.checked .note-context-hint {
+  color: var(--ink);
+}
+
+/* Submenus open to the right on hover or ArrowRight; they flip left and shift up to stay on screen. */
+.note-context-group {
+  position: relative;
+}
+
+.note-context-arrow {
+  color: var(--muted);
+}
+
+.note-context-submenu {
+  position: absolute;
+  top: -6px;
+  left: calc(100% + 4px);
+  display: none;
+  min-width: 180px;
+}
+
+.note-context-group.open>.note-context-submenu {
+  display: grid;
+}
+
+.note-context-group.open>.has-sub {
+  background: var(--selected);
+}
+
+.flip .note-context-submenu {
+  left: auto;
+  right: calc(100% + 4px);
 }
 
 

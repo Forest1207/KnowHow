@@ -212,14 +212,14 @@ function noteCaretFromPoint(e,node,src){try{const r=document.caretRangeFromPoint
 function noteBlockClass(src){return 'note-input note-input-'+noteLineType(src.split('\n')[0])+(/^#{1,6}\s/.test(src)?' note-input-h'+src.match(/^#+/)[0].length:'')}
 function fitNoteInput(t){if(!t.style)return;t.style.height='auto';t.style.height=t.scrollHeight+'px'}
 function renderNoteBody(){
- const page=$('#notePage');if(!page||!noteDraft)return;page.replaceChildren();
- if(noteSource){const t=el('textarea','note-source');t.value=noteJoin(noteDraft.blocks);t.spellcheck=false;t.setAttribute('aria-label','Markdown 源代码');t.oninput=()=>{noteDraft.blocks=[t.value];noteChanged()};t.onkeydown=e=>noteShortcut(e,t);page.append(t);t.focus?.();return}
+ const page=$('#notePage');if(!page||!noteDraft)return;page.replaceChildren();noteInput=null;page.oncontextmenu=openNoteEditMenu;
+ if(noteSource){const t=el('textarea','note-source');noteInput=t;t.value=noteJoin(noteDraft.blocks);t.spellcheck=false;t.setAttribute('aria-label','Markdown 源代码');t.oninput=()=>{noteDraft.blocks=[t.value];noteChanged()};t.onkeydown=e=>noteShortcut(e,t);page.append(t);t.focus?.();return}
  let focusInput=null;
  noteDraft.blocks.forEach((src,i)=>{
-  if(i===noteDraft.active){const t=el('textarea',noteBlockClass(src));t.value=src;t.rows=1;t.spellcheck=false;t.placeholder=noteDraft.blocks.length===1?'开始书写… 支持 Markdown：# 标题、- 列表、> 引用、``` 代码':'';t.setAttribute('aria-label','编辑段落 Markdown');t.oninput=()=>{noteDraft.blocks[i]=t.value;t.className=noteBlockClass(t.value);fitNoteInput(t);noteChanged()};t.onkeydown=e=>noteKey(e,t,i);t.addEventListener('compositionstart',()=>noteDraft&&(noteDraft.composing=true));t.addEventListener('compositionend',()=>noteDraft&&(noteDraft.composing=false));t.onblur=()=>{setTimeout(()=>{if(noteDraft&&noteDraft.active===i&&$('#notePage')?.contains?.(t)&&document.activeElement!==t)leaveNoteBlock()},0)};page.append(t);focusInput=t;return}
+  if(i===noteDraft.active){const t=el('textarea',noteBlockClass(src));t.value=src;t.rows=1;t.spellcheck=false;t.placeholder=noteDraft.blocks.length===1?'开始书写… 支持 Markdown：# 标题、- 列表、> 引用、``` 代码':'';t.setAttribute('aria-label','编辑段落 Markdown');t.oninput=()=>{noteDraft.blocks[i]=t.value;t.className=noteBlockClass(t.value);fitNoteInput(t);noteChanged()};t.onkeydown=e=>noteKey(e,t,i);t.addEventListener('compositionstart',()=>noteDraft&&(noteDraft.composing=true));t.addEventListener('compositionend',()=>noteDraft&&(noteDraft.composing=false));t.onblur=()=>{setTimeout(()=>{if(noteDraft&&!noteMenu?.editor&&noteDraft.active===i&&$('#notePage')?.contains?.(t)&&document.activeElement!==t)leaveNoteBlock()},0)};page.append(t);focusInput=noteInput=t;return}
   const node=noteDraft.blocks.length===1&&!src.trim()?el('p','note-placeholder','开始书写… 支持 Markdown：# 标题、- 列表、> 引用、``` 代码'):noteBlockView(src,i);node.classList?.add?.('note-block');if(node.dataset)node.dataset.block=String(i);node.onmousedown=e=>{if(e.target?.closest?.('a')&&(e.ctrlKey||e.metaKey))return;e.preventDefault();activateNoteBlock(i,noteCaretFromPoint(e,node,src))};page.append(node)
  });
- const tail=el('div','note-tail');tail.setAttribute('aria-hidden','true');tail.onmousedown=e=>{e.preventDefault();const last=noteDraft.blocks.length-1;if(noteDraft.blocks[last].trim()){noteDraft.blocks.push('');activateNoteBlock(last+1,0)}else activateNoteBlock(last,0)};page.append(tail);
+ const tail=el('div','note-tail');tail.setAttribute('aria-hidden','true');tail.onmousedown=e=>{e.preventDefault();if(e.button===2)return;const last=noteDraft.blocks.length-1;if(noteDraft.blocks[last].trim()){noteDraft.blocks.push('');activateNoteBlock(last+1,0)}else activateNoteBlock(last,0)};page.append(tail);
  if(focusInput){fitNoteInput(focusInput);focusInput.focus?.();focusInput.setSelectionRange?.(noteDraft.caret,noteDraft.caret)}
 }
 function noteWrap(t,before,after=before,placeholder=''){const a=t.selectionStart,b=t.selectionEnd,sel=t.value.slice(a,b)||placeholder;t.value=t.value.slice(0,a)+before+sel+after+t.value.slice(b);t.setSelectionRange?.(a+before.length,a+before.length+sel.length);t.oninput?.()}
@@ -314,7 +314,7 @@ function drawNoteOutline(){
  heads.forEach((h,k)=>{
   if(h.level>hideBelow)return;hideBelow=Infinity;
   const key=h.level+':'+h.text,parent=heads[k+1]?.level>h.level,collapsed=parent&&noteOutlineCollapsed.has(key);
-  const row=el('div','note-outline-row'+(h.index===noteOutlineActive?' active':''));if(row.style)row.style.paddingLeft=(4+(h.level-min)*16)+'px';
+  const row=el('div','note-outline-row'+(h.index===noteOutlineActive?' active':''));if(row.style)row.style.paddingLeft=((h.level-min)*16)+'px';
   if(parent){const toggle=btn('',()=>{collapsed?noteOutlineCollapsed.delete(key):noteOutlineCollapsed.add(key);drawNoteOutline()},'note-outline-toggle'+(collapsed?' collapsed':''));toggle.setAttribute('aria-label',(collapsed?'展开 ':'折叠 ')+h.text);toggle.setAttribute('aria-expanded',String(!collapsed));row.append(toggle)}else row.append(el('span','note-outline-spacer'));
   const item=btn(h.text,()=>scrollToNoteBlock(h.index),'note-outline-item note-outline-h'+h.level);item.title=h.text;if(h.index===noteOutlineActive)item.setAttribute('aria-current','location');row.append(item);box.append(row);
   if(collapsed)hideBelow=h.level
@@ -330,21 +330,78 @@ function drawNoteItems(){
 }
 // Right-click menu on the file list. One floating menu; closes on outside click, Escape, scroll or re-render.
 let noteMenu=null;
-function closeNoteMenu(){if(!noteMenu)return;noteMenu.host?.classList?.remove?.('menu-open');noteMenu.node.remove?.();document.removeEventListener?.('mousedown',noteMenu.outside,true);noteMenu=null}
+function closeNoteMenu(){if(!noteMenu)return;noteMenu.host?.classList?.remove?.('menu-open');noteMenu.node.remove?.();document.removeEventListener?.('mousedown',noteMenu.outside,true);const restore=noteMenu.restore;noteMenu=null;restore?.()}
 function noteBody(n){return n.id===noteDraft?.id?noteDraft.body:n.body}
+// Menu rows: plain items, separators and hover/ArrowRight submenus. Items close the menu before acting.
+function noteMenuItem(label,fn,{disabled=false,danger=false,hint='',checked}={}){const b=btn('',()=>{closeNoteMenu();fn()},'note-context-item'+(danger?' danger':'')+(checked?' checked':''));b.setAttribute('role',checked===undefined?'menuitem':'menuitemradio');if(checked!==undefined)b.setAttribute('aria-checked',String(checked));b.onmousedown=e=>e.preventDefault?.();append(b,el('span','',label),(hint||checked)&&el('span','note-context-hint',checked?'✓':hint));if(disabled){b.disabled=true;b.dataset.uiDisabled='true'}return b}
+function noteMenuSep(){const d=el('div','note-context-separator');d.setAttribute('role','separator');return d}
+function noteSubMenu(label,rows){const group=el('div','note-context-group'),sub=el('div','note-context-menu note-context-submenu'),b=btn('',()=>openNoteSub(group),'note-context-item has-sub');sub.setAttribute('role','menu');sub.setAttribute('aria-label',label);b.setAttribute('role','menuitem');b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded','false');b.onmousedown=e=>e.preventDefault?.();append(b,el('span','',label),el('span','note-context-arrow','›'));b.noteSub=sub;sub.noteGroup=group;append(sub,...rows.filter(Boolean));append(group,b,sub);group.onmouseenter=()=>openNoteSub(group);group.onmouseleave=()=>closeNoteSub(group);return group}
+function noteMenuRows(box){return [...box.children].map(c=>/\bnote-context-group\b/.test(c.className)?c.children[0]:c).filter(c=>c.tagName?.toLowerCase()==='button'&&!c.disabled)}
+function openNoteSub(group){const root=noteMenu?.node;if(!root)return;for(const g of root.children)if(g!==group&&/\bopen\b/.test(g.className))closeNoteSub(g);group.classList?.add?.('open');group.children[0].setAttribute('aria-expanded','true');const sub=group.children[1];if(!sub.style)return;sub.style.top='';const r=sub.getBoundingClientRect?.(),vh=globalThis.innerHeight||800;if(r)sub.style.top=(-6+Math.max(8-r.top,Math.min(0,vh-8-r.bottom)))+'px'}
+function closeNoteSub(group){group.classList?.remove?.('open');group.children[0]?.setAttribute?.('aria-expanded','false')}
+// Show a built menu at the pointer (or under anchor for keyboard-opened menus), clamped to the viewport.
+function showNoteMenu(menu,e,anchor,extra={}){
+ document.body.append(menu);
+ const box=anchor?.getBoundingClientRect?.(),x=e.clientX||box?.left||0,y=e.clientY||box?.bottom||0,w=menu.offsetWidth||220,h=menu.offsetHeight||260,vw=globalThis.innerWidth||1280,vh=globalThis.innerHeight||800;
+ if(menu.style){menu.style.left=Math.max(8,Math.min(x,vw-w-8))+'px';menu.style.top=Math.max(8,Math.min(y,vh-h-8))+'px'}
+ if(Math.min(x,vw-w-8)+w*2+8>vw)menu.classList?.add?.('flip');
+ const outside=ev=>{if(!menu.contains?.(ev.target))closeNoteMenu()};noteMenu={node:menu,outside,...extra};document.addEventListener?.('mousedown',outside,true);
+ menu.onkeydown=ev=>{
+  const open=[...menu.children].find(g=>/\bopen\b/.test(g.className)),level=open&&open.children[1].contains?.(document.activeElement)?open.children[1]:menu,items=noteMenuRows(level),at=items.indexOf(document.activeElement),cur=items[at];
+  if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){ev.preventDefault();items[(at+(ev.key==='ArrowDown'?1:-1)+items.length)%items.length]?.focus?.()}
+  else if(cur?.noteSub&&['ArrowRight','Enter',' '].includes(ev.key)){ev.preventDefault();openNoteSub(cur.noteSub.noteGroup);noteMenuRows(cur.noteSub)[0]?.focus?.()}
+  else if(level!==menu&&(ev.key==='ArrowLeft'||ev.key==='Escape')){ev.preventDefault();closeNoteSub(open);open.children[0].focus?.()}
+  else if(ev.key==='Escape'){ev.preventDefault();closeNoteMenu();extra.host?.focus?.()}
+  else if(ev.key==='Tab')closeNoteMenu()
+ };
+ noteMenuRows(menu)[0]?.focus?.()
+}
 function openNoteMenu(e,n,host){
  closeNoteMenu();const menu=el('div','note-context-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label',n?'笔记操作：'+noteTitle(noteBody(n)):'笔记操作');
- const item=(label,fn,{disabled=false,danger=false,hint=''}={})=>{const b=btn('',()=>{closeNoteMenu();fn()},'note-context-item'+(danger?' danger':''));b.setAttribute('role','menuitem');append(b,el('span','',label),hint&&el('span','note-context-hint',hint));if(disabled){b.disabled=true;b.dataset.uiDisabled='true'}return b},sep=()=>{const d=el('div','note-context-separator');d.setAttribute('role','separator');return d};
- const empty=n&&!noteBody(n).trim(),unsaved=n&&n.id===noteDraft?.id&&noteDraft.isNew&&!noteDraft.dirty;
+ const item=noteMenuItem,sep=noteMenuSep,empty=n&&!noteBody(n).trim(),unsaved=n&&n.id===noteDraft?.id&&noteDraft.isNew&&!noteDraft.dirty;
  if(n)append(menu,item('打开',()=>switchNote(n.id),{disabled:n.id===noteDraft?.id}),sep());
  menu.append(item('新建笔记',newNote));
  if(n)append(menu,item('创建副本',()=>duplicateNote(n),{disabled:empty}),sep(),item('复制 Markdown',()=>copyNoteText(n),{disabled:empty}),item('导出为 .md 文件',()=>exportNoteFile(n),{disabled:empty}),sep(),item(unsaved?'丢弃空白笔记':'删除',()=>deleteNote(n),{danger:true}));
- document.body.append(menu);host?.classList?.add?.('menu-open');
- const box=host?.getBoundingClientRect?.(),x=e.clientX||box?.left||0,y=e.clientY||box?.bottom||0,w=menu.offsetWidth||220,h=menu.offsetHeight||260,vw=globalThis.innerWidth||1280,vh=globalThis.innerHeight||800;
- if(menu.style){menu.style.left=Math.max(8,Math.min(x,vw-w-8))+'px';menu.style.top=Math.max(8,Math.min(y,vh-h-8))+'px'}
- const outside=ev=>{if(!menu.contains?.(ev.target))closeNoteMenu()};noteMenu={node:menu,host,outside};document.addEventListener?.('mousedown',outside,true);
- menu.onkeydown=ev=>{const items=[...menu.children].filter(c=>c.tagName?.toLowerCase()==='button'&&!c.disabled),at=items.indexOf(document.activeElement);if(ev.key==='Escape'){ev.preventDefault();closeNoteMenu();host?.focus?.()}else if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){ev.preventDefault();items[(at+(ev.key==='ArrowDown'?1:-1)+items.length)%items.length]?.focus?.()}else if(ev.key==='Tab')closeNoteMenu()};
- [...menu.children].find(c=>c.tagName?.toLowerCase()==='button'&&!c.disabled)?.focus?.()
+ host?.classList?.add?.('menu-open');showNoteMenu(menu,e,host,{host})
+}
+// Editor right-click menu, after Typora: clipboard, paragraph type, inline format and insert.
+// It acts on the block being edited (right-click activates the block under the pointer) and the selection captured on open.
+const noteMod=/Mac|iPhone|iPad/.test(globalThis.navigator?.platform||'')?'⌘':'Ctrl+';
+function noteBlockKind(src){const first=src.split('\n')[0],type=noteLineType(first);if(type==='heading')return 'h'+first.match(/^#+/)[0].length;if(type==='list'){const m=first.match(noteListLine);return m[3]?'task':/\d/.test(m[2])?'ol':'ul'}return type==='paragraph'?'p':type}
+function noteBlockText(src){const kind=noteBlockKind(src);let lines=src.split('\n');if(kind==='code'||kind==='math'){lines=lines.slice(1);if(lines.length&&(kind==='code'?noteFence.test(lines.at(-1).trim()):/^\$\$\s*$/.test(lines.at(-1))))lines.pop()}else if(kind==='hr')lines=[''];else if(/^h/.test(kind))lines=lines.map(l=>l.replace(/^#{1,6}\s*/,''));else if(kind==='quote')lines=lines.map(l=>l.replace(/^\s{0,3}>\s?/,''));else if(['ul','ol','task'].includes(kind))lines=lines.map(l=>l.replace(noteListLine,''));return lines.length?lines:['']}
+// Choosing the block's current type turns it back into a paragraph, as in Typora.
+function noteFormatBlock(src,kind){if(noteBlockKind(src)===kind)kind='p';const lines=noteBlockText(src),text=lines.join('\n');
+ if(/^h[1-6]$/.test(kind))return '#'.repeat(Number(kind[1]))+' '+lines.map(l=>l.trim()).filter(Boolean).join(' ');
+ if(kind==='quote')return lines.map(l=>'> '+l).join('\n');
+ if(kind==='ul'||kind==='ol'||kind==='task')return lines.map((l,k)=>(kind==='ol'?k+1+'. ':kind==='task'?'- [ ] ':'- ')+l).join('\n');
+ if(kind==='code')return '```\n'+text+'\n```';
+ if(kind==='math')return '$$\n'+text+'\n$$';
+ return text}
+function setNoteBlockKind(i,kind){if(!noteDraft||noteSource||i<0)return;const k=normalizeNoteBlocks(i),blocks=[...noteDraft.blocks],v=noteFormatBlock(blocks[k],kind);blocks[k]=v;noteSetBlocks(blocks,k,v.length-({code:4,math:3}[noteBlockKind(v)]||0))}
+const noteTemplates={table:['| 列 1 | 列 2 |\n| --- | --- |\n|  |  |',2],code:['```\n\n```',4],math:['$$\n\n$$',3],hr:['---',0]};
+function insertNoteBlock(i,kind){if(!noteDraft||noteSource)return;const [tpl,caret]=noteTemplates[kind],k=normalizeNoteBlocks(i),blocks=[...noteDraft.blocks];let at;if(k>=0&&!blocks[k].trim()){blocks[k]=tpl;at=k}else{at=k<0?blocks.length:k+1;blocks.splice(at,0,tpl)}if(kind==='hr'){blocks.splice(at+1,0,'');noteSetBlocks(blocks,at+1,0)}else noteSetBlocks(blocks,at,caret)}
+// Clipboard edits go through insertText/delete where available so the browser's undo still works.
+function noteEditText(t,a,b,text){t.focus?.();t.setSelectionRange?.(a,b);if(document.execCommand?.(text?'insertText':'delete',false,text))return;t.value=t.value.slice(0,a)+text+t.value.slice(b);t.setSelectionRange?.(a+text.length,a+text.length);t.oninput?.()}
+function noteClipboard(kind,t,a,b){
+ if(kind==='paste')return Promise.resolve().then(()=>navigator.clipboard.readText()).then(text=>noteEditText(t,a,b,text),()=>notify('浏览器未允许读取剪贴板，请按 '+noteMod+'V 粘贴',true));
+ return Promise.resolve().then(()=>navigator.clipboard.writeText(t.value.slice(a,b))).then(()=>{if(kind==='cut')noteEditText(t,a,b,'')},()=>notify('无法访问剪贴板，请按 '+noteMod+(kind==='cut'?'X':'C'),true))
+}
+let noteInput=null;
+function openNoteEditMenu(e){
+ if(!noteDraft)return;e.preventDefault?.();closeNoteMenu();
+ const t=noteInput,a=t?.selectionStart??0,b=t?.selectionEnd??0,i=noteSource?-1:noteDraft.active,src=i>=0?noteDraft.blocks[i]:'',kind=i>=0?noteBlockKind(src):'',item=noteMenuItem,sep=noteMenuSep,noSel=!t||a===b;
+ const menu=el('div','note-context-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','编辑');
+ append(menu,item('剪切',()=>noteClipboard('cut',t,a,b),{disabled:noSel,hint:noteMod+'X'}),item('复制',()=>noteClipboard('copy',t,a,b),{disabled:noSel,hint:noteMod+'C'}),item('粘贴',()=>noteClipboard('paste',t,a,b),{disabled:!t,hint:noteMod+'V'}),sep());
+ if(!noteSource){
+  const para=(label,k)=>item(label,()=>setNoteBlockKind(i,k),{disabled:i<0||kind==='table',checked:kind===k}),wrap=(label,args,hint)=>item(label,()=>noteWrap(t,...args),{disabled:!t,hint}),ins=(label,k)=>item(label,()=>insertNoteBlock(i,k));
+  append(menu,
+   noteSubMenu('段落',[para('正文','p'),sep(),...[1,2,3,4,5,6].map(n=>para(['一','二','三','四','五','六'][n-1]+'级标题','h'+n)),sep(),para('引用','quote'),para('无序列表','ul'),para('有序列表','ol'),para('任务列表','task'),sep(),para('代码块','code'),para('公式块','math')]),
+   noteSubMenu('格式',[wrap('加粗',['**'],noteMod+'B'),wrap('斜体',['*'],noteMod+'I'),wrap('删除线',['~~'],noteMod+'Shift+X'),wrap('行内代码',['`'],noteMod+'E'),wrap('链接',['[','](https://)','链接文字'],noteMod+'K')]),
+   noteSubMenu('插入',[ins('表格','table'),ins('代码块','code'),ins('公式块','math'),ins('分隔线','hr')]),
+   sep());
+ }
+ menu.append(item('源代码模式',toggleNoteSource,{checked:noteSource,hint:noteSource?'':noteMod+'/'}));
+ showNoteMenu(menu,e,t,{editor:true,restore:()=>{if(t&&noteInput===t){t.focus?.();t.setSelectionRange?.(a,b)}}})
 }
 function copyNoteText(n){Promise.resolve().then(()=>navigator.clipboard.writeText(noteBody(n))).then(()=>notify('已复制 Markdown'),()=>notify('无法复制，请在源代码模式中手动复制',true))}
 function exportNoteFile(n){const body=noteBody(n),name=noteTitle(body).replace(/[\\/:*?"<>|\s]+/g,' ').trim().slice(0,60)||'笔记',url=URL.createObjectURL(new Blob([body+'\n'],{type:'text/markdown;charset=utf-8'})),a=el('a');a.href=url;a.download=name+'.md';document.body.append(a);a.click();a.remove?.();setTimeout(()=>URL.revokeObjectURL(url),1000)}
