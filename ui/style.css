@@ -4215,7 +4215,7 @@ body[data-view=library] #quickCreate {
 .library-type-menu {
   position: absolute;
   top: 100%;
-  left: 0;
+  right: 0;
   z-index: 12;
   min-width: 150px;
   padding: 5px;
