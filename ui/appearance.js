@@ -20,6 +20,6 @@
  function selectSettingsPanel(panel){document.querySelectorAll('[data-setting]').forEach(x=>{const active=x.dataset.setting===panel;x.classList.toggle('active',active);x.setAttribute('aria-current',active?'page':'false')});document.querySelectorAll('[data-panel]').forEach(x=>x.hidden=x.dataset.panel!==panel);if(panel==='ai')window.loadAIProviders?.()}
  document.querySelectorAll('[data-setting]').forEach(b=>b.onclick=()=>selectSettingsPanel(b.dataset.setting));
  $('#connectionsAI').onclick=()=>selectSettingsPanel('ai');
- $('#settingsBackup').onclick=()=>{$('#settings').close();$('#backup').showModal()};$('#backupBtn').addEventListener('click',closeAccount);
+ 
  document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeAccount();closeMobile()}});
 })();

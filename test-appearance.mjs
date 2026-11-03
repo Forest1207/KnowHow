@@ -55,7 +55,7 @@ function fixture({saved = null, dark = false, mobile = false, readBlocked = fals
   const ids = Object.fromEntries([
     'themeSelect', 'appearanceStorage', 'sidebar', 'menuToggle', 'sidebarShade',
     'closeSidebar', 'accountMenu', 'accountButton', 'openSettings', 'settings',
-    'closeSettings', 'connectionsAI', 'settingsBackup', 'backup', 'backupBtn',
+    'closeSettings', 'connectionsAI',
   ].map(id => [id, new Element()]));
   ids.appearanceStorage.hidden = true;
   ids.accountMenu.hidden = true;
@@ -300,13 +300,6 @@ test('settings panel selection and modal dismissal preserve current navigation b
   assert.equal(f.ids.settings.open, true);
   f.ids.settings.dispatch('click', {clientX: 0, clientY: 0});
   assert.equal(f.ids.settings.open, false);
-  f.window.openSettingsPanel();
-  f.ids.settingsBackup.dispatch('click');
-  assert.equal(f.ids.settings.open, false);
-  assert.equal(f.ids.backup.open, true);
-  f.ids.accountButton.dispatch('click');
-  f.ids.backupBtn.dispatch('click');
-  assert.equal(f.ids.accountMenu.hidden, true);
 });
 
 test('appearance and navigation changes never mutate workspace data or the draft DOM', () => {
