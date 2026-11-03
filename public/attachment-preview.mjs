@@ -28,22 +28,31 @@ export async function readLimited(response,signal){
 }
 
 const sessions=new Map(), thumbnails=new Set();
-let shell=null, tabbar=null, libraryTab=null, current=null, owner=null;
+let shell=null, tabbar=null, libraryTab=null, windowTitle=null, readerWindow=null, current=null, owner=null, maximized=false;
 const node=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n};
 const button=(text,label,fn)=>{const b=node('button',text);b.type='button';b.title=label;b.setAttribute('aria-label',label);b.onclick=fn;return b};
-function readerMode(open){document.body.classList?.toggle('attachment-reader-open',open);if(shell)shell.className='attachment-reader'+(open?' is-reading':'');}
-export function showLibrary(){current=null;readerMode(false);for(const s of sessions.values()){s.panel.hidden=true;s.tab.setAttribute('aria-selected','false')}libraryTab?.setAttribute('aria-selected','true')}
-export function closePreview(){for(const dispose of [...thumbnails])dispose();for(const s of [...sessions.values()])s.close();shell?.remove();shell=tabbar=libraryTab=null;owner=null;readerMode(false)}
+function readerMode(open){document.body.classList?.toggle('attachment-reader-open',open);if(shell){shell.className='attachment-reader'+(open?' is-reading':'')+(maximized?' reader-maximized':'');shell.hidden=!open}}
+export function showLibrary(){current=null;readerMode(false);if(windowTitle)windowTitle.textContent='我的文库';for(const s of sessions.values()){s.panel.hidden=true;s.tab.setAttribute('aria-selected','false')}libraryTab?.setAttribute('aria-selected','true')}
+ export function closePreview(){for(const dispose of [...thumbnails])dispose();for(const s of [...sessions.values()])s.close();shell?.remove();shell=tabbar=libraryTab=windowTitle=readerWindow=null;owner=null;maximized=false;readerMode(false)}
 function ensureShell(userId){
  if(owner!==null&&owner!==userId)closePreview();owner=userId;
  if(shell)return;
  shell=node('section',undefined,'attachment-reader');shell.setAttribute('aria-label','文件阅读器');
+ const window=node('div',undefined,'reader-window');readerWindow=window;
+ const titlebar=node('div',undefined,'reader-titlebar');
+ const lights=node('div',undefined,'reader-lights');
+ const closeLight=button('','关闭阅读器',closePreview);closeLight.className='reader-light reader-light-close';
+ const minLight=button('','收起到我的文库',showLibrary);minLight.className='reader-light reader-light-min';
+ const maxLight=button('','全屏阅读',()=>{maximized=!maximized;shell.classList?.toggle('reader-maximized',maximized);maxLight.setAttribute('aria-pressed',String(maximized))});maxLight.className='reader-light reader-light-max';maxLight.setAttribute('aria-pressed','false');
+ lights.append(closeLight,minLight,maxLight);
+ windowTitle=node('span','文件阅读器','reader-window-title');windowTitle.id='readerWindowTitle';
+ titlebar.append(lights,windowTitle,node('span',undefined,'reader-titlebar-spacer'));
  tabbar=node('div',undefined,'reader-tabs');tabbar.setAttribute('role','tablist');
  libraryTab=button('▥ 我的文库','返回我的文库',showLibrary);libraryTab.className='reader-library-tab';libraryTab.setAttribute('role','tab');
- tabbar.append(libraryTab);shell.append(tabbar);
+ tabbar.append(libraryTab);window.append(titlebar,tabbar);shell.append(window);
  const main=document.querySelector?.('main')||document.body;if(main.prepend)main.prepend(shell);else main.append(shell);
 }
-function activate(s){current=s;readerMode(true);libraryTab.setAttribute('aria-selected','false');for(const entry of sessions.values()){entry.panel.hidden=entry!==s;entry.tab.setAttribute('aria-selected',String(entry===s))}s.paint?.()}
+function activate(s){current=s;readerMode(true);if(windowTitle)windowTitle.textContent=s?.name||'文件阅读器';libraryTab.setAttribute('aria-selected','false');for(const entry of sessions.values()){entry.panel.hidden=entry!==s;entry.tab.setAttribute('aria-selected',String(entry===s))}s.paint?.()}
 function makeResource(attachment,{userId,onExpired,fetcher=fetch,loadPDF=()=>import('/pdfjs/pdf.mjs')}={}){
  const controller=new AbortController();let loading=null,bitmap=null,closed=false;
  const resource={controller,pdf:null,bitmap:null,info:null,close(){if(closed)return;closed=true;controller.abort();bitmap?.close();bitmap=null;void loading?.destroy().catch(()=>{});resource.pdf=resource.bitmap=null;}};
@@ -89,11 +98,11 @@ export async function openPreview(attachment,options={}){
  const panel=node('div',undefined,'reader-panel'),tabWrap=node('div',undefined,'reader-document-tab'),tab=button('▱ '+(attachment.name||attachment.filename||'附件'),'切换文件',()=>activate(session));tab.setAttribute('role','tab');
  const status=node('p','正在载入…','reader-status');status.setAttribute('role','status');
  const toolbar=node('div',undefined,'reader-toolbar');toolbar.setAttribute('aria-label','文件阅读工具');
- const stage=node('div',undefined,'reader-stage');stage.tabIndex=0;const canvas=node('canvas');canvas.setAttribute('aria-label','附件页面预览');stage.append(canvas);panel.append(toolbar,status,stage);shell.append(panel);tabbar.append(tabWrap);
+ const stage=node('div',undefined,'reader-stage');stage.tabIndex=0;const canvas=node('canvas');canvas.setAttribute('aria-label','附件页面预览');stage.append(canvas);panel.append(toolbar,status,stage);(readerWindow||shell).append(panel);tabbar.append(tabWrap);
  let closed=false,failed=false,pageNo=1,zoom=1,fitMode='width',renderTask=null,rendering=false,pending=false,timer,resizeObserver;
  const resource=makeResource(attachment,options);
  const close=()=>{if(closed)return;closed=true;clearTimeout(timer);resizeObserver?.disconnect();renderTask?.cancel();resource.close();canvas.width=canvas.height=0;panel.remove();tabWrap.remove();sessions.delete(id);if(current===session)showLibrary();if(!sessions.size){shell?.remove();shell=tabbar=libraryTab=null;readerMode(false)}};
- const session={panel,tab,close,paint:()=>{if(resource.pdf||resource.bitmap)void paint()}};sessions.set(id,session);
+ const session={name:attachment.name||attachment.filename||'附件',panel,tab,close,paint:()=>{if(resource.pdf||resource.bitmap)void paint()}};sessions.set(id,session);
  tabWrap.append(tab,button('×','关闭 '+(attachment.name||attachment.filename||'附件'),close));activate(session);
  const fail=message=>{if(closed||failed)return;failed=true;clearTimeout(timer);renderTask?.cancel();resource.close();canvas.width=canvas.height=0;status.hidden=false;status.textContent=message;status.setAttribute('role','alert');controls.forEach(b=>b.disabled=true)};
  const armTimeout=()=>{clearTimeout(timer);timer=setTimeout(()=>fail('预览超时，请关闭后重试或下载'),30000)};armTimeout();

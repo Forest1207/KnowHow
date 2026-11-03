@@ -69,3 +69,8 @@ Only authenticated workspace HTML permits HTTPS frames in its CSP; the public/lo
 ## PDF metadata lookup
 
 A PDF attachment exposes **检索文献信息** in an item's attachment list. Uploading a PDF starts the same lookup automatically; the result still requires an explicit **填入资料**. On request, the server reads at most the first three pages, takes the PDF's embedded title when present, otherwise a conservative first-page title guess, and prefers a visible DOI. It then makes one bounded Crossref `/works` request under the shared rate gate and returns at most five candidates. Choosing **填入资料** applies only fields Crossref returned; notes, tags, collections, versions and attachment references are untouched. The lookup never stores the PDF bytes or extracted text, and it does not use a model.
+
+## Attachment viewer
+
+Attachment previews open as a macOS-style floating window with traffic lights: red closes the reader, yellow returns to the library, and green toggles full screen. PDFs render page by page to a canvas; images render on a canvas from decoded pixels. Bytes are never given a document URL.
+

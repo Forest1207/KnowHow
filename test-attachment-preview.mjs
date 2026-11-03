@@ -46,3 +46,16 @@ test('thumbnail dispose aborts late data without rendering stale selection',asyn
  const host=dom();const {mountAttachmentInfo}=await import('./ui/attachment-preview.mjs');let resolve,signal,metadata=0;
  const dispose=mountAttachmentInfo(host,{id:'late',name:'late.pdf'},{userId:'alice',onMetadata:()=>metadata++,fetcher:(_url,options)=>{signal=options.signal;return new Promise(r=>resolve=r)}});dispose();assert.equal(signal.aborted,true);resolve(new Response('%PDF-1.7\n'));await new Promise(r=>setTimeout(r,0));assert.equal(metadata,0);assert.equal(host.children[0].removed,true);
 });
+
+test('reader opens in a macOS-style window with traffic lights and the file title',async()=>{
+ const body=dom();const {openPreview,showLibrary,closePreview}=await import('./ui/attachment-preview.mjs');
+ const options={userId:'alice',fetcher:async()=>new Response('%PDF-1.7\n'),loadPDF:async()=>({GlobalWorkerOptions:{},getDocument:()=>({promise:Promise.resolve({numPages:1,getPage:async()=>({getViewport:({scale})=>({width:400*scale,height:500*scale}),render:()=>({promise:Promise.resolve(),cancel(){}}),cleanup(){}})}),destroy:async()=>{}})})};
+ await openPreview({id:'window',name:'window.pdf'},options);
+ assert.ok(walk(body).some(n=>n.className==='reader-window'));
+ assert.equal(walk(body).filter(n=>String(n.className).includes('reader-light-')).length,3);
+ assert.equal(walk(body).find(n=>n.id==='readerWindowTitle').textContent,'window.pdf');
+ const shell=walk(body).find(n=>n.className?.startsWith('attachment-reader'));
+ showLibrary();assert.equal(shell.hidden,true);
+ await openPreview({id:'window',name:'window.pdf'},options);assert.equal(shell.hidden,false);
+ closePreview();
+});
