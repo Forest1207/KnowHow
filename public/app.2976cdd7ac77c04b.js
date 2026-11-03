@@ -38,8 +38,32 @@ function title(name,sub,action){return append(el('div','titleline'),el('h1','',n
 function empty(){return el('div','empty')}
 let lastRenderedView=null;
 function render(){closeAttachmentPreview();rememberView();const mode=modeOf(view);modeViews[mode]=view;nav();renderLibraryTags();modeSwitch();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[view];document.body.dataset.view=view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');p.replaceChildren();if(!state)return;if(view==='library')library(p);if(view==='topics')topics(p);if(view==='map')map(p);if(view==='subscriptions')subscriptions(p);if(view==='bulletin')bulletin(p);if(view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=view}
-// Frames stay opaque through redirects; app address history is memory-only, with no proxy or frame DOM access.
-let webAddresses=[],webAddressIndex=-1;
+// Application-owned navigation for the embedded reader, modelled on DSH's
+// sidebar browser: only submitted addresses enter this history; a later load
+// means the page navigated itself, so the address becomes unknown. Nothing is
+// persisted and the frame is never inspected.
+const WEB_HISTORY_LIMIT=100;
+function emptyWebNavigation(){return {entries:[],index:-1,request:null,navigation:{status:'empty'},failure:null}}
+let webNavigation=emptyWebNavigation();
+function webTarget(){return webNavigation.index<0?null:webNavigation.entries[webNavigation.index]}
+function webUnknown(){return webNavigation.navigation.status==='unknown'}
+function webCanGoBack(){return !webUnknown()&&webNavigation.index>0}
+function webCanGoForward(){return !webUnknown()&&webNavigation.index>=0&&webNavigation.index<webNavigation.entries.length-1}
+function webRequest(target,basis){const revision=(webNavigation.request?.revision??0)+1;webNavigation={...basis,request:{revision,target},navigation:{status:'loading',revision},failure:null};return revision}
+function webNavigate(target){const entries=webNavigation.entries.slice(0,webNavigation.index+1).concat(target);if(entries.length>WEB_HISTORY_LIMIT)entries.splice(0,entries.length-WEB_HISTORY_LIMIT);webRequest(target,{...webNavigation,entries,index:entries.length-1})}
+function webReload(){const target=webTarget();if(!target)return false;webRequest(target,webNavigation);return true}
+function webStatusText(){return webUnknown()?'页面已在内部跳转，浏览器无法读取新地址。地址栏保留上次打开的网址，刷新可回到该地址。':webNavigation.failure||''}
+function paintWebNavigation(){
+ const unknown=webUnknown(),input=$('#webAddress'),status=$('#webStatus');
+ if(input)input.className=unknown?'web-address-unknown':'';
+ if(status){const text=webStatusText();status.textContent=text;status.hidden=!text}
+ const back=$('#webBack'),forward=$('#webForward'),reload=$('#webReload');
+ if(back)back.disabled=!webCanGoBack();if(forward)forward.disabled=!webCanGoForward();if(reload)reload.disabled=!webTarget();
+ const external=$('#webExternal');
+ if(external){const target=webTarget();if(unknown){external.setAttribute('aria-disabled','true');external.setAttribute('tabindex','-1');external.removeAttribute?.('href')}else{external.removeAttribute?.('aria-disabled');external.removeAttribute?.('tabindex');if(target)external.setAttribute('href',target.url)}}
+}
+function webFrameLoaded(revision){const navigation=webNavigation.navigation;if(navigation.status==='empty'||navigation.revision!==revision)return;webNavigation={...webNavigation,navigation:{status:navigation.status==='loading'?'known':'unknown',revision}};paintWebNavigation()}
+function webFrameFailed(revision){if(webNavigation.navigation.revision!==revision)return;webNavigation={...webNavigation,failure:'页面可能无法显示；可刷新重试或在新标签页打开。'};paintWebNavigation()}
 function webReaderURL(value){
  const raw=String(value||'').trim();if(!raw||raw.startsWith('/')||raw.length>4096||/[\u0000-\u0020\u007f\\]/.test(raw))throw Error('请输入完整的 HTTPS 网页地址');
  const address=/^[a-z][a-z0-9+.-]*:/i.test(raw)?raw:'https://'+raw;
@@ -49,18 +73,47 @@ function webReaderURL(value){
  const host=url.hostname.toLowerCase().replace(/\.$/,'');if(!host.includes('.')||host==='localhost'||host.endsWith('.localhost')||host.endsWith('.local')||host.endsWith('.internal')||host.startsWith('[')||/^\d+\.\d+\.\d+\.\d+$/.test(host))throw Error('请使用公开网站的域名');
  return url.href;
 }
-function clearWebReader(){webAddresses=[];webAddressIndex=-1;const frame=$('#webFrame');if(frame){frame.src='about:blank';frame.remove()}const input=$('#webAddress');if(input)input.value=''}
-function openWebAddress(value){if(sessionExpired||busy)return;let url;try{url=webReaderURL(value)}catch(error){notify(error.message,true);return}if(webAddresses[webAddressIndex]!==url){webAddresses=webAddresses.slice(0,webAddressIndex+1);webAddresses.push(url);if(webAddresses.length>30)webAddresses.shift();webAddressIndex=webAddresses.length-1}view='web';render()}
-function stepWebAddress(delta){if(sessionExpired||busy||!Number.isInteger(delta)||Math.abs(delta)!==1)return;const next=webAddressIndex+delta;if(next<0||next>=webAddresses.length)return;webAddressIndex=next;render()}
+function clearWebReader(){webNavigation=emptyWebNavigation();const frame=$('#webFrame');if(frame){frame.src='about:blank';frame.remove()}const input=$('#webAddress');if(input)input.value=''}
+function openWebAddress(value){
+ if(sessionExpired||busy)return;let url;try{url=webReaderURL(value)}catch(error){notify(error.message,true);return}
+ if(webTarget()?.url===url)webReload();else webNavigate({url});
+ view='web';render();
+}
+function stepWebAddress(delta){
+ if(sessionExpired||busy||!Number.isInteger(delta)||Math.abs(delta)!==1)return;
+ if(delta<0?!webCanGoBack():!webCanGoForward())return;
+ webNavigation={...webNavigation,index:webNavigation.index+delta};webRequest(webTarget(),webNavigation);render();
+}
+function reloadWebAddress(){if(sessionExpired||busy)return;if(webReload())render()}
 function webReader(p){
- p.append(title('页面浏览'));const form=el('form','web-toolbar'),input=el('input');input.id='webAddress';input.type='text';input.inputMode='url';input.placeholder='输入网址，如 example.com';input.value=webAddresses[webAddressIndex]||'';input.autocomplete='off';input.spellcheck=false;input.setAttribute('aria-label','在此打开的 HTTPS 地址');
- const back=btn('←',()=>stepWebAddress(-1),'outline'),forward=btn('→',()=>stepWebAddress(1),'outline');back.setAttribute('aria-label','上一个输入地址');forward.setAttribute('aria-label','下一个输入地址');back.disabled=webAddressIndex<=0;forward.disabled=webAddressIndex<0||webAddressIndex>=webAddresses.length-1;
- const reload=btn('↻',()=>{if(!sessionExpired&&!busy)render()},'outline');reload.setAttribute('aria-label','重新载入地址栏网址');reload.disabled=webAddressIndex<0;const controls=append(el('div','web-controls'),back,forward,reload);
+ const target=webTarget(),unknown=webUnknown(),url=target?.url,request=webNavigation.request;
+ p.append(title('页面浏览'));
+ const form=el('form','web-toolbar'),input=el('input');
+ input.id='webAddress';input.type='text';input.inputMode='url';input.placeholder='输入网址，如 example.com';input.value=url||'';input.autocomplete='off';input.spellcheck=false;
+ if(unknown)input.className='web-address-unknown';
+ input.setAttribute('aria-label','在此打开的 HTTPS 地址');
+ const back=btn('←',()=>stepWebAddress(-1),'outline'),forward=btn('→',()=>stepWebAddress(1),'outline');
+ back.id='webBack';forward.id='webForward';
+ back.setAttribute('aria-label','上一个已打开的地址');forward.setAttribute('aria-label','下一个已打开的地址');
+ back.disabled=!webCanGoBack();forward.disabled=!webCanGoForward();
+ const reload=btn('↻',reloadWebAddress,'outline');reload.id='webReload';reload.setAttribute('aria-label','重新载入上次打开的地址');reload.disabled=!target;
+ const controls=append(el('div','web-controls'),back,forward,reload);
  const submit=el('button','outline','打开');submit.type='submit';form.onsubmit=event=>{event.preventDefault();openWebAddress(input.value)};append(form,controls,input,submit);p.append(form);
- const url=webAddresses[webAddressIndex],actions=el('div','web-actions');if(url){const external=link('新标签页打开',url);external.className='web-external';external.referrerPolicy='no-referrer';external.setAttribute('aria-label','在新标签页打开地址栏网址');append(actions,external,btn('关闭网页',()=>{clearWebReader();render()},'text-btn'))}p.append(actions);
+ const actions=el('div','web-actions');
+ if(target){
+  const external=link('新标签页打开',url);external.id='webExternal';external.className='web-external';external.referrerPolicy='no-referrer';external.setAttribute('aria-label','在新标签页打开地址栏网址');
+  if(unknown){external.setAttribute('aria-disabled','true');external.setAttribute('tabindex','-1');external.removeAttribute?.('href')}
+  append(actions,external,btn('关闭网页',()=>{clearWebReader();render()},'text-btn'));
+ }
+ p.append(actions);
+ const status=el('p','web-status',webStatusText());status.id='webStatus';status.setAttribute('role','status');status.hidden=!webStatusText();p.append(status);
  p.append(el('p','web-hint','网页无法显示或需要登录时，请用新标签页打开。此处只记录输入的网址。'));
  if(!url||sessionExpired){const start=el('div','web-empty');start.append(el('p','','输入网址，在这里阅读网页'));if(!sessionExpired){const shortcuts=el('div','web-shortcuts');append(shortcuts,iconRow(icons.library,'资料库',()=>{view='library';render()},'web-shortcut'),iconRow(icons.subscriptions,'文献检索',()=>{view='subscriptions';render()},'web-shortcut'));start.append(shortcuts)}p.append(start);return}
- const frame=el('iframe','web-frame');frame.id='webFrame';frame.title='外部网页';frame.setAttribute('sandbox','allow-scripts allow-forms');frame.setAttribute('referrerpolicy','no-referrer');frame.setAttribute('allow',"camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'; payment 'none'; usb 'none'; fullscreen 'none'");frame.setAttribute('credentialless','');frame.src=url;p.append(frame);
+ const frame=el('iframe','web-frame');frame.id='webFrame';frame.title='外部网页';frame.setAttribute('sandbox','allow-scripts allow-forms');frame.setAttribute('referrerpolicy','no-referrer');frame.setAttribute('allow',"camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'; payment 'none'; usb 'none'; fullscreen 'none'");frame.setAttribute('credentialless','');
+ let expectedLoads=webNavigation.navigation.status==='known'?1:0;
+ frame.addEventListener('load',()=>{if(expectedLoads>0){expectedLoads--;return}webFrameLoaded(request.revision)});
+ frame.addEventListener('error',()=>webFrameFailed(request.revision));
+ frame.src=url;p.append(frame);
 }
 // The bulletin is a reading view over admitted library records, never discovery candidates.
 let bulletinPeriod='month',bulletinTopic='',bulletinJournal='',bulletinCollection='';

@@ -10,8 +10,8 @@ test('member-only frame CSP preserves public/login protection and existing secur
  }
 });
 test('reader grants no same-origin, popup, top-navigation or arbitrary permission escape',async()=>{
- const src=await readFile('ui/app.js','utf8'),part=src.slice(src.indexOf('let webAddresses='),src.indexOf('// The bulletin'));
- assert.match(part,/setAttribute\('sandbox','allow-scripts allow-forms'\)/);assert.doesNotMatch(part,/allow-same-origin|allow-top-navigation|allow-popups|allow-downloads|allow-storage-access|srcdoc|postMessage|contentWindow|contentDocument/);
+ const src=await readFile('ui/app.js','utf8'),part=src.slice(src.indexOf('const WEB_HISTORY_LIMIT'),src.indexOf('// The bulletin'));
+ assert.match(part,/setAttribute\('sandbox','allow-scripts allow-forms'\)/);assert.doesNotMatch(part,/allow-same-origin|allow-top-navigation|allow-popups|allow-downloads|allow-storage-access|srcdoc|postMessage|contentWindow|contentDocument|setSandbox|sandboxEnabled/);
  assert.match(part,/setAttribute\('referrerpolicy','no-referrer'\)/);assert.match(src,/function expireSession\(\)\{clearWebReader\(\)/);assert.match(src,/addEventListener\?\.\('pagehide',\(\)=>\{clearAccountLinkPasswords\(\);clearWebReader\(\)/);
 });
 
