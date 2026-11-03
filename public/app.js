@@ -316,10 +316,21 @@ $('#migrateBtn').onclick=()=>{try{const raw=localStorage.getItem('zhiyu-workspac
 $('#addCollection').onclick=()=>{if(!state||busy)return;openEditor('新建收藏集',async f=>{const name=f.get('name').trim();if(!name)throw Error('请填写收藏集名称');const n=clone(state);n.collections.push({id:uid(),name});if(await mutate(n))$('#editor').close()});field('name','收藏集名称','','text',true).required=true};
 $('#quickCreate').onclick=()=>itemEditor();
 $('#railSettings')&&($('#railSettings').onclick=()=>window.openSettingsPanel?.());
-$('#quickSearch').onclick=()=>{view='library';collection='all';selected=null;render();$('#composerInput')?.focus()};
+// Global search: one dialog over library items and knowledge topics.
+let searchIndex=0;
+function searchMatches(q){q=q.trim().toLowerCase();if(!q||!state)return [];const hit=(...f)=>f.join(' ').toLowerCase().includes(q);return [...state.items.filter(x=>hit(x.title,x.authors,x.abstract,x.note,...(x.tags||[]))).map(x=>({kind:'item',id:x.id,title:x.title,meta:[x.authors,x.date].filter(Boolean).join(' · ')})),...state.topics.filter(t=>hit(t.title,t.note,t.question)).map(t=>({kind:'topic',id:t.id,title:t.title,meta:'知识域'}))].slice(0,30)}
+function openSearchResult(r){$('#searchDialog').close();if(r.kind==='topic'){view='map';selectNetworkTopic(r.id)}else{collection='all';query='';tag='';selected=r.id;view='library';render()}}
+function renderSearch(){const box=$('#searchResults');if(!box)return;box.replaceChildren();const q=$('#searchInput').value,results=searchMatches(q);searchIndex=Math.min(searchIndex,Math.max(results.length-1,0));if(!q.trim()){const recent=(state?.items||[]).slice(0,6);if(recent.length)box.append(el('div','search-section','最近'));recent.forEach((x,i)=>box.append(searchRow({kind:'item',id:x.id,title:x.title,meta:[x.authors,x.date].filter(Boolean).join(' · ')},i)));return}if(!results.length){box.append(el('p','search-empty','没有找到匹配的资料'));return}results.forEach((r,i)=>box.append(searchRow(r,i)))}
+function searchRow(r,i){const b=btn('',()=>openSearchResult(r),'search-row'+(i===searchIndex?' active':''));b.setAttribute('role','option');b.setAttribute('aria-selected',String(i===searchIndex));const icon=el('span','row-icon');icon.innerHTML=icons[r.kind==='topic'?'topics':'library'];const text=el('span','search-text');append(text,el('span','search-title',r.title),r.meta?el('span','search-meta',r.meta):null);append(b,icon,text);b._result=r;return b}
+function openSearch(){if(!state)return;const d=$('#searchDialog'),input=$('#searchInput');input.value='';searchIndex=0;renderSearch();if(!d.open)d.showModal();input.focus()}
+$('#quickSearch').onclick=openSearch;
+$('#searchInput').oninput=()=>{searchIndex=0;renderSearch()};
+$('#searchInput').addEventListener('keydown',e=>{const rows=[...$('#searchResults').children].filter(x=>x._result);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!rows.length)return;searchIndex=(searchIndex+(e.key==='ArrowDown'?1:-1)+rows.length)%rows.length;renderSearch()}else if(e.key==='Enter'&&rows[searchIndex]){e.preventDefault();openSearchResult(rows[searchIndex]._result)}});
+$('#searchDialog').addEventListener('click',e=>{if(e.target===$('#searchDialog'))$('#searchDialog').close()});
 document.addEventListener('keydown',e=>{if(e.altKey&&!e.metaKey&&!e.ctrlKey&&['1','2','3'].includes(e.key)&&!document.querySelector('dialog[open]')){e.preventDefault();setMode(Object.keys(modes)[Number(e.key)-1]);return}if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){e.preventDefault();$('#quickSearch').click()}});
 $('#homeButton').onclick=()=>{view='library';collection='all';query='';tag='';selected=null;render()};
-$('#composer').onsubmit=e=>{e.preventDefault();query=$('#composerInput').value.trim();view='library';collection='all';tag='';selected=null;render()};
+// Reserved for the AI assistant; it is not a search box.
+$('#composer').onsubmit=e=>{e.preventDefault();if(!$('#composerInput').value.trim())return;notify('AI 对话尚未接入。可以在资料详情里使用「AI 解析」，或按 Ctrl+K 搜索资料。')};
 $('#composerAdd').onclick=()=>itemEditor();
 // Provider metadata is kept separate from the library; credentials live only in the password field.
 let providerConfig=null,providerDraft=null,providerLoading=false,providerLoadSequence=0,aiConfirmation=null;
