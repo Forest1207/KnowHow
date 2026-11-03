@@ -244,7 +244,7 @@ let macFileDialog=null,macFileInput=null,macFileItem=null,macFileChosen=null,mac
 function closeMacFilePicker(){const dialog=macFileDialog;macFileDialog=null;macFileInput=null;macFileItem=null;macFileChosen=null;macSelectedAttachment=null;try{dialog?.close()}catch{}dialog?.remove?.();document.body.classList?.remove?.('mac-file-open')}
 function fileSizeLabel(size){return !Number.isFinite(size)||size<=0?'—':size>=1024*1024?(size/1024/1024).toFixed(1)+' MB':Math.max(1,Math.ceil(size/1024))+' KB'}
 function fileTypeLabel(file){const name=String(file?.name||''),type=String(file?.type||'');if(/\.pdf$/i.test(name)||type==='application/pdf')return 'PDF 文档';if(/\.(png|jpe?g)$/i.test(name)||type.startsWith('image/'))return '图片';if(/\.md$/i.test(name))return 'Markdown';if(/\.txt$/i.test(name)||type.startsWith('text/'))return '文本';const ext=name.split('.').pop();return ext&&ext!==name?ext.toUpperCase()+' 文件':'未知类型'}
-function fileDateLabel(value){if(!value)return '—';const date=new Date(value);return Number.isNaN(date.getTime())?'—':date.toLocaleDateString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit'})}
+function fileDateLabel(value){if(!value)return '—';const date=new Date(value);return Number.isNaN(date.getTime())?'—':date.toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}
 async function submitMacFile(){
  const file=macFileChosen,item=macFileItem;if(!file||!item||busy||sessionExpired)return;
  if(!state.items.some(x=>x.id===item.id)){if(!String(item.title||'').trim()){notify('请先填写标题，再上传附件',true);return}if(!await saveLibraryDraft(item.id)){notify('草稿尚未保存，请重试',true);return}}
@@ -265,7 +265,8 @@ function openMacFilePicker(item){
  const add=btn('',()=>input.click(),'mac-file-add');add.title='从电脑选择文件';add.setAttribute('aria-label','从电脑选择文件');add.innerHTML=svg('<path d="M12 5v14M5 12h14"/>');
  toolbar.append(search,add);
  const body=el('div','mac-file-body'),side=el('aside','mac-file-sidebar'),main=el('section','mac-file-main');
- append(side,el('div','mac-file-side-title','最近使用'),el('div','mac-file-side-item active','最近使用'),el('div','mac-file-side-title','个人收藏'),el('div','mac-file-side-item','我的文库'),el('div','mac-file-side-title','当前资料'),el('strong','mac-file-current',item.title||'未命名条目'),el('p','hint',(item.attachments||[]).length+' 个附件'));
+ const sideRow=(label,path,active=false)=>{const row=el('div','mac-file-side-item'+(active?' active':''));const icon=el('span','mac-file-side-icon');icon.innerHTML=svg(path);append(row,icon,el('span','',label));return row};
+ append(side,sideRow('最近使用','<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>',true),el('div','mac-file-side-title','个人收藏'),sideRow('我的文库','<path d="M4 5h4v14H4zM10 5h4v14h-4zM17 6l3 1-3 13-3-1z"/>'),el('div','mac-file-side-title','当前资料'),el('strong','mac-file-current',item.title||'未命名条目'),el('p','hint',(item.attachments||[]).length+' 个附件'));
  const table=el('table','mac-file-table'),thead=el('thead'),head=el('tr');for(const label of ['名称','种类','上次打开日期'])head.append(el('th','',label));thead.append(head);const tbody=el('tbody');table.append(thead,tbody);
  const empty=el('p','mac-file-empty','没有最近文件；拖放文件，或点击右上角 + 从电脑选择。');
  append(main,table,empty);
@@ -290,7 +291,7 @@ function openMacFilePicker(item){
  main.ondragover=event=>{event.preventDefault();main.classList?.add?.('is-over')};main.ondragleave=()=>main.classList?.remove?.('is-over');
  main.ondrop=event=>{event.preventDefault();main.classList?.remove?.('is-over');const file=event.dataTransfer?.files?.[0];if(file){macFileChosen=file;macSelectedAttachment=null;input.value='';paintPicker()}};
  dialog.onclose=()=>{if(macFileDialog===dialog)closeMacFilePicker()};
- document.body.append(dialog);document.body.classList?.add?.('mac-file-open');dialog.showModal();macFileDialog=dialog;paintPicker();
+ document.body.append(dialog);document.body.classList?.add?.('mac-file-open');dialog.showModal();macFileDialog=dialog;paintPicker();search.focus?.();
 }
 async function uploadAttachment(id,file){if(!file||busy)return;let uploaded=null;lock(true);try{const d=await api('/api/attachments?itemId='+encodeURIComponent(id),{method:'POST',body:file,headers:{'X-Filename':encodeURIComponent(file.name),'Content-Type':file.type||'application/octet-stream'}});if(!d.state||d.revision===undefined)throw Error('上传响应不完整，请刷新核实');state=d.state;revision=d.revision;uploaded=d.attachment;render();notify('附件已上传到云端')}catch(e){notify(e.message,true)}finally{lock(false)}if(uploaded&&/\.pdf$/i.test(uploaded.name||'')&&state&&!sessionExpired){const item=state.items.find(x=>x.id===id);if(item)await identifyAttachment(item,uploaded,{auto:true})}}
 let editorReturn=null;
