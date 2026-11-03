@@ -58,6 +58,10 @@ node scripts/seed-local.mjs
 - 改了 `db/schema.ts` 后运行 `npm run db:generate` 生成新迁移；已有迁移不再修改。
 - `npm run test:affected` 按改动文件选择测试，`-- --dry-run` 只预览。
 
+## Markdown notes
+
+A notes mode (Alt+6) works like Typora: a Files/Outline sidebar, one rendered page where the clicked block reveals its Markdown source, and a status bar with source mode, save state and word count. Notes are stored as plain Markdown in the workspace (`notes`), autosave after a short pause and never overwrite a version changed in another tab.
+
 ## Independent browser window
 
 The standalone browser rail mode opens submitted HTTPS addresses in a separate browser popup, not an embedded frame. Bare domain/path input is normalized to HTTPS. The app opens a fresh blank browsing context when no live retained window is available, cuts its opener before external navigation, and reuses only that retained handle. Popup failures are reported without adding failed submissions to the address list. All workspace, public and login HTML uses `frame-src 'none'`.

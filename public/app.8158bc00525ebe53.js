@@ -1,13 +1,13 @@
 'use strict';
 const $=s=>document.querySelector(s),uid=()=>crypto.randomUUID(),clone=o=>JSON.parse(JSON.stringify(o));
 let state=null,revision=null,busy=false,view='library',collection='all',selected=null,query='',tag='',editing=null,sort='recent',detailTab='reading';
-const labels={library:'资料库',topics:'知识域',map:'记忆网络',subscriptions:'文献检索',bulletin:'前沿简报',web:'页面浏览'};
+const labels={library:'资料库',topics:'知识域',map:'记忆网络',subscriptions:'文献检索',bulletin:'前沿简报',notes:'笔记',web:'页面浏览'};
 // Work modes group views; each mode reopens the view last used in it.
-const modes={organize:{label:'资料库',views:['library']},topics:{label:'知识域',views:['topics']},map:{label:'记忆网络',views:['map']},discover:{label:'检索',views:['subscriptions']},read:{label:'阅读',views:['bulletin']},web:{label:'浏览器',views:['web']}};
+const modes={organize:{label:'资料库',views:['library']},topics:{label:'知识域',views:['topics']},map:{label:'记忆网络',views:['map']},discover:{label:'检索',views:['subscriptions']},read:{label:'阅读',views:['bulletin']},notes:{label:'笔记',views:['notes']},web:{label:'浏览器',views:['web']}};
 const modeOf=v=>Object.keys(modes).find(m=>modes[m].views.includes(v))||'organize',modeViews={};
-function setMode(m){if(!modes[m]||busy||(m==='web'&&(sessionExpired||!state)))return;if(modeOf(view)===m&&modes[m].views.includes(view))return;view=modeViews[m]||modes[m].views[0];selected=null;render()}
+function setMode(m){if(!modes[m]||busy||((m==='web'||m==='notes')&&(sessionExpired||!state)))return;if(modeOf(view)===m&&modes[m].views.includes(view))return;view=modeViews[m]||modes[m].views[0];selected=null;render()}
 const svg=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
-const icons={back:svg('<path d="M19 12H5M11 6l-6 6 6 6"/>'),forward:svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),reload:svg('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'),more:svg('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'),web:svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>'),organize:svg('<path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h4l2 2h7A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/>'),discover:svg('<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>'),read:svg('<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/>'),library:svg('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h8M8 17h5"/>'),topics:svg('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),map:svg('<circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M8 8l3 8M16.5 7.8 13 16M8.2 7h7.6"/>'),subscriptions:svg('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'),bulletin:svg('<path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6"/>')};
+const icons={add:svg('<path d="M12 5v14M5 12h14"/>'),code:svg('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>'),notes:svg('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h6M9 16h4"/>'),back:svg('<path d="M19 12H5M11 6l-6 6 6 6"/>'),forward:svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),reload:svg('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'),more:svg('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'),web:svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>'),organize:svg('<path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h4l2 2h7A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/>'),discover:svg('<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>'),read:svg('<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/>'),library:svg('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h8M8 17h5"/>'),topics:svg('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),map:svg('<circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M8 8l3 8M16.5 7.8 13 16M8.2 7h7.6"/>'),subscriptions:svg('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'),bulletin:svg('<path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6"/>')};
 function iconRow(icon,label,fn,cls){const b=btn('',fn,cls);const i=el('span','row-icon');i.innerHTML=icon;append(b,i,el('span','row-label',label));return b}
 function modeSwitch(){const box=$('#modeSwitch');if(!box)return;box.replaceChildren();const current=modeOf(view);Object.entries(modes).forEach(([id,m],i)=>{const b=btn('',()=>setMode(id),'rail-button'+(current===id?' active':''));const icon=el('span','row-icon');icon.innerHTML=icons[id];append(b,icon,el('span','sr-only',m.label));b.dataset.label=m.label+'  Alt+'+(i+1);b.setAttribute('role','tab');b.setAttribute('aria-keyshortcuts','Alt+'+(i+1));b.setAttribute('aria-selected',String(current===id));box.append(b)})}
 // Only fixed view names enter the URL; never record private titles, IDs or searches.
@@ -28,16 +28,16 @@ function notify(t,error=false){clearMessages();if(!t)return;const sequence=feedb
 
 function lock(v){busy=v;document.querySelectorAll('button,input[type=file],#providerForm input,#providerForm select').forEach(b=>b.disabled=b.className==='feedback-close'?false:v||b.dataset.uiDisabled==='true');$('#connection').textContent=v?'正在与云端同步…':state?'已连接':'云端未连接'}
 let sessionUser=null,sessionExpired=false;
-function expireSession(){clearWebReader();closeAttachmentPreview();resetResearch();sessionExpired=true;const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
+function expireSession(){clearWebReader();globalThis.clearTimeout?.(noteTimer);closeAttachmentPreview();resetResearch();sessionExpired=true;const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
 async function checkSession(){const d=await api('/api/session',{},true);if(!d.user?.id)throw Error('无法确认登录状态');if(sessionUser&&sessionUser.id!==d.user.id){expireSession();throw Error('登录账号已变化，请重新打开页面后继续')}sessionUser=d.user;sessionExpired=false;const banner=$('#sessionNotice');if(banner)banner.hidden=true;for(const [id,value] of [['accountName',d.user.displayName],['accountLabel',d.user.displayName],['accountEmail',d.user.email],['settingsAccountName',d.user.displayName],['settingsAccountEmail',d.user.email],['accountMethod',d.user.method==='password'?'邮箱和密码':'ChatGPT'],['accountRole',d.user.role==='owner'?'所有者':'成员']]){const node=$('#'+id);if(node)node.textContent=value||'—'}for(const id of ['openInvitations','ownerInvitationRow']){const node=$('#'+id);if(node)node.hidden=d.user.role!=='owner'}clearPendingInvite();return d.user}
 async function api(path,options={},sessionCheck=false){if(sessionExpired&&!sessionCheck)throw Error('登录已失效。请先复制未保存的内容，再重新登录。');let r;try{r=await fetch(path,{...options,credentials:'same-origin',redirect:'manual',headers:{...(options.body instanceof File?{}:{'Content-Type':'application/json'}),...options.headers,...(sessionUser?{'X-PKM-User':sessionUser.id}:{})}})}catch{throw Error('无法连接云端。请检查网络后重试；当前操作没有保存。')}if(r.status===401||r.type==='opaqueredirect'||(r.status>=300&&r.status<400)){expireSession();throw Error('登录已失效。请先复制未保存的内容，再重新登录。')}let d;try{d=await r.json()}catch{throw Error('云端返回了无法识别的响应；请刷新核实后重试。')}if(r.status===403&&d.code==='invitation_required'){expireSession();throw Error('此账户的访问权限已失效。请先复制未保存的内容，再重新登录。')}if(d.code==='account_changed'){expireSession();throw Error('登录账号已变化，请先复制未保存的内容，再重新打开页面。')}if(!r.ok&&/^\/api\/account\/link-(password|chatgpt)$/.test(path))throw Error(d.error||d.message||'关联未完成，请刷新登录方式后重试');if(!r.ok)throw Error(r.status===403?'当前账号无权访问，或请求被安全校验拒绝。':r.status===409?((path==='/api/search'||path==='/api/ai'||path==='/api/ai/template')?(d.error||d.message||'数据已更新，请刷新核实'):'云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'):d.error||d.message||`请求失败（${r.status}）`);return d}
 async function mutate(next,message='已保存到云端'){if(busy||!state)return;lock(true);try{const d=await api('/api/state',{method:'PUT',body:JSON.stringify({state:next,revision})});if(!d.state||d.revision===undefined)throw Error('云端保存响应不完整，请刷新核实。');const verified=await api('/api/state');if(verified.revision!==d.revision||JSON.stringify(verified.state)!==JSON.stringify(d.state))throw Error('保存已提交，但云端读回与保存结果不一致。请刷新核实后继续。');state=verified.state;revision=verified.revision;render();notify(message);return true}catch(e){notify(e.message,true);return false}finally{lock(false)}}
 async function init(){clearMessages();lock(true);try{await checkSession();const d=await api('/api/state');if(!d.state||d.revision===undefined)throw Error('无法读取有效云端资料库');state=d.state;revision=d.revision;$('#cloudBadge').textContent='已连接';restoreReading();render()}catch(e){$('#cloudBadge').textContent='未连接';notify(e.message,true);const p=el('div','panel');append(p,el('h2','','暂时无法打开云端资料库'),btn('重新连接',init));$('#content').replaceChildren(p)}finally{lock(false)}if(state&&!sessionExpired)await handleAccountLinkReturn()}
-function nav(){const history=$('#history');if(history){history.replaceChildren();(state?.items||[]).slice(0,30).forEach(x=>history.append(btn(x.title,()=>{collection='all';query='';tag='';selected=x.id;view='library';render()},'history-item'+(selected===x.id?' active':''))))}const n=$('#nav');n.replaceChildren();modes[modeOf(view)].views.filter(k=>k!=='web').forEach(k=>n.append(iconRow(icons[k],labels[k],()=>{view=k;render()},view===k?'active':'')));const c=$('#collections');c.replaceChildren();[['all','全部条目'],...(state?.collections||[]).map(x=>[x.id,x.name])].forEach(([id,name])=>{const count=(state?.items||[]).filter(x=>id==='all'||(x.collectionIds||[]).includes(id)).length;const b=btn('',()=>{collection=id;view='library';selected=null;render()},'collection'+(view==='library'&&collection===id?' active':''));const label=el('span','collection-label');if(view==='library')label.append(libraryGlyph(id==='all'?'library':'folder'));label.append(el('span','',id==='all'&&view==='library'?'我的文库':name));append(b,label,el('span','',count));c.append(b)})}
+function nav(){const n=$('#nav');n.replaceChildren();modes[modeOf(view)].views.filter(k=>k!=='web'&&k!=='notes').forEach(k=>n.append(iconRow(icons[k],labels[k],()=>{view=k;render()},view===k?'active':'')));const c=$('#collections');c.replaceChildren();[['all','全部条目'],...(state?.collections||[]).map(x=>[x.id,x.name])].forEach(([id,name])=>{const count=(state?.items||[]).filter(x=>id==='all'||(x.collectionIds||[]).includes(id)).length;const b=btn('',()=>{collection=id;view='library';selected=null;render()},'collection'+(view==='library'&&collection===id?' active':''));const label=el('span','collection-label');if(view==='library')label.append(libraryGlyph(id==='all'?'library':'folder'));label.append(el('span','',id==='all'&&view==='library'?'我的文库':name));append(b,label,el('span','',count));c.append(b)})}
 function title(name,sub,action){return append(el('div','titleline'),el('h1','',name),action)}
 function empty(){return el('div','empty')}
 let lastRenderedView=null;
-function render(){closeAttachmentPreview();rememberView();const mode=modeOf(view);modeViews[mode]=view;nav();renderLibraryTags();modeSwitch();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[view];document.body.dataset.view=view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');p.replaceChildren();if(!state)return;if(view==='library')library(p);if(view==='topics')topics(p);if(view==='map')map(p);if(view==='subscriptions')subscriptions(p);if(view==='bulletin')bulletin(p);if(view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=view}
+function render(){closeAttachmentPreview();rememberView();const mode=modeOf(view);modeViews[mode]=view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[view];document.body.dataset.view=view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');p.replaceChildren();if(!state)return;if(view==='library')library(p);if(view==='topics')topics(p);if(view==='map')map(p);if(view==='subscriptions')subscriptions(p);if(view==='bulletin')bulletin(p);if(view==='notes')notes(p);if(view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=view}
 // Built-in browser. The web version cannot embed sites that forbid framing
 // (X-Frame-Options / frame-ancestors), so pages open in one separate popup
 // window that this view drives. Only submitted addresses enter the history;
@@ -105,6 +105,215 @@ function webReader(p){
  if(!url||sessionExpired)append(panel,el('p','','输入网址后按回车，网页会在独立的浏览器窗口中打开'),el('p','web-hint','网站是否支持登录由其自身决定。此处只记录提交的网址。'));
  else{const open=webWindowOpen();append(panel,el('p','web-current',url),el('p','web-hint',open?'已向独立窗口提交网址。':'窗口连接不可用，请重新打开。'),btn(open?'切换到窗口':'重新打开窗口',focusWebWindow,'outline'))}
  const status=[...panel.children].find(node=>node.className==='web-hint');if(status)status.id='webPopupStatus';shell.append(panel);p.append(shell);
+}
+// Markdown notebook. Notes are plain Markdown in state.notes; the editor shows
+// rendered blocks and reveals one block's source while it is being edited.
+// Markdown is rendered as DOM nodes, never parsed as HTML; links open only on Ctrl/⌘-click.
+let noteDraft=null,noteTimer=null,noteSaving=false,noteQuery='',noteSource=false,activeNoteId=null;
+const noteFence=/^(```|~~~)/,noteListLine=/^(\s*)([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/;
+function noteLineType(line){if(noteFence.test(line))return 'code';if(/^\$\$\s*$/.test(line))return 'math';if(/^#{1,6}(\s|$)/.test(line))return 'heading';if(/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line))return 'hr';if(/^\s{0,3}>/.test(line))return 'quote';if(noteListLine.test(line))return 'list';if(/^\s*\|/.test(line))return 'table';return 'paragraph'}
+function noteBlocks(text){
+ const lines=String(text??'').replace(/\r\n?/g,'\n').split('\n'),blocks=[];let i=0;
+ while(i<lines.length){
+  const line=lines[i],type=noteLineType(line);if(!line.trim()){i++;continue}
+  const start=i;
+  if(type==='code'||type==='math'){const close=type==='code'?line.match(noteFence)[1]:'$$';i++;while(i<lines.length&&!(type==='code'?lines[i].trimStart().startsWith(close):/^\$\$\s*$/.test(lines[i])))i++;i=Math.min(i+1,lines.length)}
+  else if(type==='heading'||type==='hr')i++;
+  else if(type==='quote'||type==='table')while(i<lines.length&&lines[i].trim()&&noteLineType(lines[i])===type)i++;
+  else if(type==='list')while(i<lines.length&&lines[i].trim()&&(noteLineType(lines[i])==='list'||/^\s+\S/.test(lines[i])))i++;
+  else{i++;while(i<lines.length&&lines[i].trim()&&noteLineType(lines[i])==='paragraph')i++}
+  blocks.push(lines.slice(start,i).join('\n'))
+ }
+ return blocks
+}
+const noteJoin=blocks=>blocks.filter(b=>b.trim()).join('\n\n');
+function notePlain(line){return String(line||'').replace(/^#{1,6}\s+|^\s*>\s*|^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/,'').replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\*\*|~~|==|`|\*|(?<![A-Za-z0-9])__?|__?(?![A-Za-z0-9])/g,'').trim()}
+function noteTitle(body){const line=String(body||'').split('\n').find(l=>l.trim()&&!noteFence.test(l))||'';return notePlain(line).slice(0,60)||'无标题笔记'}
+function noteWords(body){const text=String(body||'').replace(/```[^\n]*|[#>*_~`|=\-\[\]()!]/g,' ');return (text.match(/[㐀-鿿豈-﫿]/g)||[]).length+(text.replace(/[㐀-鿿豈-﫿]/g,' ').match(/[A-Za-z0-9À-ɏ]+/g)||[]).length}
+// Inline Markdown: code, bold, italic, strike, highlight, links, images, autolinks.
+function noteLink(label,href,nodes){const a=el('a','note-link');append(a,...nodes);const safe=safeURL(href);if(safe){a.href=safe;a.target='_blank';a.rel='noopener noreferrer';a.title=safe+'（Ctrl/⌘ + 点击打开）';a.onclick=e=>{if(!(e.ctrlKey||e.metaKey))e.preventDefault()}}else a.className='note-link note-link-invalid';return a}
+function noteInline(text){
+ const out=[];let buffer='',i=0;const flush=()=>{if(buffer){out.push(buffer);buffer=''}},s=String(text??'');
+ const rules=[
+  [/^\\([\\`*_~=\[\]()#>!|+\-.])/,m=>m[1]],
+  [/^(`+)([\s\S]*?[^`])\1(?!`)/,m=>el('code','',m[2].replace(/^ (.*) $/,'$1'))],
+  [/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/,m=>{const chip=noteLink(m[1],m[2],['🖼 '+(m[1]||'图片')]);chip.classList?.add?.('note-image');return chip}],
+  [/^\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/,m=>noteLink(m[1],m[2],noteInline(m[1]))],
+  [/^<(https?:\/\/[^>\s]+)>/,m=>noteLink(m[1],m[1],[m[1]])],
+  [/^https?:\/\/[^\s<>()]+[^\s<>().,;:!?，。；：！？）」』]/,m=>noteLink(m[0],m[0],[m[0]])],
+  [/^(\*\*|__)(?=\S)([\s\S]*?\S)\1/,m=>append(el('strong'),...noteInline(m[2]))],
+  [/^~~(?=\S)([\s\S]*?\S)~~/,m=>append(el('del'),...noteInline(m[1]))],
+  [/^==(?=\S)([\s\S]*?\S)==/,m=>append(el('mark'),...noteInline(m[1]))],
+  [/^\*(?=\S)([\s\S]*?\S)\*/,m=>append(el('em'),...noteInline(m[1]))],
+  [/^_(?=\S)([\s\S]*?\S)_(?![A-Za-z0-9])/,m=>append(el('em'),...noteInline(m[1]))]
+ ];
+ while(i<s.length){
+  const rest=s.slice(i);let hit=null;
+  if(s[i]==='_'&&/[A-Za-z0-9]/.test(s[i-1]||'')){buffer+=s[i++];continue}
+  if('\\`*_~=[!<h'.includes(s[i]))for(const [re,make] of rules){const m=rest.match(re);if(m){hit=[m[0].length,make(m)];break}}
+  if(hit){flush();typeof hit[1]==='string'?buffer+=hit[1]:out.push(hit[1]);i+=hit[0]}else buffer+=s[i++]
+ }
+ flush();return out
+}
+function noteLines(text){const out=[];String(text).split('\n').forEach((line,i)=>{if(i)out.push(el('br'));out.push(...noteInline(line))});return out}
+function noteTable(src){
+ const rows=src.split('\n').map(r=>r.trim().replace(/^\||\|$/g,'').split(/(?<!\\)\|/).map(c=>c.trim().replace(/\\\|/g,'|')));
+ if(rows.length<2||!rows[1].every(c=>/^:?-{1,}:?$/.test(c)))return null;
+ const align=rows[1].map(c=>c.startsWith(':')&&c.endsWith(':')?'center':c.endsWith(':')?'right':''),table=el('table','note-table'),head=el('thead'),body=el('tbody');
+ const row=(cells,tag)=>{const tr=el('tr');align.forEach((a,i)=>{const cell=append(el(tag),...noteInline(cells[i]??''));if(a)cell.style&&(cell.style.textAlign=a);tr.append(cell)});return tr};
+ head.append(row(rows[0],'th'));rows.slice(2).forEach(r=>body.append(row(r,'td')));append(table,head,body);return table
+}
+function noteList(src,index){
+ const root={indent:-1,list:null,item:null},stack=[root];let lineNo=0;
+ for(const line of src.split('\n')){
+  const m=line.match(noteListLine),at=lineNo++;
+  if(!m){const host=stack.at(-1).item;if(host)host.append(el('br'),...noteInline(line.trim()));continue}
+  const indent=m[1].replace(/\t/g,'  ').length,ordered=/\d/.test(m[2]);
+  while(stack.length>1&&indent<stack.at(-1).indent)stack.pop();
+  let level=stack.at(-1);
+  if(level===root||indent>level.indent){const list=el(ordered?'ol':'ul','note-list');if(ordered&&parseInt(m[2])!==1)list.setAttribute('start',String(parseInt(m[2])));(level.item||(level===root?null:level.item))?.append(list);level={indent,list,item:null};if(stack.length===1)root.list=list;stack.push(level)}
+  const li=el('li'),task=m[3];
+  if(task){li.className='note-task';const box=el('input');box.type='checkbox';box.checked=/x/i.test(task);box.setAttribute('aria-label','完成状态');if(index<0)box.disabled=true;box.onmousedown=e=>e.stopPropagation();box.onclick=e=>{e.stopPropagation();toggleNoteTask(index,at)};li.append(box)}
+  li.append(...noteInline(line.slice(m[0].length)));level.list.append(li);level.item=li
+ }
+ return root.list||el('ul','note-list')
+}
+function toggleNoteTask(index,line){const lines=noteDraft.blocks[index].split('\n');lines[line]=lines[line].replace(/\[( |x|X)\]/,m=>m==='[ ]'?'[x]':'[ ]');noteDraft.blocks[index]=lines.join('\n');noteChanged();renderNoteBody()}
+function noteBlockView(src,index){
+ const type=noteLineType(src.split('\n')[0]);let node;
+ if(!src.trim()){node=el('p','note-empty-line');node.append(el('br'))}
+ else if(type==='heading'){const m=src.match(/^(#{1,6})\s*(.*)$/);node=append(el('h'+m[1].length),...noteInline(m[2].replace(/\s+#+\s*$/,'')))}
+ else if(type==='hr')node=el('hr');
+ else if(type==='code'||type==='math'){const lines=src.split('\n'),fence=lines[0],closed=lines.length>1&&(type==='math'?/^\$\$\s*$/.test(lines.at(-1)):lines.at(-1).trimStart().startsWith(fence.match(noteFence)?.[1]||'$$'));node=el('pre',type==='math'?'note-code note-math':'note-code');const lang=type==='code'?fence.replace(noteFence,'').trim():'公式';if(lang)node.append(el('span','note-code-lang',lang));node.append(el('code','',lines.slice(1,closed?-1:undefined).join('\n')))}
+ else if(type==='quote'){node=el('blockquote');noteBlocks(src.split('\n').map(l=>l.replace(/^\s{0,3}>\s?/,'')).join('\n')).forEach(b=>node.append(noteBlockView(b,-1)))}
+ else if(type==='list')node=noteList(src,index);
+ else if(type==='table')node=noteTable(src)||append(el('p'),...noteLines(src));
+ else node=append(el('p'),...noteLines(src));
+ return node
+}
+function openNoteDraft(note,isNew=false){noteDraft={id:note.id,owner:sessionUser?.id,base:clone(note),body:note.body,blocks:noteBlocks(note.body),active:-1,caret:0,isNew,dirty:false,generation:0,error:'',conflict:false};if(!noteDraft.blocks.length)noteDraft.blocks=[''];activeNoteId=note.id}
+// Re-split every block except the one being edited, keeping its index valid.
+function normalizeNoteBlocks(keep=noteDraft.active){const next=[];let active=-1;noteDraft.blocks.forEach((b,i)=>{if(i===keep){active=next.length;next.push(b)}else next.push(...noteBlocks(b))});if(!next.length)next.push('');noteDraft.blocks=next;noteDraft.active=active;return active}
+function activateNoteBlock(i,caret){if(!noteDraft)return;const keep=normalizeNoteBlocks(i);noteDraft.caret=Math.max(0,Math.min(caret??noteDraft.blocks[keep].length,noteDraft.blocks[keep].length));renderNoteBody()}
+function leaveNoteBlock(){if(!noteDraft||noteDraft.active<0)return;normalizeNoteBlocks(-1);renderNoteBody()}
+function noteSetBlocks(blocks,active,caret){noteDraft.blocks=blocks.length?blocks:[''];noteDraft.active=active;noteDraft.caret=caret;noteChanged();renderNoteBody()}
+// Map a click inside rendered text to an offset in the block's Markdown source.
+function noteCaretFromPoint(e,node,src){try{const r=document.caretRangeFromPoint?.(e.clientX,e.clientY)||(()=>{const p=document.caretPositionFromPoint?.(e.clientX,e.clientY);return p&&{startContainer:p.offsetNode,startOffset:p.offset}})();if(!r||!node.contains?.(r.startContainer))return src.length;const walker=document.createTreeWalker(node,4);let before='',t;while((t=walker.nextNode())){if(t===r.startContainer){before+=t.nodeValue.slice(0,r.startOffset);break}before+=t.nodeValue}let at=0;for(const ch of before.replace(/\s+/g,'')){const found=src.indexOf(ch,at);if(found<0)break;at=found+1}return at}catch{return src.length}}
+function noteBlockClass(src){return 'note-input note-input-'+noteLineType(src.split('\n')[0])+(/^#{1,6}\s/.test(src)?' note-input-h'+src.match(/^#+/)[0].length:'')}
+function fitNoteInput(t){if(!t.style)return;t.style.height='auto';t.style.height=t.scrollHeight+'px'}
+function renderNoteBody(){
+ const page=$('#notePage');if(!page||!noteDraft)return;page.replaceChildren();
+ if(noteSource){const t=el('textarea','note-source');t.value=noteJoin(noteDraft.blocks);t.spellcheck=false;t.setAttribute('aria-label','Markdown 源代码');t.oninput=()=>{noteDraft.blocks=[t.value];noteChanged()};t.onkeydown=e=>noteShortcut(e,t);page.append(t);t.focus?.();return}
+ let focusInput=null;
+ noteDraft.blocks.forEach((src,i)=>{
+  if(i===noteDraft.active){const t=el('textarea',noteBlockClass(src));t.value=src;t.rows=1;t.spellcheck=false;t.placeholder=noteDraft.blocks.length===1?'开始书写… 支持 Markdown：# 标题、- 列表、> 引用、``` 代码':'';t.setAttribute('aria-label','编辑段落 Markdown');t.oninput=()=>{noteDraft.blocks[i]=t.value;t.className=noteBlockClass(t.value);fitNoteInput(t);noteChanged()};t.onkeydown=e=>noteKey(e,t,i);t.addEventListener('compositionstart',()=>noteDraft&&(noteDraft.composing=true));t.addEventListener('compositionend',()=>noteDraft&&(noteDraft.composing=false));t.onblur=()=>{setTimeout(()=>{if(noteDraft&&noteDraft.active===i&&$('#notePage')?.contains?.(t)&&document.activeElement!==t)leaveNoteBlock()},0)};page.append(t);focusInput=t;return}
+  const node=noteDraft.blocks.length===1&&!src.trim()?el('p','note-placeholder','开始书写… 支持 Markdown：# 标题、- 列表、> 引用、``` 代码'):noteBlockView(src,i);node.classList?.add?.('note-block');if(node.dataset)node.dataset.block=String(i);node.onmousedown=e=>{if(e.target?.closest?.('a')&&(e.ctrlKey||e.metaKey))return;e.preventDefault();activateNoteBlock(i,noteCaretFromPoint(e,node,src))};page.append(node)
+ });
+ const tail=el('div','note-tail');tail.setAttribute('aria-hidden','true');tail.onmousedown=e=>{e.preventDefault();const last=noteDraft.blocks.length-1;if(noteDraft.blocks[last].trim()){noteDraft.blocks.push('');activateNoteBlock(last+1,0)}else activateNoteBlock(last,0)};page.append(tail);
+ if(focusInput){fitNoteInput(focusInput);focusInput.focus?.();focusInput.setSelectionRange?.(noteDraft.caret,noteDraft.caret)}
+}
+function noteWrap(t,before,after=before,placeholder=''){const a=t.selectionStart,b=t.selectionEnd,sel=t.value.slice(a,b)||placeholder;t.value=t.value.slice(0,a)+before+sel+after+t.value.slice(b);t.setSelectionRange?.(a+before.length,a+before.length+sel.length);t.oninput?.()}
+function noteShortcut(e,t){
+ const mod=(e.ctrlKey||e.metaKey)&&!e.altKey,k=String(e.key||'').toLowerCase();if(!mod)return false;
+ if(k==='s'){e.preventDefault();globalThis.clearTimeout?.(noteTimer);saveNote();return true}
+ if(k==='/'){e.preventDefault();e.stopPropagation?.();toggleNoteSource();return true}
+ if(noteSource)return false;
+ const wrap={b:['**'],i:['*'],e:['`'],k:['[','](https://)','链接文字']}[k];
+ if(wrap&&!e.shiftKey){e.preventDefault();e.stopPropagation?.();noteWrap(t,...wrap);return true}
+ if(k==='x'&&e.shiftKey){e.preventDefault();noteWrap(t,'~~');return true}
+ return false
+}
+function noteKey(e,t,i){
+ if(e.isComposing||noteDraft.composing||e.keyCode===229)return;
+ if(noteShortcut(e,t))return;
+ const v=t.value,a=t.selectionStart,b=t.selectionEnd,type=noteLineType(v.split('\n')[0]),blocks=noteDraft.blocks;
+ if(e.key==='Escape'){e.preventDefault();t.blur?.();leaveNoteBlock();return}
+ if(e.key==='Tab'&&(type==='list'||type==='code')){e.preventDefault();const start=v.lastIndexOf('\n',a-1)+1;if(e.shiftKey){const n=v.slice(start).match(/^( {1,2}|\t)/)?.[0].length||0;if(n){t.value=v.slice(0,start)+v.slice(start+n);t.setSelectionRange?.(Math.max(start,a-n),Math.max(start,b-n))}}else{t.value=v.slice(0,start)+'  '+v.slice(start);t.setSelectionRange?.(a+2,b+2)}t.oninput();return}
+ if(e.key==='Enter'&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey){
+  if(!v.includes('\n')&&/^(```|~~~)[^`\s]*$|^\$\$$/.test(v.trim())&&a===v.length){const close=v.trim().startsWith('$$')?'$$':v.trim().slice(0,3);{e.preventDefault();noteSetBlocks([...blocks.slice(0,i),v.trim()+'\n\n'+close,...blocks.slice(i+1)],i,v.trim().length+1);return}}
+  if(type==='code'||type==='math'){const lines=v.split('\n'),closed=lines.length>1&&(type==='math'?/^\$\$\s*$/.test(lines.at(-1)):lines.at(-1).trimStart().startsWith(lines[0].match(noteFence)[1]));if(closed&&a===v.length){e.preventDefault();noteSetBlocks([...blocks.slice(0,i+1),'',...blocks.slice(i+1)],i+1,0)}return}
+  if(type==='table')return;
+  e.preventDefault();const head=v.slice(0,a),tail=v.slice(b);
+  const line=head.slice(head.lastIndexOf('\n')+1),list=line.match(noteListLine),quote=line.match(/^\s{0,3}>\s?/);
+  if(type==='list'&&list){
+   if(!line.slice(list[0].length).trim()&&!tail.split('\n')[0].trim()){const before=head.slice(0,head.length-line.length).replace(/\n$/,''),after=tail.replace(/^\n/,'');noteSetBlocks([...blocks.slice(0,i),...(before?[before]:[]),'',...(after?[after]:[]),...blocks.slice(i+1)],i+(before?1:0),0);return}
+   const marker=list[1]+(/\d/.test(list[2])?(parseInt(list[2])+1)+list[2].slice(-1):list[2])+' '+(list[3]?'[ ] ':'');t.value=head+'\n'+marker+tail;t.setSelectionRange?.(a+1+marker.length,a+1+marker.length);t.oninput();return}
+  if(type==='quote'&&quote){if(!line.slice(quote[0].length).trim()){const before=head.slice(0,head.length-line.length).replace(/\n$/,'');noteSetBlocks([...blocks.slice(0,i),...(before?[before]:[]),tail.replace(/^\n/,'').replace(/^\s{0,3}>\s?/gm,''),...blocks.slice(i+1)],i+(before?1:0),0);return}t.value=head+'\n> '+tail;t.setSelectionRange?.(a+3,a+3);t.oninput();return}
+  if(type==='heading'&&!a){noteSetBlocks([...blocks.slice(0,i),'',...blocks.slice(i)],i+1,0);return}
+  noteSetBlocks([...blocks.slice(0,i),head.replace(/\s+$/,''),tail.replace(/^\s+/,''),...blocks.slice(i+1)],i+1,0);return
+ }
+ if(e.key==='Backspace'&&a===0&&b===0){
+  const prefix=v.match(/^(#{1,6}\s+|\s{0,3}>\s?|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)/)?.[0];
+  if(prefix&&type!=='paragraph'){e.preventDefault();t.value=v.slice(prefix.length);t.oninput();t.setSelectionRange?.(0,0);return}
+  if(i===0)return;e.preventDefault();const prev=blocks[i-1];
+  if(noteLineType(prev)==='hr'){noteSetBlocks([...blocks.slice(0,i-1),...blocks.slice(i)],i-1,0);return}
+  const glue=!prev.trim()||!v?'':['code','math','list','quote','table'].includes(noteLineType(prev))?'\n':'';noteSetBlocks([...blocks.slice(0,i-1),prev+glue+v,...blocks.slice(i+1)],i-1,prev.length+glue.length);return
+ }
+ if((e.key==='ArrowUp'||e.key==='ArrowLeft')&&a===0&&b===0&&i>0){e.preventDefault();activateNoteBlock(i-1);return}
+ if((e.key==='ArrowDown'||e.key==='ArrowRight')&&a===v.length&&b===v.length&&!e.shiftKey){if(i<blocks.length-1){e.preventDefault();activateNoteBlock(i+1,0)}else if(e.key==='ArrowDown'&&v.trim()){e.preventDefault();noteDraft.blocks.push('');activateNoteBlock(i+1,0)}}
+}
+// Autosave after a pause. Conflicts never overwrite silently: the draft is kept and the user chooses.
+function noteChanged(){if(!noteDraft)return;noteDraft.body=noteJoin(noteDraft.blocks);noteDraft.dirty=noteDraft.body!==(noteDraft.isNew?'':noteDraft.base.body);noteDraft.generation++;if(!noteDraft.conflict)noteDraft.error='';noteStatus();drawNoteItems();const wt=$('#noteWindowTitle');if(wt)wt.textContent=noteTitle(noteDraft.body);globalThis.clearTimeout?.(noteTimer);if(noteDraft.dirty)noteTimer=setTimeout(()=>saveNote(),800)}
+async function saveNote(){
+ const draft=noteDraft;if(!draft||!draft.dirty||draft.error||sessionExpired||!state||draft.owner!==sessionUser?.id)return !draft?.dirty&&!draft?.error;
+ if(busy||noteSaving){globalThis.clearTimeout?.(noteTimer);noteTimer=setTimeout(()=>saveNote(),300);return false}
+ const notes=state.notes||[],current=notes.find(n=>n.id===draft.id);
+ if(!current&&!draft.isNew){draft.error='这篇笔记已在其他页面删除，正文仍保留在这里';draft.conflict=true;noteStatus();return false}
+ if(current&&current.updatedAt!==draft.base.updatedAt){draft.error='这篇笔记已在其他页面修改，你的输入仍保留';draft.conflict=true;noteStatus();return false}
+ const now=new Date().toISOString(),sent={id:draft.id,body:draft.body,createdAt:current?.createdAt||draft.base.createdAt||now,updatedAt:now},generation=draft.generation,owner=sessionUser?.id,next=clone(state);
+ next.notes=[sent,...(next.notes||[]).filter(n=>n.id!==draft.id)];
+ noteSaving=true;lock(true);noteStatus();
+ try{const d=await api('/api/state',{method:'PUT',body:JSON.stringify({state:next,revision})});if(sessionExpired||sessionUser?.id!==owner)return false;if(!d.state||d.revision===undefined)throw Error('保存响应不完整，请刷新核实');state=d.state;revision=d.revision;const saved=(state.notes||[]).find(n=>n.id===draft.id);if(!saved||saved.body!==sent.body)throw Error('保存已提交，读回不一致；请刷新核实');draft.base=clone(saved);draft.isNew=false;if(draft.generation===generation)draft.dirty=false;return true}
+ catch(error){draft.error=error.message||'保存失败，输入已保留';return false}
+ finally{noteSaving=false;lock(false);if(noteDraft===draft){noteStatus();renderNoteList();if(draft.dirty&&!draft.error){globalThis.clearTimeout?.(noteTimer);noteTimer=setTimeout(()=>saveNote(),800)}}}
+}
+function keepMyNote(){const draft=noteDraft;if(!draft)return;const current=(state.notes||[]).find(n=>n.id===draft.id);if(current)draft.base=clone(current);else draft.isNew=true;draft.error='';draft.conflict=false;draft.dirty=true;saveNote()}
+function loadCloudNote(){const current=(state.notes||[]).find(n=>n.id===noteDraft?.id);if(!current||confirm('放弃当前输入，载入云端版本？')){if(current)openNoteDraft(current);else noteDraft=null;render()}}
+function noteStatus(){
+ const box=$('#noteStatus');if(!box||!noteDraft)return;box.replaceChildren();const d=noteDraft;
+ const text=d.error||(noteSaving?'正在保存…':d.dirty?'未保存':d.isNew?'输入后自动保存':'已保存');box.append(el('span',d.error?'note-state note-error':'note-state',text));
+ if(d.error&&d.conflict){box.append(btn('保留我的版本',keepMyNote,'text-btn'),btn('载入云端版本',loadCloudNote,'text-btn'))}
+ else if(d.error)box.append(btn('重试',()=>{d.error='';saveNote()},'text-btn'));
+ box.append(el('span','note-count',noteWords(d.body)+' 字'));
+}
+function noteEntries(){const saved=(state?.notes||[]).map(n=>n.id===noteDraft?.id?{...n,body:noteDraft.body}:n);if(noteDraft?.isNew&&!saved.some(n=>n.id===noteDraft.id))saved.unshift({id:noteDraft.id,body:noteDraft.body,updatedAt:noteDraft.base.updatedAt});return saved.sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)))}
+let noteSideTab='files';
+function renderNoteList(){
+ const box=$('#notesPanel');if(!box)return;box.replaceChildren();if(modeOf(view)!=='notes'||!state)return;
+ const tabs=el('div','note-side-tabs');tabs.setAttribute('role','tablist');for(const [id,label] of [['files','文件'],['outline','大纲']]){const t=btn(label,()=>{noteSideTab=id;renderNoteList()},'note-side-tab'+(noteSideTab===id?' active':''));t.setAttribute('role','tab');t.setAttribute('aria-selected',String(noteSideTab===id));tabs.append(t)}
+ box.append(tabs);
+ if(noteSideTab==='outline'){const outline=el('nav','note-outline');outline.setAttribute('aria-label','大纲');const heads=(noteDraft?.blocks||[]).map((b,i)=>[b.match(/^(#{1,6})\s+(.+)$/),i]).filter(([m])=>m);if(!heads.length)outline.append(el('p','hint','在正文中使用 # 标题后，这里会显示大纲'));for(const [m,i] of heads){const b=btn(noteTitle(m[2]),()=>{const node=[...($('#notePage')?.children||[])].find(c=>c.dataset?.block===String(i));node?.scrollIntoView?.({block:'start',behavior:'smooth'});window.closeMobileSidebar?.()},'note-outline-item note-outline-h'+m[1].length);outline.append(b)}box.append(outline);return}
+ const search=el('input','note-search');search.type='search';search.placeholder='搜索笔记';search.setAttribute('aria-label','搜索笔记');search.value=noteQuery;search.oninput=()=>{noteQuery=search.value;drawNoteItems()};
+ const items=el('div','note-items');items.id='noteItems';
+ const add=btn('',newNote,'note-new');add.id='newNote';const icon=el('span','row-icon');icon.innerHTML=icons.add;append(add,icon,el('span','','新建笔记'));
+ append(box,search,items,add);drawNoteItems()
+}
+function drawNoteItems(){
+ const box=$('#noteItems');if(!box)return;box.replaceChildren();const needle=noteQuery.trim().toLocaleLowerCase(),entries=noteEntries().filter(n=>!needle||n.body.toLocaleLowerCase().includes(needle));
+ if(!entries.length){box.append(el('p','hint',needle?'没有匹配的笔记':'还没有笔记'));return}
+ for(const n of entries){const title=noteTitle(n.body),b=btn('',()=>switchNote(n.id),'note-item'+(n.id===noteDraft?.id?' active':''));b.title=title;const snippet=String(n.body).split('\n').filter(l=>l.trim()&&!noteFence.test(l)&&!/^\s*\|?\s*:?-{3,}/.test(l)).slice(1).map(notePlain).join(' ').replace(/\s*\|\s*/g,' ').trim().slice(0,90);append(b,el('span','note-item-title',title),el('span','note-item-date',n.updatedAt?new Date(n.updatedAt).toLocaleDateString('zh-CN'):'未保存'));if(snippet)b.append(el('span','note-item-snippet',snippet));box.append(b)}
+}
+async function flushNote(){if(!noteDraft)return true;globalThis.clearTimeout?.(noteTimer);if(noteDraft.error){notify('当前笔记未保存：'+noteDraft.error,true);return false}if(noteDraft.dirty&&!await saveNote()){if(noteDraft?.error)notify('当前笔记未保存：'+noteDraft.error,true);return !noteDraft?.dirty}return true}
+async function switchNote(id){if(id===noteDraft?.id){window.closeMobileSidebar?.();return}if(!await flushNote())return;const note=(state.notes||[]).find(n=>n.id===id);if(!note)return;openNoteDraft(note);noteSource=false;render()}
+async function newNote(){if(!state||sessionExpired)return;if(view!=='notes')view='notes';if(noteDraft?.isNew&&!noteDraft.dirty){noteDraft.active=0;render();return}if(!await flushNote())return;const now=new Date().toISOString();openNoteDraft({id:uid(),body:'',createdAt:now,updatedAt:now},true);noteDraft.active=0;noteSource=false;render()}
+function toggleNoteSource(){if(!noteDraft)return;if(noteSource){noteSource=false;openNoteDraftBlocks()}else{normalizeNoteBlocks(-1);noteDraft.blocks=[noteJoin(noteDraft.blocks)];noteSource=true}render()}
+function openNoteDraftBlocks(){noteDraft.blocks=noteBlocks(noteJoin(noteDraft.blocks));if(!noteDraft.blocks.length)noteDraft.blocks=[''];noteDraft.active=-1}
+function clearNotes(){globalThis.clearTimeout?.(noteTimer);noteDraft=null;activeNoteId=null;noteQuery='';noteSource=false}
+function notes(p){
+ if(noteDraft&&noteDraft.owner!==sessionUser?.id)clearNotes();
+ const list=noteEntries(),saved=(state.notes||[]).find(n=>n.id===noteDraft?.id);
+ if(noteDraft&&saved&&!noteDraft.dirty&&!noteDraft.error&&saved.updatedAt!==noteDraft.base.updatedAt)openNoteDraft(saved);
+ if(noteDraft&&!saved&&!noteDraft.isNew)noteDraft=null;
+ if(!noteDraft){const first=(state.notes||[]).find(n=>n.id===activeNoteId)||[...(state.notes||[])].sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)))[0];if(first)openNoteDraft(first)}
+ renderNoteList();
+ const shell=el('div','note-shell');
+ if(!noteDraft){const empty=el('div','note-welcome');append(empty,el('h2','','Markdown 笔记'),el('p','hint','输入时自动保存到云端。标题、列表、引用、代码块、表格、任务清单都按 Markdown 实时显示。'),btn('新建笔记',newNote,'primary'));shell.append(empty);p.append(shell);return}
+ const bar=el('div','note-toolbar'),title=el('div','note-window-title',noteTitle(noteDraft.body));title.id='noteWindowTitle';
+ bar.append(title);
+ const page=el('article','note-page'+(noteSource?' note-page-source':''));page.id='notePage';page.setAttribute('aria-label','笔记正文');
+ const foot=el('footer','note-footer'),source=btn('',toggleNoteSource,'note-foot-button'+(noteSource?' active':''));source.innerHTML=icons.code;source.setAttribute('aria-label',noteSource?'返回实时预览':'源代码模式');source.title=(noteSource?'返回实时预览':'源代码模式')+'（Ctrl+/）';source.setAttribute('aria-pressed',String(noteSource));
+ const status=el('div','note-status');status.id='noteStatus';append(foot,source,status);
+ append(shell,bar,page,foot);p.append(shell);renderNoteBody();noteStatus()
 }
 // The bulletin is a reading view over admitted library records, never discovery candidates.
 let bulletinPeriod='month',bulletinTopic='',bulletinJournal='',bulletinCollection='';
@@ -514,7 +723,7 @@ $('#quickSearch').onclick=openSearch;
 $('#searchInput').oninput=()=>{searchIndex=0;renderSearch()};
 $('#searchInput').addEventListener('keydown',e=>{const rows=[...$('#searchResults').children].filter(x=>x._result);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!rows.length)return;searchIndex=(searchIndex+(e.key==='ArrowDown'?1:-1)+rows.length)%rows.length;renderSearch()}else if(e.key==='Enter'&&rows[searchIndex]){e.preventDefault();openSearchResult(rows[searchIndex]._result)}});
 $('#searchDialog').addEventListener('click',e=>{if(e.target===$('#searchDialog'))$('#searchDialog').close()});
-function modeShortcut(e){if(!e.altKey||e.metaKey||e.ctrlKey||!['1','2','3','4','5','6'].includes(e.key)||document.querySelector('dialog[open]'))return false;e.preventDefault();setMode(Object.keys(modes)[Number(e.key)-1]);return true}
+function modeShortcut(e){if(!e.altKey||e.metaKey||e.ctrlKey||!/^[1-9]$/.test(e.key)||!Object.keys(modes)[Number(e.key)-1]||document.querySelector('dialog[open]'))return false;e.preventDefault();setMode(Object.keys(modes)[Number(e.key)-1]);return true}
 document.addEventListener('keydown',e=>{if(modeShortcut(e))return;if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){e.preventDefault();$('#quickSearch').click()}});
 $('#homeButton').onclick=()=>{view='library';collection='all';query='';tag='';selected=null;render()};
 // Reserved for the AI assistant; it is not a search box.
@@ -751,6 +960,7 @@ async function dismissDiscovery(){if(busy||!discoveryData||!discoverySelection.s
 // Destructive workspace reset requires a fresh server preview and explicit consent.
 
 
+window.addEventListener?.('beforeunload',e=>{if(noteDraft?.dirty||noteDraft?.error){e.preventDefault();e.returnValue=''}});
 window.addEventListener?.('pagehide',()=>{clearAccountLinkPasswords();clearWebReader()});
 // Returning from the popup may find it closed; refresh the browser view.
 window.addEventListener?.('focus',()=>{if(state&&view==='web'){const status=$('#webPopupStatus');if(status)status.textContent=webWindowOpen()?'已向独立窗口提交网址。':'窗口连接不可用，请重新打开。'}});

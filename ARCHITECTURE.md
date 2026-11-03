@@ -13,7 +13,7 @@
 
 ## 工作区数据
 
-- 每个成员一份 schema v2 JSON（`workspaces` 表）：`topics`、`edges`、`items`、`collections`、`subscriptions`、`runs`、`discovery.candidates`。
+- 每个成员一份 schema v2 JSON（`workspaces` 表）：`topics`、`edges`、`items`、`collections`、`subscriptions`、`runs`、`discovery.candidates`，以及可选的 `notes`（Markdown 笔记：只有 `id`、`body`、`createdAt`、`updatedAt` 四个字段，最多 2000 篇，单篇正文 200 000 字符）。
 - 写入使用乐观并发：请求带 `revision`，不一致返回 409，不自动重试。`workspace-operations.mjs` 在读取请求体前取得租约，用 epoch 拒绝失效的写入。
 - `PUT /api/state` 不能伪造服务端字段：附件引用、AI 结果与历史、检索进度、候选及其证据都以服务器为准。
 - 附件：R2 对象按成员隔离，单文件 20 MB。PDF/PNG/JPEG 在浏览器内用 PDF.js 或原生解码预览，只画到 canvas。
@@ -47,6 +47,14 @@
 - `scripts/sync-ui.mjs` 把 `ui/` 复制到 `public/`，为 `app.js` 生成带内容哈希的文件名，并把 HTML 写进 `lib/ui.ts` 等模块。它不打包；新增浏览器文件需要加入复制列表。
 - 主题等外观偏好只存 localStorage，不进入云端数据。
 - 样式：`ui/style.css` 开头的 `:root` 是设计变量（颜色、字体、字号、字重、圆角、阴影、布局宽度），深色主题只覆盖颜色变量；其后按页面分段。改整体风格先改变量。`ui/login.css` 有自己的一组变量。
+
+## 笔记（Markdown）
+
+- 独立的笔记模式（图标栏 Alt+6），界面参照 Typora：侧栏分“文件 / 大纲”两页，正文是一整页渲染后的 Markdown，底部状态栏有源代码模式开关、保存状态和字数。
+- 正文以 Markdown 原文保存。点击某一块时，这一块就地显示 Markdown 源码供编辑，离开后重新渲染；源代码模式编辑整篇原文。
+- 渲染只生成 DOM 节点，不把 Markdown 当 HTML 解析；链接只接受 http(s)，需 Ctrl/⌘ + 点击打开；图片不加载远程地址，只显示为链接。
+- 停止输入 0.8 秒后自动保存，只写当前这篇笔记。云端版本被其他页面改过或删除时不覆盖，保留输入并让用户选择“保留我的版本”或“载入云端版本”。空白的新笔记不保存。
+- 笔记不会发送给 AI 服务。
 
 ## 内置浏览器（设计要求）
 
