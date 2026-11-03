@@ -5535,3 +5535,7 @@ body[data-view=library] .collection-trash-row .library-glyph {
 .library-danger {
   color: var(--danger);
 }
+
+.identifier-abstract{font-size:12px;color:var(--muted);line-height:1.55;margin:4px 0 0}
+.identifier-oa{display:inline-block;margin-top:5px;padding:2px 7px;border-radius:5px;background:#1a7f3714;color:#1a7f37;font-size:11px}
+.identifier-form input{width:auto}
