@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {stripTypeScriptTypes} from 'node:module';
+import {readCompactCss} from './scripts/compact-css.mjs';
 test('member-only frame CSP preserves public/login protection and existing security directives',async()=>{
  const source=(await readFile('app/route.ts','utf8')).replace(/^import .*\n/gm,'').replace(/export /g,'');
  for(const member of [true,false]){
@@ -15,4 +16,4 @@ test('reader grants no same-origin, popup, top-navigation or arbitrary permissio
  assert.match(part,/setAttribute\('referrerpolicy','no-referrer'\)/);assert.match(src,/function expireSession\(\)\{clearWebReader\(\)/);assert.match(src,/addEventListener\?\.\('pagehide',\(\)=>\{clearAccountLinkPasswords\(\);clearWebReader\(\)/);
 });
 
-test('browser has its own mode separate from reading',async()=>{const css=await readFile('ui/style.css','utf8');assert.doesNotMatch(css,/body:not\(\[data-mode=organize\]\) #nav/);assert.match(css,/body\[data-mode=discover\] #nav\{display:none\}/);const app=await readFile('ui/app.js','utf8');assert.match(app,/read:\{label:'阅读',views:\['bulletin'\]\},web:\{label:'浏览器',views:\['web'\]\}/)});
+test('browser has its own mode separate from reading',async()=>{const css=readCompactCss('ui/style.css');assert.doesNotMatch(css,/body:not\(\[data-mode=organize\]\) #nav/);assert.match(css,/body\[data-mode=discover\] #nav\{display:none\}/);const app=await readFile('ui/app.js','utf8');assert.match(app,/read:\{label:'阅读',views:\['bulletin'\]\},web:\{label:'浏览器',views:\['web'\]\}/)});

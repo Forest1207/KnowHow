@@ -8,6 +8,7 @@ import {emptyState,validate} from './lib/pkm.mjs';
 import {discoveryState,stageCandidates} from './lib/discovery.mjs';
 import {reconcileManualItem,invalidateAI} from './lib/ai-result.mjs';
 import {handleResearchRequest} from './lib/research-sessions.mjs';
+import {readCompactCss} from './scripts/compact-css.mjs';
 const wait=()=>{let resolve;return {promise:new Promise(r=>resolve=r),resolve:v=>resolve(v)}};
 const seed=()=>({...emptyState(),topics:[{id:'t',title:'Synthetic topic',level:1}],items:[{id:'doc',title:'Synthetic document',abstract:'Text',tags:[],links:[],collectionIds:[],attachments:[],versions:[]}],collections:[{id:'c',name:'Synthetic collection'}],subscriptions:[{id:'s',name:'Synthetic search',query:'synthetic',fromDate:'2020-01-01',cadence:'weekly',enabled:false}],runs:[{id:'r',subscriptionId:'s',status:'success',at:'2026-01-01T00:00:00.000Z'}]});
 async function fixture(t,overrides={}){
@@ -29,7 +30,7 @@ test('retired destructive routes return 404 without changing owner data',async t
  assert.deepEqual(await f.get(),before);assert.deepEqual(await f.get('alice2'),before);assert.equal(await drainCount(f),0);
 });
 test('permanent-clear UI and destructive implementation are absent; migrations are retained',async()=>{
- const [app,css,api,files]=await Promise.all([readFile('ui/app.js','utf8'),readFile('ui/style.css','utf8'),readFile('lib/api.ts','utf8'),readdir('lib')]);
+ const [app,css,api,files]=await Promise.all([readFile('ui/app.js','utf8'),Promise.resolve(readCompactCss('ui/style.css')),readFile('lib/api.ts','utf8'),readdir('lib')]);
  assert.doesNotMatch(app,/workspacePurge|WorkspacePurge|LibraryCleanup|清理检索导入|永久清空|\/api\/workspace\/purge/);assert.doesNotMatch(css,/workspace-purge|purge-destructive/);assert.doesNotMatch(api,/previewWorkspacePurge|purgeWorkspace|\/api\/workspace\/purge/);assert.ok(!files.includes('workspace-purge.mjs'));assert.ok(!files.includes('library-cleanup.mjs'));assert.ok((await readdir('drizzle')).includes('0005_workspace_purge.sql'));
 });
 test('persisted epoch guards isolate owners, reject blocked and old operations, and release exact leases',async t=>{

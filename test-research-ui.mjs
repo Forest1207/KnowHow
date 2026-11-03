@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {webcrypto} from 'node:crypto';
+import {readCompactCss} from './scripts/compact-css.mjs';
 
 // Synthetic DOM-contract tests only. No network, real credentials, or production changes.
 const html=readFileSync('ui/index.html','utf8');
@@ -54,6 +55,6 @@ test('PMID-only library duplicates are recognized from direct and provenance ide
 test('deleting a temporary session requires confirmation and targets only that session',async()=>{const f=fixture({handler:call=>call.options.method==='DELETE'?response({deleted:true}):call.path==='/api/research/sessions'?response({sessions:[{id:'keep',createdAt:'2026-11-01T00:00:00Z'}]}):undefined});show(f);choose(f);f.run("researchHistory=[{id:'session-1',createdAt:'2026-11-01T00:00:00Z'},{id:'keep',createdAt:'2026-11-01T00:00:00Z'}];globalThis.confirm=message=>{globalThis.deletePrompt=message;return false};render()");await f.run("deleteResearchSession('session-1')");assert.equal(f.calls.length,0);assert.match(f.run('deletePrompt'),/已入库的文献不会删除/);f.run('globalThis.confirm=()=>true');await f.run("deleteResearchSession('session-1')");assert.deepEqual(f.calls.map(c=>[c.path,c.options.method||'GET']),[['/api/research/sessions/session-1','DELETE'],['/api/research/sessions','GET']]);assert.equal(f.run('researchSession'),null);assert.equal(f.run('researchSelection.size'),0);assert.equal(f.run('researchHistory[0].id'),'keep');assert.equal(f.run('state.items.length'),0)});
 
 test('research workspace hides the unrelated fixed library search composer',()=>{
- const css=readFileSync(new URL('./ui/style.css',import.meta.url),'utf8');
+ const css=readCompactCss(new URL('./ui/style.css',import.meta.url));
  assert.match(css,/body\[data-view=subscriptions\] \.composer-dock\{display:none\}/);
 });
