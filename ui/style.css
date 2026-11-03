@@ -5475,3 +5475,9 @@ body.mac-file-open {
 #editor[data-surface=library][data-mode=edit] .modal-actions .primary{background:#087efa;border-color:#087efa;color:white}
 .library-inspector #libraryField-abstract{height:clamp(320px,48vh,560px);line-height:1.5}
 @media(max-width:600px){#editor[data-surface=library][data-mode=edit] #fields{padding:18px 16px}.library-inspector #libraryField-abstract{height:clamp(260px,46vh,440px)}}
+
+.identifier-form{display:flex;gap:6px;align-items:center}
+.identifier-form input{flex:1;min-width:0;height:32px}
+.identifier-form button{flex:none;height:32px;padding:0 12px}
+.identifier-status{margin:6px 0 0}
+.identifier-status[hidden]{display:none}
