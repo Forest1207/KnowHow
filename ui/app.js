@@ -1,13 +1,13 @@
 'use strict';
 const $=s=>document.querySelector(s),uid=()=>crypto.randomUUID(),clone=o=>JSON.parse(JSON.stringify(o));
 let state=null,revision=null,busy=false,view='library',collection='all',selected=null,query='',tag='',editing=null,sort='recent',detailTab='reading';
-const labels={library:'资料库',topics:'知识域',map:'记忆网络',subscriptions:'文献检索',bulletin:'前沿简报'};
+const labels={library:'资料库',topics:'知识域',map:'记忆网络',subscriptions:'文献检索',bulletin:'前沿简报',web:'页面浏览'};
 // Work modes group views; each mode reopens the view last used in it.
-const modes={organize:{label:'整理',views:['library','topics','map']},discover:{label:'检索',views:['subscriptions']},read:{label:'阅读',views:['bulletin']}};
+const modes={organize:{label:'整理',views:['library','topics','map']},discover:{label:'检索',views:['subscriptions']},read:{label:'阅读',views:['bulletin','web']}};
 const modeOf=v=>Object.keys(modes).find(m=>modes[m].views.includes(v))||'organize',modeViews={};
 function setMode(m){if(!modes[m]||busy)return;if(modeOf(view)===m&&modes[m].views.includes(view))return;view=modeViews[m]||modes[m].views[0];selected=null;render()}
 const svg=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
-const icons={organize:svg('<path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h4l2 2h7A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/>'),discover:svg('<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>'),read:svg('<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/>'),library:svg('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h8M8 17h5"/>'),topics:svg('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),map:svg('<circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M8 8l3 8M16.5 7.8 13 16M8.2 7h7.6"/>'),subscriptions:svg('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'),bulletin:svg('<path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6"/>')};
+const icons={web:svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>'),organize:svg('<path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h4l2 2h7A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/>'),discover:svg('<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>'),read:svg('<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/>'),library:svg('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h8M8 17h5"/>'),topics:svg('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),map:svg('<circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M8 8l3 8M16.5 7.8 13 16M8.2 7h7.6"/>'),subscriptions:svg('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'),bulletin:svg('<path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6"/>')};
 function iconRow(icon,label,fn,cls){const b=btn('',fn,cls);const i=el('span','row-icon');i.innerHTML=icon;append(b,i,el('span','row-label',label));return b}
 function modeSwitch(){const box=$('#modeSwitch');if(!box)return;box.replaceChildren();const current=modeOf(view);Object.entries(modes).forEach(([id,m],i)=>{const b=btn('',()=>setMode(id),'rail-button'+(current===id?' active':''));const icon=el('span','row-icon');icon.innerHTML=icons[id];append(b,icon,el('span','sr-only',m.label));b.dataset.label=m.label+'  Alt+'+(i+1);b.setAttribute('role','tab');b.setAttribute('aria-selected',String(current===id));box.append(b)})}
 // Only fixed view names enter the URL; never record private titles, IDs or searches.
@@ -28,7 +28,7 @@ function notify(t,error=false){clearMessages();if(!t)return;const sequence=feedb
 
 function lock(v){busy=v;document.querySelectorAll('button,input[type=file],#providerForm input,#providerForm select').forEach(b=>b.disabled=b.className==='feedback-close'?false:v||b.dataset.uiDisabled==='true');$('#connection').textContent=v?'正在与云端同步…':state?'已连接':'云端未连接'}
 let sessionUser=null,sessionExpired=false;
-function expireSession(){closeAttachmentPreview();resetResearch();sessionExpired=true;const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
+function expireSession(){clearWebReader();closeAttachmentPreview();resetResearch();sessionExpired=true;const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
 async function checkSession(){const d=await api('/api/session',{},true);if(!d.user?.id)throw Error('无法确认登录状态');if(sessionUser&&sessionUser.id!==d.user.id){expireSession();throw Error('登录账号已变化，请重新打开页面后继续')}sessionUser=d.user;sessionExpired=false;const banner=$('#sessionNotice');if(banner)banner.hidden=true;for(const [id,value] of [['accountName',d.user.displayName],['accountLabel',d.user.displayName],['accountEmail',d.user.email],['settingsAccountName',d.user.displayName],['settingsAccountEmail',d.user.email],['accountMethod',d.user.method==='password'?'邮箱和密码':'ChatGPT'],['accountRole',d.user.role==='owner'?'所有者':'成员']]){const node=$('#'+id);if(node)node.textContent=value||'—'}for(const id of ['openInvitations','ownerInvitationRow']){const node=$('#'+id);if(node)node.hidden=d.user.role!=='owner'}clearPendingInvite();return d.user}
 async function api(path,options={},sessionCheck=false){if(sessionExpired&&!sessionCheck)throw Error('登录已失效。请先复制未保存的内容，再重新登录。');let r;try{r=await fetch(path,{...options,credentials:'same-origin',redirect:'manual',headers:{...(options.body instanceof File?{}:{'Content-Type':'application/json'}),...options.headers,...(sessionUser?{'X-PKM-User':sessionUser.id}:{})}})}catch{throw Error('无法连接云端。请检查网络后重试；当前操作没有保存。')}if(r.status===401||r.type==='opaqueredirect'||(r.status>=300&&r.status<400)){expireSession();throw Error('登录已失效。请先复制未保存的内容，再重新登录。')}let d;try{d=await r.json()}catch{throw Error('云端返回了无法识别的响应；请刷新核实后重试。')}if(r.status===403&&d.code==='invitation_required'){expireSession();throw Error('此账户的访问权限已失效。请先复制未保存的内容，再重新登录。')}if(d.code==='account_changed'){expireSession();throw Error('登录账号已变化，请先复制未保存的内容，再重新打开页面。')}if(!r.ok&&/^\/api\/account\/link-(password|chatgpt)$/.test(path))throw Error(d.error||d.message||'关联未完成，请刷新登录方式后重试');if(!r.ok)throw Error(r.status===403?'当前账号无权访问，或请求被安全校验拒绝。':r.status===409?((path==='/api/search'||path==='/api/ai'||path==='/api/ai/template')?(d.error||d.message||'数据已更新，请刷新核实'):'云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'):d.error||d.message||`请求失败（${r.status}）`);return d}
 async function mutate(next,message='已保存到云端'){if(busy||!state)return;lock(true);try{const d=await api('/api/state',{method:'PUT',body:JSON.stringify({state:next,revision})});if(!d.state||d.revision===undefined)throw Error('云端保存响应不完整，请刷新核实。');const verified=await api('/api/state');if(verified.revision!==d.revision||JSON.stringify(verified.state)!==JSON.stringify(d.state))throw Error('保存已提交，但云端读回与保存结果不一致。请刷新核实后继续。');state=verified.state;revision=verified.revision;render();notify(message);return true}catch(e){notify(e.message,true);return false}finally{lock(false)}}
@@ -37,7 +37,30 @@ function nav(){const history=$('#history');if(history){history.replaceChildren()
 function title(name,sub,action){return append(el('div','titleline'),el('h1','',name),action)}
 function empty(){return el('div','empty')}
 let lastRenderedView=null;
-function render(){closeAttachmentPreview();rememberView();const mode=modeOf(view);modeViews[mode]=view;nav();modeSwitch();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[view];document.body.dataset.view=view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');p.replaceChildren();if(!state)return;if(view==='library')library(p);if(view==='topics')topics(p);if(view==='map')map(p);if(view==='subscriptions')subscriptions(p);if(view==='bulletin')bulletin(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=view}
+function render(){closeAttachmentPreview();rememberView();const mode=modeOf(view);modeViews[mode]=view;nav();modeSwitch();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[view];document.body.dataset.view=view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');p.replaceChildren();if(!state)return;if(view==='library')library(p);if(view==='topics')topics(p);if(view==='map')map(p);if(view==='subscriptions')subscriptions(p);if(view==='bulletin')bulletin(p);if(view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=view}
+// Frames stay opaque through redirects; app address history is memory-only, with no proxy or frame DOM access.
+let webAddresses=[],webAddressIndex=-1;
+function webReaderURL(value){
+ const raw=String(value||'').trim();if(!raw||raw.length>4096||/[\u0000-\u0020\u007f\\]/.test(raw))throw Error('请输入完整的 HTTPS 网页地址');
+ let url;try{url=new URL(raw)}catch{throw Error('请输入完整的 HTTPS 网页地址')}
+ if(url.protocol!=='https:'||url.username||url.password)throw Error('仅支持不含账号密码的 HTTPS 地址');
+ const own=globalThis.location?.origin;if(!own||url.origin===own)throw Error('请打开知域以外的网页');
+ const host=url.hostname.toLowerCase().replace(/\.$/,'');if(!host.includes('.')||host==='localhost'||host.endsWith('.localhost')||host.endsWith('.local')||host.endsWith('.internal')||host.startsWith('[')||/^\d+\.\d+\.\d+\.\d+$/.test(host))throw Error('请使用公开网站的域名');
+ return url.href;
+}
+function clearWebReader(){webAddresses=[];webAddressIndex=-1;const frame=$('#webFrame');if(frame){frame.src='about:blank';frame.remove()}const input=$('#webAddress');if(input)input.value=''}
+function openWebAddress(value){if(sessionExpired||busy)return;let url;try{url=webReaderURL(value)}catch(error){notify(error.message,true);return}if(webAddresses[webAddressIndex]!==url){webAddresses=webAddresses.slice(0,webAddressIndex+1);webAddresses.push(url);if(webAddresses.length>30)webAddresses.shift();webAddressIndex=webAddresses.length-1}view='web';render()}
+function stepWebAddress(delta){if(sessionExpired||busy||!Number.isInteger(delta)||Math.abs(delta)!==1)return;const next=webAddressIndex+delta;if(next<0||next>=webAddresses.length)return;webAddressIndex=next;render()}
+function webReader(p){
+ p.append(title('页面浏览'));const form=el('form','web-toolbar'),input=el('input');input.id='webAddress';input.type='url';input.placeholder='输入 HTTPS 网址';input.value=webAddresses[webAddressIndex]||'';input.autocomplete='off';input.spellcheck=false;input.setAttribute('aria-label','在此打开的 HTTPS 地址');
+ const back=btn('←',()=>stepWebAddress(-1),'outline'),forward=btn('→',()=>stepWebAddress(1),'outline');back.setAttribute('aria-label','上一个输入地址');forward.setAttribute('aria-label','下一个输入地址');back.disabled=webAddressIndex<=0;forward.disabled=webAddressIndex<0||webAddressIndex>=webAddresses.length-1;
+ const reload=btn('↻',()=>{if(!sessionExpired&&!busy)render()},'outline');reload.setAttribute('aria-label','重新载入地址栏网址');reload.disabled=webAddressIndex<0;const controls=append(el('div','web-controls'),back,forward,reload);
+ const submit=el('button','outline','打开');submit.type='submit';form.onsubmit=event=>{event.preventDefault();openWebAddress(input.value)};append(form,controls,input,submit);p.append(form);
+ const url=webAddresses[webAddressIndex],actions=el('div','web-actions');if(url){const external=link('新标签页打开',url);external.referrerPolicy='no-referrer';external.setAttribute('aria-label','在新标签页打开地址栏网址');append(actions,external,btn('关闭网页',()=>{clearWebReader();render()},'text-btn'))}p.append(actions);
+ p.append(el('p','web-hint','部分网站不允许内嵌或登录，请在新标签页打开。地址栏仅记录在此输入的网址。'));
+ if(!url||sessionExpired){const start=el('div','web-empty');start.append(el('p','','输入网址，在这里阅读网页'));if(!sessionExpired){const shortcuts=el('div','web-shortcuts');append(shortcuts,iconRow(icons.library,'资料库',()=>{view='library';render()},'web-shortcut'),iconRow(icons.subscriptions,'文献检索',()=>{view='subscriptions';render()},'web-shortcut'));start.append(shortcuts)}p.append(start);return}
+ const frame=el('iframe','web-frame');frame.id='webFrame';frame.title='外部网页';frame.setAttribute('sandbox','allow-scripts allow-forms');frame.setAttribute('referrerpolicy','no-referrer');frame.setAttribute('allow',"camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'; payment 'none'; usb 'none'; fullscreen 'none'");frame.setAttribute('credentialless','');frame.src=url;p.append(frame);
+}
 // The bulletin is a reading view over admitted library records, never discovery candidates.
 let bulletinPeriod='month',bulletinTopic='',bulletinJournal='',bulletinCollection='';
 function bulletinEditorial(note){
@@ -526,7 +549,6 @@ function initAccountLinking(){
  $('#openSettings')?.addEventListener('click',()=>loadAccountLoginMethods());
  document.addEventListener('DOMContentLoaded',()=>{if(!busy&&!accountLinkBusy)return handleAccountLinkReturn()});
  window.addEventListener?.('hashchange',()=>{if(!busy&&!accountLinkBusy)handleAccountLinkReturn()});
- window.addEventListener?.('pagehide',clearAccountLinkPasswords);
 }
 initAccountLinking();
 
@@ -563,5 +585,6 @@ async function dismissDiscovery(){if(busy||!discoveryData||!discoverySelection.s
 // Destructive workspace reset requires a fresh server preview and explicit consent.
 
 
+window.addEventListener?.('pagehide',()=>{clearAccountLinkPasswords();clearWebReader()});
 if(window.addEventListener)window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 init();

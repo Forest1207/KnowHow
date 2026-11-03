@@ -57,3 +57,11 @@ node scripts/seed-local.mjs
 - 改了 `ui/` 后运行 `node scripts/sync-ui.mjs`（`dev`/`build` 会自动执行）。
 - 改了 `db/schema.ts` 后运行 `npm run db:generate` 生成新迁移；已有迁移不再修改。
 - `npm run test:affected` 按改动文件选择测试，`-- --dry-run` 只预览。
+
+## Embedded page reader
+
+Reading mode includes an HTTPS-only external page reader. Submitted addresses and its previous/next address list stay in memory only, never in workspace JSON, browser storage, app URLs, analytics or logs. The list is not the embedded site's internal navigation history. Navigation is direct from the browser, not through a server proxy.
+
+Frames use `sandbox="allow-scripts allow-forms"` without same-origin, popups, top navigation or downloads; `referrerpolicy="no-referrer"`; an explicit denial of sensitive browser capabilities; and progressive `credentialless` support. Opaque sandbox origins remain in force after redirects, including redirects back to this app. The input rejects credentials, non-HTTPS URLs, this app's origin and IP/local hostnames. Browser protections still govern embedded page redirects and subresources. `credentialless` is not supported everywhere and is not a universal no-cookie guarantee. Login/storage-dependent sites may not work; the fallback opens the submitted address in a new tab with noopener/noreferrer. The app does not forward workspace data, API keys or application-added authentication headers to embedded pages; browser-managed cookies follow browser policies. The hostname filter is not DNS validation or a guarantee of public-network isolation.
+
+Only authenticated workspace HTML permits HTTPS frames in its CSP; the public/login shell retains `frame-src 'none'`. Other CSP and access checks are unchanged. Target `X-Frame-Options` and `frame-ancestors` restrictions are respected. Frame load/error events cannot reliably identify successful display, so the UI makes no success claim. References: [MDN iframe](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe), [MDN frame-ancestors](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors).
