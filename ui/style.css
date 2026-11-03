@@ -5481,3 +5481,57 @@ body.mac-file-open {
 .identifier-form button{flex:none;height:32px;padding:0 12px}
 .identifier-status{margin:6px 0 0}
 .identifier-status[hidden]{display:none}
+
+/* Library drag and drop and trash. */
+body[data-view=library] .collection-tree-row.drop-target,
+.library-table tr.drop-target {
+  background: var(--selected);
+  box-shadow: inset 0 0 0 2px #4b7bff;
+}
+
+.library-dragging .library-table tr.item:not(.drop-target) {
+  opacity: .85;
+}
+
+.library-table tr[draggable=true] {
+  cursor: default;
+}
+
+#libraryTrash {
+  margin-top: 6px;
+}
+
+body[data-view=library] .collection-trash-row .library-glyph {
+  color: var(--muted);
+}
+
+.library-trash-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-xs);
+}
+
+.library-trash-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--soft);
+  font-size: var(--text-sm);
+}
+
+.library-trash-banner>span {
+  flex: 1;
+  min-width: 0;
+}
+
+.library-danger {
+  color: var(--danger);
+}

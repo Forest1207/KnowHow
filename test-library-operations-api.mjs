@@ -48,6 +48,7 @@ function fixture(options={}){
     const [id,owner,item_id,object_key,name,size,mime,created_at]=args;
     attachments.set(owner+':'+id,{id,owner,item_id,object_key,name,size,mime,created_at});return {meta:{changes:1}};
    }
+   if(sql.startsWith('UPDATE attachments SET item_id=? WHERE id=? AND owner=? AND item_id=?')){if(options.onMove)await options.onMove({states,attachments,objects,trace,args});const row=attachments.get(args[2]+':'+args[1]);if(!row||row.item_id!==args[3])return {meta:{changes:0}};row.item_id=args[0];return {meta:{changes:1}}}
    if(sql.startsWith('DELETE FROM attachments WHERE id=? AND owner=?'))return {meta:{changes:Number(attachments.delete(args[1]+':'+args[0]))}};
    throw Error('Unexpected SQL: '+sql);
   },
@@ -83,6 +84,7 @@ const actions=[
  ['/api/collections/operate',{command:'rename',id:'root',name:'Changed',revision:7}],
  ['/api/attachment-links',{itemId:'exclusive',url:'https://example.org/file',name:'A link',revision:7}],
  ['/api/files',new Uint8Array([1,2,3]),{raw:true,headers:{'x-filename':'standalone.pdf'}}],
+ ['/api/attachments/move',{attachmentId:'pdf',fromItemId:'exclusive',toItemId:'unfiled',revision:7}],
 ];
 
 test('all new routes require authenticated membership before storage, lookup or upload',async()=>{
@@ -327,4 +329,31 @@ test('standalone upload interrupted by lease invalidation cleans its transient b
  const f=fixture({onAssert:({trace})=>{if(trace.asserts===2)throw failure('Operation invalidated',409)}}),before=f.snapshot();
  assert.equal((await f.call('/api/files',new Uint8Array([1]),{raw:true,headers:{'x-filename':'stale.pdf'}})).status,409);
  assert.deepEqual(f.snapshot(),before);assert.deepEqual(f.trace.delete,f.trace.put.map(p=>p.key));assert.deepEqual(f.trace.released,f.trace.leases);
+});
+
+test('attachment move re-files the owned row and workspace entry together and keeps the bytes',async()=>{
+ const f=fixture(),response=await f.call('/api/attachments/move',{attachmentId:'pdf',fromItemId:'exclusive',toItemId:'unfiled',revision:7}),data=await response.json();
+ assert.equal(response.status,200);assert.equal(data.revision,8);
+ const saved=f.states.get('alice').state;
+ assert.deepEqual(saved.items.find(i=>i.id==='exclusive').attachments,[]);
+ assert.deepEqual(saved.items.find(i=>i.id==='unfiled').attachments.map(a=>a.id),['pdf']);
+ assert.equal(f.attachments.get('alice:pdf').item_id,'unfiled');assert.ok(f.objects.has('alice/pdf'));assert.equal(f.trace.delete.length,0);
+});
+
+test('attachment move rejects stale revisions, foreign or trashed targets and same-item moves without side effects',async()=>{
+ const trashed=seed();trashed.items.find(i=>i.id==='unfiled').deletedAt=at;
+ for(const [body,status,options] of [
+  [{attachmentId:'pdf',fromItemId:'exclusive',toItemId:'unfiled',revision:6},409],
+  [{attachmentId:'pdf',fromItemId:'exclusive',toItemId:'foreign-item',revision:7},404],
+  [{attachmentId:'shared-pdf',fromItemId:'exclusive',toItemId:'unfiled',revision:7},404],
+  [{attachmentId:'pdf',fromItemId:'exclusive',toItemId:'exclusive',revision:7},400],
+  [{attachmentId:'pdf',fromItemId:'exclusive',toItemId:'unfiled',revision:7},404,{state:trashed}],
+ ]){const f=fixture(options),before=f.snapshot(),response=await f.call('/api/attachments/move',body);assert.equal(response.status,status,JSON.stringify(body));assert.deepEqual(f.snapshot(),before)}
+});
+
+test('attachment move restores the row when the workspace CAS write loses a race',async()=>{
+ const f=fixture({onWrite:({states})=>{const current=states.get('alice');states.set('alice',{...current,revision:current.revision+1})}});
+ const response=await f.call('/api/attachments/move',{attachmentId:'pdf',fromItemId:'exclusive',toItemId:'unfiled',revision:7});
+ assert.equal(response.status,409);assert.equal(f.attachments.get('alice:pdf').item_id,'exclusive');
+ assert.deepEqual(f.states.get('alice').state.items.find(i=>i.id==='exclusive').attachments.map(a=>a.id),['pdf']);
 });
