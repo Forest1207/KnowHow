@@ -7,7 +7,7 @@ const modes={organize:{label:'整理',views:['library','topics','map']},discover
 const modeOf=v=>Object.keys(modes).find(m=>modes[m].views.includes(v))||'organize',modeViews={};
 function setMode(m){if(!modes[m]||busy||(m==='web'&&(sessionExpired||!state)))return;if(modeOf(view)===m&&modes[m].views.includes(view))return;view=modeViews[m]||modes[m].views[0];selected=null;render()}
 const svg=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
-const icons={web:svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>'),organize:svg('<path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h4l2 2h7A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/>'),discover:svg('<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>'),read:svg('<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/>'),library:svg('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h8M8 17h5"/>'),topics:svg('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),map:svg('<circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M8 8l3 8M16.5 7.8 13 16M8.2 7h7.6"/>'),subscriptions:svg('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'),bulletin:svg('<path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6"/>')};
+const icons={back:svg('<path d="M19 12H5M11 6l-6 6 6 6"/>'),forward:svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),reload:svg('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'),more:svg('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'),web:svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>'),organize:svg('<path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h4l2 2h7A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/>'),discover:svg('<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>'),read:svg('<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/>'),library:svg('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h8M8 17h5"/>'),topics:svg('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),map:svg('<circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M8 8l3 8M16.5 7.8 13 16M8.2 7h7.6"/>'),subscriptions:svg('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'),bulletin:svg('<path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6"/>')};
 function iconRow(icon,label,fn,cls){const b=btn('',fn,cls);const i=el('span','row-icon');i.innerHTML=icon;append(b,i,el('span','row-label',label));return b}
 function modeSwitch(){const box=$('#modeSwitch');if(!box)return;box.replaceChildren();const current=modeOf(view);Object.entries(modes).forEach(([id,m],i)=>{const b=btn('',()=>setMode(id),'rail-button'+(current===id?' active':''));const icon=el('span','row-icon');icon.innerHTML=icons[id];append(b,icon,el('span','sr-only',m.label));b.dataset.label=m.label+'  Alt+'+(i+1);b.setAttribute('role','tab');b.setAttribute('aria-selected',String(current===id));box.append(b)})}
 // Only fixed view names enter the URL; never record private titles, IDs or searches.
@@ -38,33 +38,23 @@ function title(name,sub,action){return append(el('div','titleline'),el('h1','',n
 function empty(){return el('div','empty')}
 let lastRenderedView=null;
 function render(){closeAttachmentPreview();rememberView();const mode=modeOf(view);modeViews[mode]=view;nav();renderLibraryTags();modeSwitch();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[view];document.body.dataset.view=view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');p.replaceChildren();if(!state)return;if(view==='library')library(p);if(view==='topics')topics(p);if(view==='map')map(p);if(view==='subscriptions')subscriptions(p);if(view==='bulletin')bulletin(p);if(view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=view}
-// Application-owned navigation for the embedded reader, modelled on DSH's
-// sidebar browser: only submitted addresses enter this history; a later load
-// means the page navigated itself, so the address becomes unknown. Nothing is
-// persisted and the frame is never inspected.
-const WEB_HISTORY_LIMIT=100;
-let webRequestGeneration=0;
-function emptyWebNavigation(){return {entries:[],index:-1,request:null,navigation:{status:'empty'},failure:null}}
-let webNavigation=emptyWebNavigation();
-function webTarget(){return webNavigation.index<0?null:webNavigation.entries[webNavigation.index]}
-function webUnknown(){return webNavigation.navigation.status==='unknown'}
-function webCanGoBack(){return !webUnknown()&&webNavigation.index>0}
-function webCanGoForward(){return !webUnknown()&&webNavigation.index>=0&&webNavigation.index<webNavigation.entries.length-1}
-function webRequest(target,basis){const revision=++webRequestGeneration;webNavigation={...basis,request:{revision,target},navigation:{status:'loading',revision},failure:null};return revision}
-function webNavigate(target){const entries=webNavigation.entries.slice(0,webNavigation.index+1).concat(target);if(entries.length>WEB_HISTORY_LIMIT)entries.splice(0,entries.length-WEB_HISTORY_LIMIT);webRequest(target,{...webNavigation,entries,index:entries.length-1})}
-function webReload(){const target=webTarget();if(!target)return false;webRequest(target,webNavigation);return true}
-function webStatusText(){return webUnknown()?'页面已在内部跳转，浏览器无法读取新地址。地址栏保留上次打开的网址，刷新可回到该地址。':webNavigation.failure||''}
-function paintWebNavigation(){
- const unknown=webUnknown(),input=$('#webAddress'),status=$('#webStatus');
- if(input)input.className=unknown?'web-address-unknown':'';
- if(status){const text=webStatusText();status.textContent=text;status.hidden=!text}
- const back=$('#webBack'),forward=$('#webForward'),reload=$('#webReload');
- if(back)back.disabled=!webCanGoBack();if(forward)forward.disabled=!webCanGoForward();if(reload)reload.disabled=!webTarget();
- const external=$('#webExternal');
- if(external){const target=webTarget();if(unknown){external.setAttribute('aria-disabled','true');external.setAttribute('tabindex','-1');external.removeAttribute?.('href')}else{external.removeAttribute?.('aria-disabled');external.removeAttribute?.('tabindex');if(target)external.setAttribute('href',target.url)}}
+// Built-in browser. The web version cannot embed sites that forbid framing
+// (X-Frame-Options / frame-ancestors), so pages open in one separate popup
+// window that this view drives. Only submitted addresses enter the history;
+// nothing is persisted and the popup is never inspected.
+const WEB_HISTORY_LIMIT=100,WEB_WINDOW_NAME='knowhow-web';
+let webHistory={entries:[],index:-1},webWindow=null;
+function webTarget(){return webHistory.index<0?null:webHistory.entries[webHistory.index]}
+function webCanGoBack(){return webHistory.index>0}
+function webCanGoForward(){return webHistory.index>=0&&webHistory.index<webHistory.entries.length-1}
+function webWindowOpen(){return !!webWindow&&!webWindow.closed}
+function webWindowFeatures(){const s=globalThis.screen||{},aw=s.availWidth||1280,ah=s.availHeight||800,w=Math.round(Math.min(1200,Math.max(480,aw*.5))),h=Math.round(ah*.9);return `popup,width=${w},height=${h},left=${(s.availLeft||0)+aw-w},top=${(s.availTop||0)+Math.round((ah-h)/2)}`}
+// Open about:blank first so opener can be cut before the page loads.
+function showWebPage(url){
+ if(!webWindowOpen()){const w=window.open?.('about:blank',WEB_WINDOW_NAME,webWindowFeatures());if(!w){notify('浏览器拦截了弹出窗口，请允许本站打开弹出窗口后重试',true);return false}w.opener=null;webWindow=w}
+ webWindow.location.href=url;webWindow.focus?.();return true
 }
-function webFrameLoaded(revision){const navigation=webNavigation.navigation;if(navigation.status==='empty'||navigation.revision!==revision)return;webNavigation={...webNavigation,navigation:{status:navigation.status==='loading'?'known':'unknown',revision}};paintWebNavigation()}
-function webFrameFailed(revision){if(webNavigation.navigation.revision!==revision)return;webNavigation={...webNavigation,failure:'页面可能无法显示；可刷新重试或在新标签页打开。'};paintWebNavigation()}
+function webNavigate(url){const entries=webHistory.entries.slice(0,webHistory.index+1).concat({url});if(entries.length>WEB_HISTORY_LIMIT)entries.splice(0,entries.length-WEB_HISTORY_LIMIT);webHistory={entries,index:entries.length-1}}
 function webReaderURL(value){
  const raw=String(value||'').trim();if(!raw||raw.startsWith('/')||raw.length>4096||/[\u0000-\u0020\u007f\\]/.test(raw))throw Error('请输入完整的 HTTPS 网页地址');
  const address=/^[a-z][a-z0-9+.-]*:/i.test(raw)?raw:'https://'+raw;
@@ -74,49 +64,45 @@ function webReaderURL(value){
  const host=url.hostname.toLowerCase().replace(/\.$/,'');if(!host.includes('.')||host==='localhost'||host.endsWith('.localhost')||host.endsWith('.local')||host.endsWith('.internal')||host.startsWith('[')||/^\d+\.\d+\.\d+\.\d+$/.test(host))throw Error('请使用公开网站的域名');
  return url.href;
 }
-function clearWebReader(){webNavigation=emptyWebNavigation();const frame=$('#webFrame');if(frame){frame.src='about:blank';frame.remove()}const input=$('#webAddress');if(input)input.value=''}
+function clearWebReader(){webHistory={entries:[],index:-1};if(webWindowOpen())webWindow.close();webWindow=null;const input=$('#webAddress');if(input)input.value=''}
 function openWebAddress(value){
  if(sessionExpired||busy)return;let url;try{url=webReaderURL(value)}catch(error){notify(error.message,true);return}
- if(webTarget()?.url===url)webReload();else webNavigate({url});
+ if(!showWebPage(url))return;
+ if(webTarget()?.url!==url)webNavigate(url);
  view='web';render();
 }
 function stepWebAddress(delta){
  if(sessionExpired||busy||!Number.isInteger(delta)||Math.abs(delta)!==1)return;
  if(delta<0?!webCanGoBack():!webCanGoForward())return;
- webNavigation={...webNavigation,index:webNavigation.index+delta};webRequest(webTarget(),webNavigation);render();
+ if(!showWebPage(webHistory.entries[webHistory.index+delta].url))return;
+ webHistory={...webHistory,index:webHistory.index+delta};render();
 }
-function reloadWebAddress(){if(sessionExpired||busy)return;if(webReload())render()}
+function reloadWebAddress(){if(sessionExpired||busy)return;const target=webTarget();if(target&&showWebPage(target.url))render()}
+function focusWebWindow(){if(webWindowOpen())webWindow.focus?.();else reloadWebAddress()}
+function copyWebAddress(){const target=webTarget(),clipboard=globalThis.navigator?.clipboard;if(!target)return;if(!clipboard){notify('无法复制网址',true);return}clipboard.writeText(target.url).then(()=>notify('已复制网址'),()=>notify('无法复制网址',true))}
+function webIconButton(icon,label,id,fn){const b=btn('',fn,'web-icon');b.innerHTML=icon;b.id=id;b.setAttribute('aria-label',label);b.title=label;return b}
+function webMenu(target){
+ const menu=el('details','web-menu'),summary=el('summary','web-icon');summary.innerHTML=icons.more;summary.setAttribute('aria-label','更多操作');summary.title='更多操作';menu.append(summary);
+ const list=el('div','web-menu-list'),item=(label,fn,id)=>{const b=btn(label,()=>{menu.open=false;fn()},'text-btn');b.disabled=!target;if(id)b.id=id;return b};
+ append(list,item('重新加载',reloadWebAddress,'webMenuReload'),item('复制 URL',copyWebAddress,'webCopy'));
+ if(target){const tab=link('在新标签页打开',target.url);tab.id='webExternal';tab.className='web-external';tab.referrerPolicy='no-referrer';tab.onclick=()=>{menu.open=false};list.append(tab)}
+ append(list,el('div','web-menu-separator'),item('关闭网页',()=>{clearWebReader();render()},'webClose'));
+ menu.append(list);return menu
+}
 function webReader(p){
- if(webUnknown())webReload();
- const target=webTarget(),unknown=webUnknown(),url=target?.url,request=webNavigation.request;
- p.append(title('页面浏览'));
+ const target=webTarget(),url=target?.url;
  const form=el('form','web-toolbar'),input=el('input');
- input.id='webAddress';input.type='text';input.inputMode='url';input.placeholder='输入网址，如 example.com';input.value=url||'';input.autocomplete='off';input.spellcheck=false;
- if(unknown)input.className='web-address-unknown';
- input.setAttribute('aria-label','在此打开的 HTTPS 地址');
- const back=btn('←',()=>stepWebAddress(-1),'outline'),forward=btn('→',()=>stepWebAddress(1),'outline');
- back.id='webBack';forward.id='webForward';
- back.setAttribute('aria-label','上一个提交的地址');forward.setAttribute('aria-label','下一个提交的地址');
+ input.id='webAddress';input.type='text';input.inputMode='url';input.placeholder='输入网址，如 example.com';input.value=url||'';input.autocomplete='off';input.spellcheck=false;input.enterKeyHint='go';
+ input.setAttribute('aria-label','要打开的 HTTPS 地址');
+ const back=webIconButton(icons.back,'上一个打开的地址','webBack',()=>stepWebAddress(-1)),forward=webIconButton(icons.forward,'下一个打开的地址','webForward',()=>stepWebAddress(1));
  back.disabled=!webCanGoBack();forward.disabled=!webCanGoForward();
- const reload=btn('↻',reloadWebAddress,'outline');reload.id='webReload';reload.setAttribute('aria-label','重新载入上次提交的地址');reload.disabled=!target;
- const controls=append(el('div','web-controls'),back,forward,reload);
- const submit=el('button','outline','打开');submit.type='submit';form.onsubmit=event=>{event.preventDefault();openWebAddress(input.value)};append(form,controls,input,submit);p.append(form);
- const actions=el('div','web-actions');
- if(target){
-  const external=link('新标签页打开',url);external.id='webExternal';external.className='web-external';external.referrerPolicy='no-referrer';external.setAttribute('aria-label','在新标签页打开地址栏网址');
-  if(unknown){external.setAttribute('aria-disabled','true');external.setAttribute('tabindex','-1');external.removeAttribute?.('href')}
-  append(actions,external,btn('关闭网页',()=>{clearWebReader();render()},'text-btn'));
- }
- p.append(actions);
- const status=el('p','web-status',webStatusText());status.id='webStatus';status.setAttribute('role','status');status.hidden=!webStatusText();p.append(status);
- p.append(el('p','web-hint','网页无法显示或需要登录时，请用新标签页打开。此处只记录输入的网址。'));
- if(!url||sessionExpired){const start=el('div','web-empty');start.append(el('p','','输入网址，在这里阅读网页'));if(!sessionExpired){const shortcuts=el('div','web-shortcuts');append(shortcuts,iconRow(icons.library,'资料库',()=>{view='library';render()},'web-shortcut'),iconRow(icons.subscriptions,'文献检索',()=>{view='subscriptions';render()},'web-shortcut'));start.append(shortcuts)}p.append(start);return}
- const frame=el('iframe','web-frame');frame.id='webFrame';frame.title='外部网页';frame.setAttribute('sandbox','allow-scripts allow-forms');frame.setAttribute('referrerpolicy','no-referrer');frame.setAttribute('allow',"camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'; payment 'none'; usb 'none'; fullscreen 'none'");frame.setAttribute('credentialless','');
- let expectedLoads=webNavigation.navigation.status==='known'?1:0;
- const isActive=()=>!sessionExpired&&view==='web'&&$('#webFrame')===frame;
- frame.addEventListener('load',()=>{if(!isActive())return;if(expectedLoads>0){expectedLoads--;return}webFrameLoaded(request.revision)});
- frame.addEventListener('error',()=>{if(isActive())webFrameFailed(request.revision)});
- frame.src=url;p.append(frame);
+ const reload=webIconButton(icons.reload,'重新加载','webReload',reloadWebAddress);reload.disabled=!target;
+ form.onsubmit=event=>{event.preventDefault();openWebAddress(input.value)};
+ append(form,append(el('div','web-controls'),back,forward,reload),input,webMenu(target));const shell=el('div','web-shell');shell.append(form);
+ const panel=el('div','web-empty');
+ if(!url||sessionExpired)append(panel,el('p','','输入网址后按回车，网页会在独立的浏览器窗口中打开'),el('p','web-hint','窗口里可以正常登录和操作。此处只记录输入的网址，不会保存。'));
+ else{const open=webWindowOpen();append(panel,el('p','web-current',url),el('p','web-hint',open?'网页已在独立窗口中打开。':'独立窗口已关闭。'),btn(open?'切换到窗口':'重新打开窗口',focusWebWindow,'outline'))}
+ shell.append(panel);p.append(shell);
 }
 // The bulletin is a reading view over admitted library records, never discovery candidates.
 let bulletinPeriod='month',bulletinTopic='',bulletinJournal='',bulletinCollection='';
@@ -679,6 +665,8 @@ async function dismissDiscovery(){if(busy||!discoveryData||!discoverySelection.s
 
 
 window.addEventListener?.('pagehide',()=>{clearAccountLinkPasswords();clearWebReader()});
+// Returning from the popup may find it closed; refresh the browser view.
+window.addEventListener?.('focus',()=>{if(state&&view==='web')render()});
 if(window.addEventListener)window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 
 window.addEventListener?.('beforeunload',event=>{if([...libraryDrafts.values()].some(d=>d.dirty)){event.preventDefault();event.returnValue=''}});
