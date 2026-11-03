@@ -92,6 +92,7 @@ test('generated HTML loads an existing content-hashed app matching source and cu
  assert.ok(html.includes('<script src="'+expected+'"></script>'));
  assert.ok(!html.includes('<script src="app.js"></script>'));
  assert.deepEqual(readFileSync('public/'+expected),app);
+ for(const file of ['style.css','attachment-reader.css','appearance.css']){const version=createHash('sha256').update(readFileSync('ui/'+file)).digest('hex').slice(0,8);assert.ok(html.includes('href="'+file+'?v='+version+'"'),file)}
  assert.match(app.toString(),/prepared.requestLimits.maxTokens/);
  assert.match(readFileSync('vite.config.ts','utf8'),/import "\.\/scripts\/sync-ui\.mjs"/);
 });
