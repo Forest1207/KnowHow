@@ -4517,3 +4517,217 @@ body[data-view=library] .avatar{width:24px;height:24px}
 .library-inspector-content{grid-column:1;grid-row:1;min-width:0;padding:0 0 18px 12px}
 .library-inspector>.library-section-index{position:sticky;float:none;grid-column:2;grid-row:1;align-self:start;right:auto;top:0;margin:0;width:30px;min-height:0;height:auto}
 .library-inspector-content>.library-detail-back{display:none!important}@media(max-width:760px){.library-inspector-content>.library-detail-back{display:block!important}}
+
+/* macOS-style open panel for attachment uploads. */
+body.mac-file-open {
+  overflow: hidden;
+}
+
+.mac-file-dialog {
+  margin: auto;
+  width: min(760px, calc(100vw - 32px));
+  padding: 0;
+  border: 0;
+  max-width: none;
+  max-height: none;
+  background: transparent;
+  overflow: visible;
+}
+
+.mac-file-dialog::backdrop {
+  background: rgba(0, 0, 0, .28);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.mac-file-window {
+  width: min(760px, calc(100vw - 32px));
+  max-height: min(560px, calc(100dvh - 32px));
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 30px 80px #0006, 0 0 0 1px #0003;
+}
+
+.mac-file-titlebar {
+  position: relative;
+  flex: none;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  background: linear-gradient(#f7f7f7, #ececec);
+  border-bottom: 1px solid #d8d8d8;
+  user-select: none;
+}
+
+:root[data-theme=dark] .mac-file-titlebar {
+  background: linear-gradient(#333, #2a2a2a);
+  border-bottom-color: #444;
+}
+
+.mac-file-title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 58%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.mac-file-title-spacer {
+  width: 52px;
+  margin-left: auto;
+}
+
+.mac-file-body {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  min-height: 300px;
+  overflow: hidden;
+}
+
+.mac-file-sidebar {
+  padding: 16px 12px;
+  background: var(--side);
+  border-right: 1px solid var(--line);
+  overflow: auto;
+}
+
+.mac-file-side-title {
+  padding: 8px 9px 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.mac-file-side-item {
+  padding: 7px 9px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.mac-file-side-item.active {
+  background: var(--selected);
+}
+
+.mac-file-current {
+  display: block;
+  padding: 4px 9px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mac-file-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 20px;
+  overflow: auto;
+}
+
+.mac-file-drop {
+  flex: 1;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 22px;
+  text-align: center;
+  border: 1.5px dashed var(--line);
+  border-radius: 12px;
+  background: var(--soft);
+}
+
+.mac-file-drop.is-over {
+  border-color: #0a84ff;
+  background: #0a84ff14;
+}
+
+.mac-file-drop h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.mac-file-drop-icon svg {
+  width: 44px;
+  height: 44px;
+  color: var(--muted);
+}
+
+.mac-file-chosen {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 96px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.mac-file-selected-icon svg {
+  width: 36px;
+  height: 36px;
+  color: var(--muted);
+}
+
+.mac-file-footer {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+
+.mac-file-field {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+  min-width: 140px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.mac-file-field input {
+  width: 100%;
+  height: 30px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.mac-file-type {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  font-size: 12px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.mac-file-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .mac-file-body { grid-template-columns: 1fr; }
+  .mac-file-sidebar { display: none; }
+  .mac-file-main { padding: 14px; }
+  .mac-file-footer { padding: 10px 12px; }
+}
+
+.identify-match{display:inline-flex;width:max-content;margin-top:4px;padding:2px 7px;border-radius:5px;background:#0a84ff14;color:#0a84ff;font-size:11px}

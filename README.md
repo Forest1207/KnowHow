@@ -68,7 +68,7 @@ Closing the reader, confirmed sign-out, session expiry or page exit attempts to 
 
 ## PDF metadata lookup
 
-A PDF attachment exposes **检索文献信息** in an item's attachment list. Uploading a PDF starts the same lookup automatically; the result still requires an explicit **填入资料**. On request, the server reads at most the first three pages, takes the PDF's embedded title when present, otherwise a conservative first-page title guess, and prefers a visible DOI. It then makes one bounded Crossref `/works` request under the shared rate gate and returns at most five candidates. Choosing **填入资料** applies only fields Crossref returned; notes, tags, collections, versions and attachment references are untouched. The lookup never stores the PDF bytes or extracted text, and it does not use a model.
+A PDF attachment exposes **检索文献信息** in an item's attachment list. Uploading a PDF starts the same lookup automatically; the result still requires an explicit **填入资料**. On request, the server reads at most the first three pages, takes the PDF's embedded title when present, otherwise a conservative first-page title guess, and prefers a visible DOI. It then makes one bounded Crossref `/works` request under the shared rate gate. With a DOI it returns only the exactly matching record; without one it returns only titles above a conservative similarity threshold. When it cannot establish a confident match it returns no candidates and a reason instead of a guess. Choosing **填入资料** applies only fields Crossref returned; notes, tags, collections, versions and attachment references are untouched. The lookup never stores the PDF bytes or extracted text, and it does not use a model.
 
 ## Attachment viewer
 
