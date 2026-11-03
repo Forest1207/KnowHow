@@ -55,3 +55,13 @@ test('refuses a non-https or private open-access target',async()=>{
  const result=await downloadOpenAccessPdf({doi:'10.1234/x',title:'Paper'},{fetchImpl:async()=>new Response(JSON.stringify({results:[{best_oa_location:{pdf_url:'http://127.0.0.1/paper.pdf'}}]}),{headers:{'content-type':'application/json'}})});
  assert.equal(result,null);
 });
+
+test('Europe PMC formatting removal preserves scientific comparisons and variants',async()=>{
+ const inputs=[
+  ['<h4>Results</h4><p>p < 0.05 and c.2073A>G; x<y and y>z.</p>','Results p < 0.05 and c.2073A>G; x<y and y>z.'],
+  ['<p class="abstract">p &lt; 0.05; c.2073A&gt;G; H<sub>2</sub>O</p>','p < 0.05; c.2073A>G; H 2 O'],
+  ['<jats:p>5 < 10 and 12 > 8; &#x3c;value&#62;</jats:p>','5 < 10 and 12 > 8; <value>'],
+  ['Plain <unknown> text and an unmatched < 0.1','Plain <unknown> text and an unmatched < 0.1']
+ ];
+ for(const [abstractText,expected] of inputs){const result=await enrichIdentifierResult({candidates:[{doi:'10.1234/test',abstract:''}]},{fetchImpl:async()=>Response.json({resultList:{result:[{doi:'10.1234/test',abstractText}]}})});assert.equal(result.candidates[0].abstract,expected)}
+});

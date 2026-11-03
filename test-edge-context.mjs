@@ -1,3 +1,4 @@
+import {pendingTrashCleanup} from './lib/trash-purge.mjs';
 import {isolatedWorkspaceGate} from './test-support/legacy-api-gate.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -44,9 +45,10 @@ async function fixture(){
  const mf=new Miniflare({modules:true,script:'export default {fetch(){return new Response("test")}}',d1Databases:['DB']});
  const db=await mf.getD1Database('DB');
  await db.prepare('CREATE TABLE workspaces(owner TEXT PRIMARY KEY,payload TEXT,revision INTEGER,updated_at TEXT)').run();
+ await db.prepare('CREATE TABLE attachments(owner TEXT,item_id TEXT)').run();
  let src=await readFile('lib/api.ts','utf8');
  src=isolatedWorkspaceGate+src.replace(/^import .*\n/gm,'').replace('export async function handle','async function handle');
- const handle=new Function('env','emptyState','validate','discoveryState','authRoutes','resolveMember','strictOrigin','secureStorage',stripTypeScriptTypes(src)+'\nreturn handle;')({DB:db,BUCKET:{}},emptyState,validate,discoveryState,async()=>null,async()=>({id:'edge-test-owner'}),()=>{},()=>false);
+ const handle=new Function('pendingTrashCleanup','env','emptyState','validate','discoveryState','authRoutes','resolveMember','strictOrigin','secureStorage',stripTypeScriptTypes(src)+'\nreturn handle;')(pendingTrashCleanup,{DB:db,BUCKET:{}},emptyState,validate,discoveryState,async()=>null,async()=>({id:'edge-test-owner'}),()=>{},()=>false);
  const call=(method,payload)=>handle(new Request('https://example.test/api/state',{method,headers:{'content-type':'application/json',origin:'https://example.test'},...(method==='GET'?{}:{body:JSON.stringify(payload)})}));
  return {call,close:()=>mf.dispose()};
 }

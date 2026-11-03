@@ -1,3 +1,4 @@
+import {pendingTrashCleanup} from './lib/trash-purge.mjs';
 import {isolatedWorkspaceGate} from './test-support/legacy-api-gate.mjs';
 import {discoveryState,stageCandidates} from './lib/discovery.mjs';
 import {admitCandidates,dismissCandidates} from './lib/library-admission.mjs';
@@ -33,19 +34,19 @@ const work=(extra={})=>({DOI:'https://doi.org/10.1234/TEST',title:['Updated'],au
 // Evaluate the real handler with only TypeScript stripped and env/imports injected.
 let source=await readFile(new URL('./lib/api.ts',import.meta.url),'utf8');
 source=isolatedWorkspaceGate+source.replace(/^import .*\n/gm,'').replace('export async function handle','async function handle');
-const factory=new Function('env','emptyState','validate','mergeCrossref','fetch','secureStorage','authRoutes','identity','resolveMember','strictOrigin','reconcileManualItem','aiInput','inputFingerprint','reviewPrompt','saveReview','invalidateAI','prepareAnalysis','publicPreparation','runCrossrefSearch','validateCrossrefCheckpoint','sharedCrossrefFetch','discoveryState','stageCandidates','admitCandidates','dismissCandidates','crossrefRetrievalKey',stripTypeScriptTypes(source)+'\nreturn handle;');
+const factory=new Function('pendingTrashCleanup','env','emptyState','validate','mergeCrossref','fetch','secureStorage','authRoutes','identity','resolveMember','strictOrigin','reconcileManualItem','aiInput','inputFingerprint','reviewPrompt','saveReview','invalidateAI','prepareAnalysis','publicPreparation','runCrossrefSearch','validateCrossrefCheckpoint','sharedCrossrefFetch','discoveryState','stageCandidates','admitCandidates','dismissCandidates','crossrefRetrievalKey',stripTypeScriptTypes(source)+'\nreturn handle;');
 function fixture(initial=state(),fetcher=async()=>{throw Error('Network disabled in tests')}){
  const spaces=new Map([['alice',{payload:JSON.stringify(initial),revision:0}]]),attachments=new Map(),objects=new Map();
  let forceConflict=false;
  const DB={prepare(sql){return {bind(...args){return {
- async first(){if(sql.startsWith('SELECT payload'))return structuredClone(spaces.get(args[0])||null);if(sql.startsWith('SELECT * FROM attachments')){const a=attachments.get(args[0]);return a?.owner===args[1]?structuredClone(a):null}throw Error(sql)},
+ async first(){if(sql.startsWith('SELECT COUNT(*) AS count FROM attachments'))return {count:[...attachments.values()].filter(a=>a.owner===args[0]&&a.item_id==='').length};if(sql.startsWith('SELECT payload'))return structuredClone(spaces.get(args[0])||null);if(sql.startsWith('SELECT * FROM attachments')){const a=attachments.get(args[0]);return a?.owner===args[1]?structuredClone(a):null}throw Error(sql)},
  async run(){if(sql.startsWith('INSERT OR IGNORE INTO workspaces')){if(!spaces.has(args[0]))spaces.set(args[0],{payload:args[1],revision:0});return {meta:{changes:1}}}
  if(sql.startsWith('UPDATE workspaces')){const r=spaces.get(args[2]);if(forceConflict){forceConflict=false;r.revision++}if(r.revision!==args[3])return {meta:{changes:0}};r.payload=args[0];r.revision++;return {meta:{changes:1}}}
  if(sql.startsWith('INSERT INTO attachments')){const keys=['id','owner','item_id','object_key','name','size','mime','created_at'];attachments.set(args[0],Object.fromEntries(keys.map((k,i)=>[k,args[i]])));return {meta:{changes:1}}}
  if(sql.startsWith('DELETE FROM attachments')){const a=attachments.get(args[0]);if(a?.owner===args[1])attachments.delete(args[0]);return {meta:{changes:1}}}throw Error(sql)
  }}}}}};
  const BUCKET={async put(k,b){objects.set(k,b)},async get(k){return objects.has(k)?{body:objects.get(k)}:null},async delete(k){objects.delete(k)}};
- const handle=factory({DB,BUCKET},emptyState,validate,mergeCrossref,fetcher,secureStorage,authRoutes,identity,resolveMember,strictOrigin,reconcileManualItem,aiInput,inputFingerprint,reviewPrompt,saveReview,invalidateAI,prepareAnalysis,publicPreparation,runCrossrefSearch,validateCrossrefCheckpoint,(_db,...args)=>fetcher(...args),discoveryState,stageCandidates,admitCandidates,dismissCandidates,crossrefRetrievalKey);
+ const handle=factory(pendingTrashCleanup,{DB,BUCKET},emptyState,validate,mergeCrossref,fetcher,secureStorage,authRoutes,identity,resolveMember,strictOrigin,reconcileManualItem,aiInput,inputFingerprint,reviewPrompt,saveReview,invalidateAI,prepareAnalysis,publicPreparation,runCrossrefSearch,validateCrossrefCheckpoint,(_db,...args)=>fetcher(...args),discoveryState,stageCandidates,admitCandidates,dismissCandidates,crossrefRetrievalKey);
  return {spaces,attachments,objects,conflict(){forceConflict=true},async call(path='/api/state',method='GET',body,owner='alice',headers={}){const h=new Headers({'content-type':'application/json',...(!['GET','HEAD'].includes(method)?{origin:'https://example.test'}:{})});for(const [key,value]of Object.entries(headers)){if(value===null)h.delete(key);else h.set(key,value)}if(owner)h.set('oai-authenticated-user-id',owner);return handle(new Request('https://example.test'+path,{method,headers:h,body:body===undefined?undefined:typeof body==='string'?body:JSON.stringify(body)}))}};
 }
 
