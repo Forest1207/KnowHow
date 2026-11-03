@@ -1,0 +1,2 @@
+import {homeHtml} from '../../lib/home-ui';
+export async function GET(){return new Response(homeHtml,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-ancestors 'self' https://chatgpt.com; base-uri 'none'; form-action 'self'; object-src 'none'"}})}

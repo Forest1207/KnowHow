@@ -1,17 +1,5 @@
 # 知域 · 个人研究资料库 v2
 
-## 开始修改
-
-这是知域的可编辑源码快照；不包含真实用户资料、附件、运行时数据库、密钥或旧 Git 历史。
-
-- **开发指南： [DEVELOPMENT.zh-CN.md](DEVELOPMENT.zh-CN.md)** — 修改入口、本地运行、测试与部署边界。
-- 改交互：`ui/app.js`；改样式：`ui/style.css`；改界面结构：`ui/index.html`。
-- Node.js ≥ 22.13.0，依次运行 `npm run install:ci`、`node scripts/sync-ui.mjs`、`npm run dev`。
-- 项目使用 Vinext、Cloudflare D1/R2 和 Sites 身份网关；完整登录需要隔离的开发数据库与获准账户，不能仅凭源码访问现有资料。
-- **推送到 GitHub 不会自动部署线上网站。** 本仓库未配置自动发布；不要将其当作 GitHub Pages 静态项目。
-
-以下保留项目功能说明及历史实现记录；其中历史测试/审计结果并不代表每次新克隆的验证结果。
-
 Invite-only application with a public login shell, same project and URL as v1. Vinext + Cloudflare Worker, D1 structured workspace (per authenticated Site user), R2 attachments. Platform authentication headers are trusted only behind Sites dispatch; do not expose this Worker outside that boundary.
 
 ## Features
@@ -85,3 +73,9 @@ Client gates check extension plus actual PDF/PNG/JPEG signatures, enforce a stre
 Close/Escape, switching items or views, detected session expiry, sign-out and page exit cancel pending work, destroy PDF workers, release decoded bitmaps and clear canvases. No object URLs are created. Failure and timeout are terminal for that preview instance. Zoom and page controls are available on small screens.
 
 Validation: focused format/size/stream/cancellation/stale-account tests, actual local PDF.js rendering of a synthetic PDF, synthetic PNG decode and cleanup, plus the existing full suite and build. These are code, DOM-contract and local-engine tests, not browser visual verification. No real production attachments were accessed. `npm audit` before and after this addition reports the identical 30 advisories (1 critical, 21 high, 7 moderate, 1 low); none is attributed to pdfjs-dist or newly added packages. Existing framework/toolchain remediation needs a separate compatibility review, not an untested bulk upgrade. Official security references: https://mozilla.github.io/pdf.js/api/draft/module-pdfjsLib.html and https://github.com/mozilla/pdf.js/security/advisories/GHSA-wgrm-67xf-hhpq.
+
+## Workspace concurrency protection
+
+Owner-scoped operation leases are acquired before mutation request bodies are read. Epoch checks and monotonically increasing workspace revisions reject invalidated or stale writes. Leases cover uploads, research and AI operations and are released in finally blocks. Existing migration history and operational tables remain compatible with deployed databases. No permanent-clear settings action or API is exposed.
+
+Blocked operations fail closed. Maintenance must verify prior requests have ended before resolving an abandoned operational lock; never expire leases speculatively. `node --test test-workspace-operations.mjs` covers persisted guards, owner isolation, stale revisions and the absence of destructive routes and UI.

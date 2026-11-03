@@ -1,0 +1,104 @@
+import {beginWorkspaceOperation,assertWorkspaceOperation,endWorkspaceOperation} from './workspace-operations.mjs';
+import {handleResearchRequest} from './research-sessions.mjs';
+import {planResearch,runResearchSearch} from './research-search.mjs';
+import {enrichCandidates,evidenceFetch,confirmCandidateType} from './literature-evidence.mjs';
+import {describeRequestTemplate,changeRequestTemplate,requestPreview} from './ai-request-template.mjs';
+import {describeTemplate,changeTemplate} from './ai-template.mjs';
+import { discoveryState, stageCandidates } from './discovery.mjs';
+import { admitCandidates, dismissCandidates } from './library-admission.mjs';
+import { listProviders, saveProvider, activateProvider, invoke, secureStorage, diagnoseProvider, activeProviderForPreview } from './providers.mjs';
+import { env } from 'cloudflare:workers';
+import { prepareAnalysis, publicPreparation } from './ai-attachments.mjs';
+import { reconcileManualItem, reviewPrompt, saveReview, invalidateAI } from './ai-result.mjs';
+import { authRoutes, identity, resolveMember, strictOrigin } from './auth';
+import { emptyState, validate } from './pkm.mjs';
+import { runCrossrefSearch, validateCrossrefCheckpoint, crossrefRetrievalKey } from './crossref.mjs';
+import { sharedCrossrefFetch } from './crossref-gate.mjs';
+const E=env as any;
+const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+const json=(data:any,status=200)=>Response.json(data,{status,headers});
+function error(message:string,status=400):never{throw Object.assign(new Error(message),{status})}
+async function read(owner:string){const r=await E.DB.prepare('SELECT payload,revision FROM workspaces WHERE owner=?').bind(owner).first();return r?{state:JSON.parse(r.payload),revision:r.revision}:{state:emptyState(),revision:0}}
+async function writeWorkspace(owner:string,state:any,revision:number,operation:any){await assertWorkspaceOperation(E.DB,operation);const now=new Date().toISOString();await E.DB.prepare('INSERT OR IGNORE INTO workspaces(owner,payload,revision,updated_at) VALUES(?,?,0,?)').bind(owner,JSON.stringify(emptyState()),now).run();const r=await E.DB.prepare('UPDATE workspaces SET payload=?,revision=revision+1,updated_at=? WHERE owner=? AND revision=?').bind(JSON.stringify(state),now,owner,revision).run();if(r.meta.changes!==1)error('资料库已在其他页面更新，请刷新后重试，未覆盖任何云端数据',409);return {state,revision:revision+1}}
+async function body(request:Request,max=7*1024*1024){if(Number(request.headers.get('content-length'))>max)error('请求过大',413);const t=await request.text();if(t.length>max)error('请求过大',413);try{const v=JSON.parse(t);if(!v||typeof v!=='object'||Array.isArray(v))error('请求需要 JSON 对象');return v}catch{error('JSON 格式无效')}}
+export async function handle(request:Request){let operation:any=null;try{
+ const u=new URL(request.url),path=u.pathname;
+ if(!E.DB)return json({error:'云端存储尚未连接'},503);
+ const authResponse=await authRoutes(E,request);if(authResponse)return authResponse;
+ const user=await resolveMember(E,request);
+ if(!user){const signedIn=await identity(E,request);return json({error:signedIn?'此账户尚未受邀':'请先登录',code:signedIn?'invitation_required':'authentication_required'},signedIn?403:401)}
+ const owner=user.id;
+ if(path==='/api/session'&&request.method==='GET')return json({user,signInPath:'/',signOutPath:'/signout-with-chatgpt?return_to=%2F'});
+ if(request.headers.get('x-pkm-user')&&request.headers.get('x-pkm-user')!==owner)return json({error:'登录账号已变化，请重新打开页面',code:'account_changed'},409);
+ if(!E.DB||!E.BUCKET)return json({error:'云端存储尚未连接'},503);
+ if(request.method!=='GET'&&request.method!=='HEAD')strictOrigin(request);
+ if(request.method!=='GET'&&request.method!=='HEAD'&&!path.startsWith('/api/providers'))operation=await beginWorkspaceOperation(E.DB,owner);
+ const write=(owner:string,state:any,revision:number)=>writeWorkspace(owner,state,revision,operation);
+ if(path.startsWith('/api/research/'))return await handleResearchRequest({request,path,owner,db:E.DB,read,write,planResearch,runResearchSearch:async(plan:Parameters<typeof planResearch>[0])=>{await assertWorkspaceOperation(E.DB,operation);const result=await runResearchSearch(plan,{fetchText:async(url)=>new Response(await evidenceFetch(E.DB,new URL(url instanceof Request?url.url:String(url)))),crossrefFetch:(url,options)=>sharedCrossrefFetch(E.DB,url,options)});await assertWorkspaceOperation(E.DB,operation);return result}});
+ if(path==='/api/state'&&request.method==='GET')return json({...await read(owner),capabilities:{cloud:true,attachments:true,ai:secureStorage(E),scheduler:false}});
+ if(path==='/api/state'&&request.method==='PUT'){const b=await body(request);if(!Number.isInteger(b.revision)||b.revision<0)error('版本号无效');const current=await read(owner); const candidate=b.state; if(!candidate||typeof candidate!=='object')error('资料库结构无效'); if(current.state.aiTemplate!==undefined)candidate.aiTemplate=current.state.aiTemplate;else delete candidate.aiTemplate; if(current.state.aiRequestTemplate!==undefined)candidate.aiRequestTemplate=current.state.aiRequestTemplate;else delete candidate.aiRequestTemplate; candidate.runs=current.state.runs; candidate.discovery=discoveryState(current.state); if(Array.isArray(candidate.subscriptions))for(const sub of candidate.subscriptions){if(!sub||typeof sub!=='object'||Array.isArray(sub))error('订阅结构无效');const old=current.state.subscriptions.find((s:any)=>s.id===sub.id);for(const k of ['lastAttempt','lastSuccess','lastRun','lastResult','searchProgress']){if(old?.[k]!==undefined&&(k==='lastAttempt'||(crossrefRetrievalKey(old)===crossrefRetrievalKey(sub))))sub[k]=old[k];else delete sub[k];}} const next=validate(candidate);if(current.revision!==b.revision)error('云端版本已变化，请刷新后重试',409);
+ // Attachment and AI evidence are server-owned. Imports cannot fabricate file references or AI outputs.
+ for(const item of next.items){const prior=current.state.items.find((i:any)=>i.id===item.id);item.attachments=prior?.attachments||[]; if(prior?.provenance)item.provenance=prior.provenance;else delete item.provenance;reconcileManualItem(prior,item,new Date().toISOString());}
+ return json(await write(owner,next,b.revision));}
+ if((path.startsWith('/api/providers')||path.startsWith('/api/ai'))&&['POST','PUT'].includes(request.method)&&!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))error('AI 接口需要 application/json 请求',415);
+ if(path==='/api/ai/request-template'&&request.method==='GET'){const current=await read(owner);return json(await describeRequestTemplate(current.state,current.revision))}
+ if(path==='/api/ai/request-template'&&request.method==='PUT'){const b=await body(request,200000),current=await read(owner);if(!Number.isInteger(b.revision)||b.revision!==current.revision)error('资料库已变化，请刷新模板后重试',409);changeRequestTemplate(current.state,b);const saved=await write(owner,validate(current.state),current.revision);return json(await describeRequestTemplate(saved.state,saved.revision))}
+ if(path==='/api/ai/template'&&request.method==='GET'){const current=await read(owner);return json(await describeTemplate(current.state,current.revision))}
+ if(path==='/api/ai/template'&&request.method==='PUT'){const b=await body(request,200000),current=await read(owner);if(!Number.isInteger(b.revision)||b.revision!==current.revision)error('资料库已变化，请刷新模板后重试',409);changeTemplate(current.state,b);const saved=await write(owner,validate(current.state),current.revision);return json(await describeTemplate(saved.state,saved.revision))}
+ if(path==='/api/providers'&&request.method==='GET')return json(await listProviders(E,owner));
+ if(path==='/api/providers'&&request.method==='POST')return json(await saveProvider(E,owner,await body(request,12000)));
+ if(path==='/api/providers/activate'&&request.method==='POST'){const b=await body(request,2000);if(typeof b.id!=='string')error('配置 ID 无效');return json(await activateProvider(E,owner,b.id))}
+ if(path==='/api/providers/diagnose'&&request.method==='POST'){if(user.role!=='owner')error('仅所有者可运行网络诊断',403);const b=await body(request,2000);return json(await diagnoseProvider(E,owner,b.id))}
+ if(path==='/api/providers/test'&&request.method==='POST'){const b=await body(request,2000);if(typeof b.id!=='string')error('配置 ID 无效');return json(await invoke(E,owner,{...b,test:true}))}
+ if(path==='/api/ai/prepare'&&request.method==='POST'){const b=await body(request,2000),current=await read(owner),item=current.state.items.find((i:{id:string})=>i.id===b.itemId);if(!item)error('条目不存在',404);if(b.expectedRevision!==current.revision)error('资料内容已变化，请重新确认后再解析',409);const prepared=await prepareAnalysis(E,owner,item);const template=await describeTemplate(current.state,current.revision);const requestTemplate=await describeRequestTemplate(current.state,current.revision);const provider=await activeProviderForPreview(E,owner);return json({...requestPreview(requestTemplate,provider,reviewPrompt(item,prepared,template.text),prepared.images),revision:current.revision,...publicPreparation(prepared),promptPreview:reviewPrompt(item,prepared,template.text),templateHash:template.hash,templateVersion:template.version,templateSource:template.source,fixedRules:template.fixedRules})}
+ if(path==='/api/ai'&&request.method==='POST'){const b=await body(request,2000),current=await read(owner),item=current.state.items.find((i:any)=>i.id===b.itemId);if(!item)error('条目不存在',404);if(!secureStorage(E))return json({error:'请先配置安全存储并添加 AI 服务',status:'not_connected'},503);if(b.expectedRevision!==current.revision)error('资料内容已变化，请重新确认后再解析',409);if(b.confirmed!==true)error('请先确认发送内容、目标服务及可能产生的费用');const prepared=await prepareAnalysis(E,owner,item);if(b.expectedInputFingerprint!==prepared.inputFingerprint||JSON.stringify(b.expectedAttachmentIds)!==JSON.stringify(prepared.attachments.map((a:{id:string})=>a.id)))error('文章或附件内容已变化，请重新确认后再解析',409);const template=await describeTemplate(current.state,current.revision);if(b.expectedTemplateHash!==template.hash)error('AI 模板已变化，请重新确认发送内容后再解析',409);const requestTemplate=await describeRequestTemplate(current.state,current.revision);if(b.expectedRequestTemplateHash!==requestTemplate.hash)error('请求模板已变化，请重新确认后再解析',409);if((await read(owner)).revision!==current.revision)error('资料或模板已变化，请重新确认后再解析',409);const prompt=reviewPrompt(item,prepared,template.text);const priorAI=item.ai,priorHistory=item.aiHistory;const result=await invoke(E,owner,{...b,prompt,test:false},fetch,prepared.images,requestTemplate);saveReview(item,result,undefined,prepared,template);item.ai.requestTemplate={version:requestTemplate.version,hash:requestTemplate.hash,source:requestTemplate.source,text:requestTemplate.text};try{return json(await write(owner,validate(current.state),current.revision))}catch{const unsavedAI=item.ai;item.ai=priorAI;item.aiHistory=priorHistory;let latest=current;try{latest=await read(owner)}catch{}return json({...latest,unsavedAI,warning:'模型已完成，可能已计费，但资料库保存失败或已变化，结果未保存。请复制结果，不要立即重复调用。'})}}
+ if(path==='/api/discovery'&&request.method==='GET'){const current=await read(owner);return json({revision:current.revision,...discoveryState(current.state)})}
+ if(path==='/api/discovery/enrich'&&request.method==='POST'){const b=await body(request,30000),current=await read(owner);if(!Number.isInteger(b.revision)||b.revision!==current.revision)error('资料库已变化，请刷新后重新选择',409);const deadline=Date.now()+90000;const result=await enrichCandidates(current.state,b.candidateIds,(url:URL)=>{const remaining=deadline-Date.now();if(remaining<=0)throw new Error('核验时间已达上限');return evidenceFetch(E.DB,url,fetch,remaining)});return json({...await write(owner,validate(current.state),current.revision),result})}
+ if(path==='/api/discovery/confirm-type'&&request.method==='POST'){const b=await body(request,30000),current=await read(owner);if(!Number.isInteger(b.revision)||b.revision!==current.revision)error('资料库已变化，请刷新后重新选择',409);const result=confirmCandidateType(current.state,b);return json({...await write(owner,validate(current.state),current.revision),result})}
+ if(path==='/api/discovery/import'&&request.method==='POST'){const b=await body(request,30000),current=await read(owner);if(b.revision!==current.revision)error('资料库已变化，请刷新后重新选择',409);const result=admitCandidates(current.state,b.candidateIds,new Date().toISOString());return json({...await write(owner,validate(current.state),current.revision),result})}
+ if(path==='/api/discovery/dismiss'&&request.method==='POST'){const b=await body(request,30000),current=await read(owner);if(b.revision!==current.revision)error('资料库已变化，请刷新后重新选择',409);const result=dismissCandidates(current.state,b.candidateIds);return json({...await write(owner,validate(current.state),current.revision),result})}
+ if(path==='/api/search'&&request.method==='POST'){const b=await body(request,10000),current=await read(owner),sub=current.state.subscriptions.find((s:any)=>s.id===b.subscriptionId);if(!sub)error('订阅不存在',404);const now=new Date().toISOString();if(sub.lastAttempt&&Date.now()-Date.parse(sub.lastAttempt)<15000)error('请稍候再检索',429);if(sub.fromDate>now.slice(0,10))error('起始日期不能晚于今天');
+ sub.lastAttempt=now;
+ let saved=await write(owner,current.state,current.revision);
+ let progressRevision=sub.searchProgress?.revision||0;
+ let added=0,updated=0,total=0,needsReview=0,duplicates=0,capacityDropped=0;
+ try{
+ const result=await runCrossrefSearch({query:sub.query,fromDate:sub.fromDate,journalIssn:sub.journalIssn,untilDate:sub.untilDate,typePolicy:sub.typePolicy,checkpoint:sub.searchProgress||null,
+ fetchImpl:(url:any,options:any)=>sharedCrossrefFetch(E.DB,url,options),
+ onPage:async({items,checkpoint,expectedRevision}:any)=>{
+   if(expectedRevision!==progressRevision)error('检索进度已变化，请刷新后继续',409);
+   const next=structuredClone(saved.state),target=next.subscriptions.find((s:any)=>s.id===sub.id);
+   const merged=stageCandidates(next,items,target,new Date().toISOString());
+   target.searchProgress=validateCrossrefCheckpoint(checkpoint);
+   if(checkpoint.complete)target.lastSuccess=checkpoint.watermark;
+   else if(!checkpoint.watermark)delete target.lastSuccess;
+   saved=await write(owner,validate(next),saved.revision);
+   progressRevision=checkpoint.revision;
+   added+=merged.added;updated+=merged.updated;total+=merged.total;needsReview+=merged.needsReview;duplicates+=merged.duplicates;capacityDropped+=merged.capacityDropped;
+ }} as any);
+ const next=structuredClone(saved.state),target=next.subscriptions.find((s:any)=>s.id===sub.id);
+ // Persist even a first-page transport failure: its fixed window must survive retry.
+ target.searchProgress=validateCrossrefCheckpoint(result.checkpoint);
+ if(result.complete)target.lastSuccess=result.checkpoint.watermark;
+ else if(!result.checkpoint.watermark)delete target.lastSuccess;
+ const status=result.complete?'success':result.error?'error':'partial';
+ const summary={added,updated,total,needsReview,duplicates,capacityDropped,candidateCount:discoveryState(next).candidates.length,libraryAdded:0,truncated:!result.complete,complete:result.complete,status,
+ continuation:!result.complete,retryAt:result.checkpoint.retryAt,error:result.error,
+ progress:{pages:result.checkpoint.pages,fetched:result.checkpoint.fetched,unique:result.checkpoint.unique,restarts:result.checkpoint.restarts,pending:result.checkpoint.pending.length,windowUntil:result.checkpoint.windowUntil}};
+ target.lastRun=now;target.lastResult=summary;
+ next.runs.unshift({id:crypto.randomUUID(),subscriptionId:sub.id,status,at:now,added,updated,total,
+ message:result.error?.message||(result.complete?'检索完成；候选文献待人工选择导入（Crossref 元数据，不代表全文检索）':'已保存本批分页，可继续当前固定窗口；增量检查点尚未推进')});
+ next.runs=next.runs.slice(0,100);
+ saved=await write(owner,validate(next),saved.revision);
+ return json({...saved,result:summary});
+ }catch(e:any){
+ // Successful pages already committed remain durable. Never merge stale results after CAS failure.
+ if(e.status===409)throw e;
+ const fresh=await read(owner);
+ if(fresh.revision===saved.revision){fresh.state.runs.unshift({id:crypto.randomUUID(),subscriptionId:sub.id,status:'error',at:now,message:'检索未完成；已保存分页可继续，未推进完成检查点'});fresh.state.runs=fresh.state.runs.slice(0,100);await write(owner,fresh.state,fresh.revision)}
+ throw e;
+ }}
+ if(path==='/api/attachments'&&request.method==='POST'){const itemId=u.searchParams.get('itemId'),current=await read(owner),item=current.state.items.find((i:any)=>i.id===itemId);if(!item)error('条目不存在',404);let filename;try{filename=decodeURIComponent(request.headers.get('x-filename')||'attachment')}catch{error('附件名称无效')};filename=filename.replace(/[\x00-\x1f\x7f/\\]/g,'_').slice(0,200);if(Number(request.headers.get('content-length'))>20*1024*1024)error('附件上限 20 MB',413);const buffer=await request.arrayBuffer();if(buffer.byteLength>20*1024*1024)error('附件上限 20 MB',413);if(!buffer.byteLength)error('不能上传空文件');const id=crypto.randomUUID(),key=`${encodeURIComponent(owner)}/${id}`,createdAt=new Date().toISOString(),mime='application/octet-stream';const attachment={id,name:filename,size:buffer.byteLength,mime,createdAt};await assertWorkspaceOperation(E.DB,operation);await E.BUCKET.put(key,buffer,{httpMetadata:{contentType:mime}});try{await assertWorkspaceOperation(E.DB,operation);await E.DB.prepare('INSERT INTO attachments(id,owner,item_id,object_key,name,size,mime,created_at) VALUES(?,?,?,?,?,?,?,?)').bind(id,owner,itemId,key,filename,buffer.byteLength,mime,createdAt).run();const prior=structuredClone(item);item.attachments=item.attachments||[];item.attachments.push(attachment);invalidateAI(prior,item,createdAt);const saved=await write(owner,current.state,current.revision);return json({...saved,attachment})}catch(e){await E.BUCKET.delete(key);await E.DB.prepare('DELETE FROM attachments WHERE id=? AND owner=?').bind(id,owner).run();throw e}}
+ if(path.startsWith('/api/attachments/')&&request.method==='GET'){const id=path.split('/').at(-1);const a=await E.DB.prepare('SELECT * FROM attachments WHERE id=? AND owner=?').bind(id,owner).first();if(!a)error('附件不存在或无权访问',404);const object=await E.BUCKET.get(a.object_key);if(!object)error('附件对象缺失',404);return new Response(object.body,{headers:{...headers,'Content-Type':'application/octet-stream','Content-Disposition':`attachment; filename="download"; filename*=UTF-8''${encodeURIComponent(a.name)}`,'Content-Length':String(a.size),'Content-Security-Policy':"default-src 'none'; sandbox"}})}
+ return json({error:'未找到接口'},404);
+ }catch(e:any){console.error('PKM request failed',e.status||500);return json({error:e.status?e.message:'操作失败，请重试；原有云端数据未被替换',...(e.code?{code:e.code}:{}),...(e.resumable?{resumable:true}:{})},e.status||500)}finally{if(operation)await endWorkspaceOperation(E.DB,operation)}}

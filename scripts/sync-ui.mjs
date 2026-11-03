@@ -1,0 +1,26 @@
+import {readFile,writeFile,copyFile,mkdir,cp,readdir,unlink} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+const source='ui/';
+const app=await readFile(source+'app.js');
+const appAsset='app.'+createHash('sha256').update(app).digest('hex').slice(0,16)+'.js';
+// A new URL prevents an older cached app from presenting stale consent text.
+await mkdir('public',{recursive:true});
+await writeFile('public/'+appAsset,app);
+const template=await readFile(source+'index.html','utf8');
+if(!template.includes('<script src="app.js"></script>'))throw new Error('Missing app.js template reference');
+const html=template.replace('<script src="app.js"></script>','<script src="'+appAsset+'"></script>');
+const loginHtml=await readFile(source+'login.html','utf8');
+await writeFile('lib/ui.ts','export const html = '+JSON.stringify(html)+';\n');
+await writeFile('lib/login-ui.ts','export const loginHtml = '+JSON.stringify(loginHtml)+';\n');
+for(const file of ['app.js','style.css','appearance.js','appearance.css','login.js','login.css']) await copyFile(source+file,'public/'+file);
+
+await copyFile('ui/attachment-preview.mjs','public/attachment-preview.mjs');
+await mkdir('public/pdfjs',{recursive:true});
+for(const file of ['pdf.mjs','pdf.worker.mjs'])await copyFile('node_modules/pdfjs-dist/build/'+file,'public/pdfjs/'+file);
+for(const folder of ['cmaps','standard_fonts'])await cp('node_modules/pdfjs-dist/'+folder,'public/pdfjs/'+folder,{recursive:true});
+await copyFile('node_modules/pdfjs-dist/LICENSE','public/pdfjs/LICENSE');
+
+await writeFile('lib/home-ui.ts','export const homeHtml = '+JSON.stringify(await readFile('ui/home.html','utf8'))+';\n');
+
+// Retired generated apps must not remain served after a feature is removed.
+for(const file of await readdir('public'))if(/^app\.[a-f0-9]{16}\.js$/.test(file)&&file!==appAsset)await unlink('public/'+file);
