@@ -227,11 +227,13 @@ async function identifyAttachment(item,attachment,{auto=false}={}){
  try{const result=await api('/api/attachments/'+encodeURIComponent(attachment.id)+'/identify',{method:'POST',body:JSON.stringify({itemId:item.id})});if(!Array.isArray(result.candidates)||!result.hints)throw Error('检索结果不完整，请重试');openIdentifyDialog(item,attachment,result)}
  catch(e){notify(auto&&/没有可检索/.test(e.message)?'PDF 已上传，但没有可识别文字；请手动补充标题或 DOI。':e.message,true)}finally{lock(false)}
 }
+const identifiedTypeLabels={'journal-article':'期刊文章','book-chapter':'图书章节','book-section':'图书章节','proceedings-article':'会议论文','posted-content':'预印本','book':'图书','monograph':'专著','report':'报告','dissertation':'学位论文','dataset':'数据集','peer-review':'同行评审','reference-entry':'参考条目','article':'研究论文','review':'综述'};
 async function applyIdentifiedMetadata(item,candidate){
  if(busy||sessionExpired||!state)return;
  if(libraryDrafts.has(item.id)&&libraryDrafts.get(item.id).dirty){notify('请先保存或放弃当前编辑，再填入文献信息',true);return}
  const next=clone(state),current=next.items.find(i=>i.id===item.id);if(!current){notify('条目已不存在，请刷新后重试',true);return}
  for(const key of ['title','authors','date','type','doi','url','abstract','journal'])if(typeof candidate[key]==='string'&&candidate[key].trim())current[key]=candidate[key].trim();
+ if(candidate.type)current.type=identifiedTypeLabels[candidate.type]||candidate.type;
  if(candidate.doi)current.url='https://doi.org/'+candidate.doi;
  closeIdentifyDialog();selected=item.id;
  await mutate(next,'已填入文献信息');

@@ -30,6 +30,10 @@ test('Crossref query URL carries the bounded bibliographic request',()=>{
  assert.equal(url.pathname,'/works');
  assert.equal(url.searchParams.get('query.bibliographic'),'A Title & More');
  assert.equal(url.searchParams.get('rows'),'5');
+ assert.equal(url.searchParams.get('filter'),null);
+ const doiURL=crossrefMetadataURL('',5,'10.1234/abc');
+ assert.equal(doiURL.searchParams.get('filter'),'doi:10.1234/abc');
+ assert.equal(doiURL.searchParams.get('query.bibliographic'),null);
 });
 
 test('maps Crossref works to explicit candidate fields and strips markup',()=>{
