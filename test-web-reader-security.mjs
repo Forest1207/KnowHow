@@ -17,3 +17,5 @@ test('browser popup cuts the opener, never embeds and is closed with the session
 });
 
 test('browser has its own mode separate from reading',async()=>{const css=readCompactCss('ui/style.css');assert.doesNotMatch(css,/body:not\(\[data-mode=organize\]\) #nav/);assert.match(css,/body\[data-mode=discover\] #nav\{display:none\}/);const app=await readFile('ui/app.js','utf8');assert.match(app,/read:\{label:'阅读',views:\['bulletin'\]\},web:\{label:'浏览器',views:\['web'\]\}/)});
+
+test('browser mode keeps only the mode rail and hides the sidebar panel',()=>{const css=readCompactCss('ui/style.css');assert.match(css,/body\[data-view=web\] \.sidebar\{display:none\}/);assert.match(css,/body\[data-view=web\] main,body\[data-view=web\]\.sidebar-collapsed main\{margin-left:var\(--rail\)\}/)});

@@ -3616,6 +3616,20 @@ body[data-view=web] .composer-dock {
   display: none;
 }
 
+/* Only the mode rail stays; the browser needs no sidebar panel. */
+body[data-view=web] .sidebar {
+  display: none;
+}
+
+body[data-view=web] main,
+body[data-view=web].sidebar-collapsed main {
+  margin-left: var(--rail);
+}
+
+body[data-view=web] #menuToggle {
+  display: none;
+}
+
 body[data-view=web] main,
 body[data-view=web] header {
   background: var(--side);
@@ -3784,6 +3798,15 @@ body[data-view=web] header {
 
   .web-controls .web-icon:not(#webReload) {
     display: none;
+  }
+
+  body[data-view=web] main,
+  body[data-view=web].sidebar-collapsed main {
+    margin-left: 0;
+  }
+
+  body[data-view=web] #menuToggle {
+    display: grid;
   }
 }
 
