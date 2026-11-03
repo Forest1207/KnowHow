@@ -12,7 +12,7 @@ test('member-only frame CSP preserves public/login protection and existing secur
 });
 test('browser popup cuts the opener, never embeds and is closed with the session',async()=>{
  const src=await readFile('ui/app.js','utf8'),part=src.slice(src.indexOf('const WEB_HISTORY_LIMIT'),src.indexOf('// The bulletin'));
- assert.match(part,/window\.open\?\.\('about:blank',WEB_WINDOW_NAME/);assert.match(part,/w\.opener=null/);assert.doesNotMatch(part,/iframe|sandbox|srcdoc|postMessage|contentWindow|contentDocument|document\.write/);
+ assert.match(part,/window\.open\?\.\('about:blank',WEB_WINDOW_NAME/);assert.match(part,/candidate\.opener=null/);assert.doesNotMatch(part,/iframe|sandbox|srcdoc|postMessage|contentWindow|contentDocument|document\.write/);
  assert.match(src,/function expireSession\(\)\{clearWebReader\(\)/);assert.match(src,/addEventListener\?\.\('pagehide',\(\)=>\{clearAccountLinkPasswords\(\);clearWebReader\(\)/);
 });
 

@@ -4441,6 +4441,8 @@ body[data-view=library] .avatar{width:24px;height:24px}
 #libraryViews{display:none}body[data-view=library] #libraryViews{display:block}body[data-view=library] #nav,body[data-view=library] .sidebar-scroll>.collection-head{display:none}body[data-view=library] #collections{padding-top:4px}body[data-view=library] .side-top{justify-content:flex-start;gap:7px}body[data-view=library] .side-tools{margin-left:auto}body[data-view=library] #closeSidebar{display:none}.library-view-menu{position:relative}.library-view-menu>summary{list-style:none;cursor:pointer;width:25px;height:30px;display:flex;align-items:center}.library-view-menu>summary::-webkit-details-marker{display:none}.library-view-options{position:absolute;top:100%;left:0;z-index:35;background:var(--bg);border:1px solid var(--line);border-radius:5px;box-shadow:0 4px 14px #0002;padding:5px;width:160px}.library-view-options button{display:block;width:100%;text-align:left;font-size:13px}.library-file-row button{display:flex;align-items:center;gap:5px}.library-file-row .library-glyph{width:20px}.library-record-heading{margin:0!important;padding:8px 0!important}.library-inspector>.library-detail-back{display:none!important}@media(max-width:760px){.library-inspector>.library-detail-back{display:block!important}body[data-view=library] #closeSidebar{display:grid}}
 .library-workspace>.library-inspector{overflow-x:hidden}.library-section-index{margin-right:-30px}.library-info-section>summary{gap:6px}.library-info-section>summary>.library-glyph{width:20px;height:22px}
 .library-info-section>summary:after{content:''!important;display:block;flex:0 0 6px;width:6px;height:6px;margin:0 5px 0 auto;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(225deg)}.library-info-section:not([open])>summary:after{transform:rotate(45deg)}
+/* The creation trigger is now at the left edge of the library toolbar. */
+.library-toolbar .library-type-menu{left:0;right:auto;max-height:65vh;overflow-y:auto}
 
 /* PDF metadata lookup: one Crossref result per card, applied by explicit choice. */
 .identify-dialog {
@@ -4480,3 +4482,15 @@ body[data-view=library] .avatar{width:24px;height:24px}
   flex-wrap: wrap;
   margin-top: 10px;
 }
+
+/* Keep the narrow library inspector's content inside its reserved index gutter. */
+.library-inspector .library-info-section,.library-inspector .library-property{min-width:0;max-width:100%;box-sizing:border-box}
+.library-inspector .library-property{width:100%;grid-template-columns:minmax(0,65px) minmax(0,1fr)}
+.library-inspector .library-property input,.library-inspector .library-property select,.library-inspector .library-property textarea{min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+.library-inspector .attachment{min-width:0;max-width:100%;flex-wrap:wrap;justify-content:flex-start;gap:6px 10px}
+.library-inspector .attachment>a{flex:1 0 100%;width:100%;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.library-inspector .attachment>button{flex:0 0 auto;max-width:100%;white-space:normal}
+.library-workspace>.library-inspector:has(>.library-section-index){display:grid;grid-template-columns:minmax(0,1fr) 30px;column-gap:8px;padding:0!important}
+.library-inspector-content{grid-column:1;grid-row:1;min-width:0;padding:0 0 18px 12px}
+.library-inspector>.library-section-index{position:sticky;float:none;grid-column:2;grid-row:1;align-self:start;right:auto;top:0;margin:0;width:30px;min-height:0;height:auto}
+.library-inspector-content>.library-detail-back{display:none!important}@media(max-width:760px){.library-inspector-content>.library-detail-back{display:block!important}}
