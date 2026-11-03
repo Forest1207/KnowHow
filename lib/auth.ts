@@ -71,7 +71,6 @@ export async function authRoutes(E:any,r:Request):Promise<Response|null>{const p
  }
  if(path==='/api/owner/bootstrap'&&r.method==='POST'){
   strictOrigin(r);if(!OWNER_BOOTSTRAP_ENABLED)return json({error:'未找到接口'},404);const b=await body(r),i=chatGPTIdentity(r);if(!i||b.confirmed!==true)fail('请通过 ChatGPT 登录并确认',403);
-  // Only deployed behind owner-private Sites access. This branch is removed before public deployment.
   const now=Date.now();await E.DB.batch([
    E.DB.prepare("INSERT OR IGNORE INTO auth_settings(key,value) VALUES('owner',?)").bind(i.subject),
    E.DB.prepare("INSERT OR IGNORE INTO members(id,role,active,created_at) SELECT ?,'owner',1,? WHERE EXISTS(SELECT 1 FROM auth_settings WHERE key='owner' AND value=?)").bind(i.subject,now,i.subject),

@@ -1,0 +1,53 @@
+# 架构与接口约定
+
+## 请求链路
+
+`app/api/[...path]/route.ts` → `lib/api.ts` 的 `handle(Request)`：先走 `authRoutes`（登录、邀请、账号关联），再解析成员身份，按路径分发到各业务模块。只有装配层读取 Cloudflare `env`，业务模块通过参数拿到 `db`、`fetch`、时钟等依赖。
+
+## 身份与权限
+
+- 身份来源：Better Auth 邮箱密码会话（cookie 前缀 `pkm`），或平台注入的 `oai-authenticated-user-*` 请求头。
+- `identities` 表把身份映射到 `members`；所有业务数据按 member id 隔离。无身份返回 401，未受邀或停用返回 403。
+- 写请求要求 `Origin` 与站点同源。前端携带 `x-pkm-user`，与当前成员不一致时返回 409。
+- 邀请：owner 创建，token 只存 SHA-256，48 小时有效，原子批量写入保证只能领取一次。
+
+## 工作区数据
+
+- 每个成员一份 schema v2 JSON（`workspaces` 表）：`topics`、`edges`、`items`、`collections`、`subscriptions`、`runs`、`discovery.candidates`。
+- 写入使用乐观并发：请求带 `revision`，不一致返回 409，不自动重试。`workspace-operations.mjs` 在读取请求体前取得租约，用 epoch 拒绝失效的写入。
+- `PUT /api/state` 不能伪造服务端字段：附件引用、AI 结果与历史、检索进度、候选及其证据都以服务器为准。
+- 附件：R2 对象按成员隔离，单文件 20 MB。PDF/PNG/JPEG 在浏览器内用 PDF.js 或原生解码预览，只画到 canvas。
+
+## 文献检索
+
+有两条独立的检索链，都不直接写资料库。
+
+**多源检索（`/api/research/*`）**：问题与概念块 → 检索计划 → PubMed / Europe PMC / Crossref 固定 HTTP 地址 → DOI/PMID 规范化去重 → 临时会话（`research_sessions` 表，每人最多 30 个，单个 1 MiB，7 天过期）→ 用户逐篇确认 Article/Review 后入库。单个来源失败单独报告，不当作零结果。
+
+**订阅式 Crossref 检索（`/api/search`、`/api/discovery/*`）**：
+- `crossref.mjs`：固定时间窗口 + cursor 分页，每次点击最多 3 页 × 100 条。每页结果和检查点在同一次 CAS 写入中提交；只有窗口完成才推进水位，下一次与上次重叠 2 天。
+- `crossref-gate.mjs`：D1 上的全局闸门，所有 isolate 共享，最多 1 个在途请求、间隔 ≥ 1 秒，遵守 Retry-After。Europe PMC / PubMed 补充证据也走这个闸门。
+- 候选区：最多 500 条 / 2 MiB，满额时中止当前页并报错。
+- `POST /api/discovery/import`、`/dismiss`：1–100 个候选 ID；已有 DOI 或规范化标题跳过；服务器从已存候选生成条目，不接受客户端传来的元数据。
+- `POST /api/discovery/enrich`：每次 1–5 篇，按 DOI 查 Europe PMC / PubMed，只补空缺摘要并记录 `abstractSource`。
+- `POST /api/discovery/confirm-type`：记录用户的 Article/Review 确认；`article_review` 策略下未确认的候选不能入库。
+
+元数据、摘要、全文是三种不同的东西：系统不下载全文，摘要只在来源实际返回时才标为可用。
+
+## AI 服务
+
+- 配置存 `ai_providers` 表，API Key 用 `PKM_PROVIDER_ENCRYPTION_KEY` 做 AES-256-GCM 加密，响应里只返回 `hasKey`。
+- 只有用户明确确认的测试或单篇解析才调用模型。端点必须是 HTTPS 公网域名；调用前检查 DNS，拒绝重定向，45 秒超时，同一服务 15 秒节流，不重试。
+- `ai-template.mjs`：可编辑的任务说明；`ai-request-template.mjs`：受限 cURL 形式的请求模板，变量为 `{{endpoint}}`、`{{api_key}}`、`{{model}}`、`{{system}}`、`{{content}}`、`{{thinking}}`。预览和实际发送使用同一个编译器，提交时校验模板哈希。
+- 模型输入只包含条目元数据和经过校验的附件文本，不含笔记、标签和关联。
+
+## 前端
+
+- `ui/app.js` 是单个经典脚本，持有全局 `state`、`revision`、`busy`、当前视图和选中项。视图名写入 URL hash。
+- `scripts/sync-ui.mjs` 把 `ui/` 复制到 `public/`，为 `app.js` 生成带内容哈希的文件名，并把 HTML 写进 `lib/ui.ts` 等模块。它不打包；新增浏览器文件需要加入复制列表。
+- 主题等外观偏好只存 localStorage，不进入云端数据。
+
+## 测试
+
+- `npm test` 运行全部 `test-*.mjs`。API 测试使用本地 Miniflare D1/R2；外部服务和模型都用模拟响应。UI 测试用 `vm` 加载 `ui/app.js` 并在假 DOM 上检查行为，不是浏览器视觉测试。
+- `scripts/test-impact-map.mjs` 把文件路径映射到测试；共享入口（`api.ts`、`pkm.mjs`、鉴权、存储、依赖）改动时运行全部测试。
