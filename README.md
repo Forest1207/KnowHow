@@ -78,5 +78,10 @@ A PDF attachment exposes **检索文献信息** in an item's attachment list. Up
 
 Attachment previews open as a macOS-style floating window with traffic lights: red closes the reader, yellow returns to the library, and green toggles full screen. PDFs render page by page to a canvas; images render on a canvas from decoded pixels. Bytes are never given a document URL.
 
-Attachment upload uses a Finder-like **最近使用** panel: recent library attachments are listed with name, kind and date; selecting one opens it, while the **+** button or a drop adds a new local file. The operating system's file chooser still appears after **+**, because a web page cannot restyle it.
 
+## Library menus
+
+The library provides a full manual item-type menu, identifier lookup, real file uploads and HTTP(S) link records, and nested collections (up to eight levels). Identifier lookup is requested explicitly from the toolbar: DOI uses Crossref, PMID uses PubMed, ISBN uses OpenLibrary, and arXiv uses its official API. Provider results must match the supplied identifier. ADS is recognized but unavailable without configured credentials. No provider is claimed to cover every identifier. Browser-local filesystem links are not supported; the file menu offers uploads and actual web links instead. Linked web attachments are not downloaded or sent for AI extraction.
+
+Collection copy duplicates hierarchy and memberships, not items or stored files. Deleting a collection preserves its items. Deleting a collection with items removes exclusively contained records; items shared with another collection are retained and the confirmation gives their count. These actions follow the existing workspace record-removal behavior and do not claim secure erasure of backing storage. No user records are changed merely by installing this version.
+Attachment upload uses a Finder-like **最近使用** panel: recent library attachments are listed with name, kind and date; selecting one opens it, while the **+** button or a drop adds a new local file. The operating system's file chooser still appears after **+**, because a web page cannot restyle it.

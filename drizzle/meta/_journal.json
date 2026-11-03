@@ -43,6 +43,13 @@
       "when": 1793672692138,
       "tag": "0005_workspace_purge",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1793708129119,
+      "tag": "0006_identifier_provider_gates",
+      "breakpoints": true
     }
   ]
 }

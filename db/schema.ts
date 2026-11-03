@@ -47,3 +47,11 @@ export const researchSessions = sqliteTable('research_sessions', {
 export const workspaceGuards = sqliteTable('workspace_guards', { owner:text('owner').primaryKey(), epoch:integer('epoch').notNull().default(0), blocked:integer('blocked').notNull().default(0) });
 export const workspaceOperations = sqliteTable('workspace_operations', { id:text('id').primaryKey(), owner:text('owner').notNull(), epoch:integer('epoch').notNull(), startedAt:integer('started_at').notNull() },t=>[index('workspace_operations_owner').on(t.owner)]);
 export const workspacePurges = sqliteTable('workspace_purges', { owner:text('owner').primaryKey(), token:text('token').notNull(), revision:integer('revision').notNull(), status:text('status').notNull(), counts:text('counts').notNull(), createdAt:integer('created_at').notNull(), runner:text('runner') });
+
+// Identifier-provider budgets are independent of the existing Crossref/research gate.
+export const identifierGate = sqliteTable('identifier_gate', {
+ provider:text('provider').primaryKey(), token:text('token'),
+ leaseUntil:integer('lease_until').notNull().default(0),
+ nextAt:integer('next_at').notNull().default(0),
+ spacing:integer('spacing').notNull().default(1000),
+}, table=>[check('identifier_gate_provider', sql`${table.provider} IN ('arxiv','pmid','isbn')`)]);

@@ -5040,6 +5040,10 @@ body[data-view=library] .avatar{width:24px;height:24px}
 .library-inspector>.library-section-index{position:sticky;float:none;grid-column:2;grid-row:1;align-self:start;right:auto;top:0;margin:0;width:30px;min-height:0;height:auto}
 .library-inspector-content>.library-detail-back{display:none!important}@media(max-width:760px){.library-inspector-content>.library-detail-back{display:block!important}}
 
+.library-operation-options{position:absolute;top:100%;left:0;z-index:40;width:min(380px,calc(100vw - 80px));padding:10px;background:var(--bg);border:1px solid var(--line);border-radius:7px;box-shadow:0 8px 24px #0002;max-height:70vh;overflow-y:auto}
+.library-operation-options>.text-btn{display:block;width:100%;text-align:left}.library-operation-options input{width:100%}.library-operation-options>.hint{font-size:11px;line-height:1.5;margin-top:8px}
+.identifier-result{padding:10px 0;border-top:1px solid var(--line);white-space:normal;overflow-wrap:anywhere}.identifier-results{margin-top:8px}.library-operation-menu summary{padding:5px 8px}
+.collection-context{position:fixed;z-index:80;width:210px;max-height:calc(100vh - 16px);overflow:auto;padding:5px;background:var(--bg);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px #0003}.collection-context button{display:block;width:100%;text-align:left;font-size:13px}.collection-fold{padding:0 3px;font-size:12px;min-width:18px}
 /* macOS-style open panel for attachment uploads. */
 body.mac-file-open {
   overflow: hidden;
@@ -5254,6 +5258,12 @@ body.mac-file-open {
 
 .identify-match{display:inline-flex;width:max-content;margin-top:4px;padding:2px 7px;border-radius:5px;background:#0a84ff14;color:#0a84ff;font-size:11px}
 
+/* Section headings already name these fields; keep their accessible labels. */
+.library-inspector .library-property-full{grid-template-columns:minmax(0,1fr)}
+.library-workspace>.library-inspector{margin:8px 6px 8px 8px;height:calc(100% - 16px);border:1px solid var(--line);border-radius:12px;background:var(--bg);box-shadow:0 3px 16px #00000012}
+.library-inspector>.library-section-index{background:var(--bg)}
+:root[data-theme=dark] .library-workspace>.library-inspector{box-shadow:0 3px 16px #0005}
+@media(max-width:760px){.library-workspace>.library-inspector{height:auto;margin:6px}}
 .mac-file-toolbar{flex:none;display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--bg)}
 .mac-file-toolbar input{flex:1;height:28px;padding:4px 10px;border-radius:7px;font-size:12px;background:var(--side);border-color:transparent}
 .mac-file-add{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;padding:0;background:var(--soft)}
