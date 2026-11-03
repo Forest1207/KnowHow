@@ -219,8 +219,8 @@ function openIdentifyDialog(item,attachment,result){
  dialog.append(head,el('p','hint','附件：'+(attachment.name||'PDF')+(result.hints?.doi?' · DOI '+result.hints.doi:'')));
  const list=el('div','identify-results');
  if(!result.candidates.length)list.append(el('p','notice-box',result.reason||'没有找到足够可靠的匹配。请核对 PDF 文字，或先补充 DOI/标题后重试。'));
- result.candidates.forEach(candidate=>{const card=el('article','identify-card');append(card,el('h3','',candidate.title),el('p','meta',identifyCandidateMeta(candidate)),el('p','hint',candidate.doi?'DOI '+candidate.doi:'Crossref 未返回 DOI'));const match=candidate.match?.kind==='doi'?'DOI 精确匹配':candidate.match?.kind==='title'?'标题匹配 '+Math.round((candidate.match.score||0)*100)+'%':'';if(match)card.append(el('span','identify-match',match));const row=el('div','identify-actions');row.append(btn('填入资料',()=>applyIdentifiedMetadata(item,candidate),'primary'));if(safeURL(candidate.url)){const external=link('打开原文',candidate.url);external.className='outline';row.append(external)}card.append(row);list.append(card)});
- dialog.append(list,el('p','hint','结果来自 Crossref。只显示 DOI 精确匹配或标题相似度达到阈值的结果；无法确认时不输出候选。填入只更新附有值的字段，笔记、标签、收藏集和附件保持不变；请核对后再保存。'));
+ result.candidates.forEach(candidate=>{const card=el('article','identify-card');append(card,el('h3','',candidate.title),el('p','meta',identifyCandidateMeta(candidate)),el('p','hint',(candidate.doi?'DOI '+candidate.doi:'无 DOI')+' · 来源 '+(candidate.source||'Crossref')));const kinds={doi:'DOI 精确匹配',arxiv:'arXiv 精确匹配',pmid:'PubMed 精确匹配',pmcid:'PMC 精确匹配'},kind=candidate.match?.kind,match=kinds[kind]||(kind==='title'?'标题匹配 '+Math.round((candidate.match.score||0)*100)+'%':'');if(match)card.append(el('span','identify-match',match));const row=el('div','identify-actions');row.append(btn('填入资料',()=>applyIdentifiedMetadata(item,candidate),'primary'));if(safeURL(candidate.url)){const external=link('打开原文',candidate.url);external.className='outline';row.append(external)}card.append(row);list.append(card)});
+ dialog.append(list,el('p','hint','结果来自 DOI、arXiv、PubMed 或 Crossref。只显示标识精确匹配或标题相似度达到阈值的结果；无法确认时不输出候选。填入只更新附有值的字段，笔记、标签、收藏集和附件保持不变；请核对后再保存。'));
  const actions=el('div','modal-actions');actions.append(btn('关闭',closeIdentifyDialog,'outline'));dialog.append(actions);
  document.body.append(dialog);dialog.showModal();identifyDialog=dialog;
 }
@@ -229,7 +229,7 @@ async function identifyAttachment(item,attachment,{auto=false}={}){
  try{const result=await api('/api/attachments/'+encodeURIComponent(attachment.id)+'/identify',{method:'POST',body:JSON.stringify({itemId:item.id})});if(!Array.isArray(result.candidates)||!result.hints)throw Error('检索结果不完整，请重试');openIdentifyDialog(item,attachment,result)}
  catch(e){notify(auto&&/没有可检索/.test(e.message)?'PDF 已上传，但没有可识别文字；请手动补充标题或 DOI。':e.message,true)}finally{lock(false)}
 }
-const identifiedTypeLabels={'journal-article':'期刊文章','book-chapter':'图书章节','book-section':'图书章节','proceedings-article':'会议论文','posted-content':'预印本','book':'图书','monograph':'专著','report':'报告','dissertation':'学位论文','dataset':'数据集','peer-review':'同行评审','reference-entry':'参考条目','article':'研究论文','review':'综述'};
+const identifiedTypeLabels={'journal-article':'期刊文章','book-chapter':'图书章节','book-section':'图书章节','proceedings-article':'会议论文','posted-content':'预印本','preprint':'预印本','book':'图书','monograph':'专著','report':'报告','dissertation':'学位论文','dataset':'数据集','peer-review':'同行评审','reference-entry':'参考条目','article':'研究论文','review':'综述'};
 async function applyIdentifiedMetadata(item,candidate){
  if(busy||sessionExpired||!state)return;
  if(libraryDrafts.has(item.id)&&libraryDrafts.get(item.id).dirty){notify('请先保存或放弃当前编辑，再填入文献信息',true);return}
