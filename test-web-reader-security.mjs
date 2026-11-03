@@ -15,4 +15,4 @@ test('reader grants no same-origin, popup, top-navigation or arbitrary permissio
  assert.match(part,/setAttribute\('referrerpolicy','no-referrer'\)/);assert.match(src,/function expireSession\(\)\{clearWebReader\(\)/);assert.match(src,/addEventListener\?\.\('pagehide',\(\)=>\{clearAccountLinkPasswords\(\);clearWebReader\(\)/);
 });
 
-test('reading mode retains navigation to its two real views',async()=>{const css=await readFile('ui/style.css','utf8');assert.doesNotMatch(css,/body:not\(\[data-mode=organize\]\) #nav/);assert.match(css,/body\[data-mode=discover\] #nav\{display:none\}/);const app=await readFile('ui/app.js','utf8');assert.match(app,/read:\{label:'阅读',views:\['bulletin','web'\]\}/)});
+test('browser has its own mode separate from reading',async()=>{const css=await readFile('ui/style.css','utf8');assert.doesNotMatch(css,/body:not\(\[data-mode=organize\]\) #nav/);assert.match(css,/body\[data-mode=discover\] #nav\{display:none\}/);const app=await readFile('ui/app.js','utf8');assert.match(app,/read:\{label:'阅读',views:\['bulletin'\]\},web:\{label:'浏览器',views:\['web'\]\}/)});
