@@ -15,6 +15,7 @@ await writeFile('lib/login-ui.ts','export const loginHtml = '+JSON.stringify(log
 for(const file of ['app.js','style.css','appearance.js','appearance.css','login.js','login.css']) await copyFile(source+file,'public/'+file);
 
 await copyFile('ui/attachment-preview.mjs','public/attachment-preview.mjs');
+await copyFile('ui/attachment-reader.css','public/attachment-reader.css');
 await mkdir('public/pdfjs',{recursive:true});
 for(const file of ['pdf.mjs','pdf.worker.mjs'])await copyFile('node_modules/pdfjs-dist/build/'+file,'public/pdfjs/'+file);
 for(const folder of ['cmaps','standard_fonts'])await cp('node_modules/pdfjs-dist/'+folder,'public/pdfjs/'+folder,{recursive:true});
