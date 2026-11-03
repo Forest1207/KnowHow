@@ -4996,6 +4996,11 @@ body[data-view=library] #quickCreate {
   resize: vertical;
 }
 
+.library-inspector #libraryField-abstract,
+.library-inspector #libraryField-note {
+  height: clamp(180px, 28vh, 300px);
+}
+
 .library-info-section .item-link-row {
   display: flex;
   flex-direction: column;
@@ -5085,12 +5090,22 @@ body[data-view=library] #nav{margin:0;padding:4px}
 body[data-view=library] #nav button{min-height:28px;padding:3px 8px;font-size:12px}
 body[data-view=library] .sidebar-scroll{margin:0;display:flex;flex-direction:column}
 body[data-view=library] .collection-head{font-size:11px;padding:5px 12px}
-body[data-view=library] #collections{padding:0 5px}
-body[data-view=library] .collection{height:34px;padding:4px 8px;font-size:13px;border-radius:4px;gap:6px}
-body[data-view=library] .collection:not(:first-child){padding-left:20px}
-body[data-view=library] .collection-label{display:flex;align-items:center;gap:6px;min-width:0}
-body[data-view=library] .collection-label>span:last-child{font-size:inherit;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-body[data-view=library] .collection>span:last-child{font-size:12px;color:inherit}
+body[data-view=library] #collections{padding:4px 8px 8px}
+body[data-view=library] .collection-tree-row{display:flex;align-items:center;min-width:0;min-height:29px;padding:0 8px 0 calc(2px + var(--collection-depth)*16px);border-radius:5px}
+body[data-view=library] .collection-tree-row:hover,body[data-view=library] .collection-tree-row.active{background:var(--selected)}
+body[data-view=library] .collection-tree-row .collection{flex:1;min-width:0;height:29px;align-items:center;padding:0;font-size:13px;font-weight:400;border-radius:0;gap:8px;background:transparent}
+body[data-view=library] .collection-label{display:flex;align-items:center;gap:5px;flex:1;min-width:0}
+body[data-view=library] .collection-name{font-size:inherit;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body[data-view=library] .collection-count{flex:none;min-width:1ch;font-size:13px;color:inherit;text-align:right;font-variant-numeric:tabular-nums}
+body[data-view=library] .collection-toggle,body[data-view=library] .collection-toggle-spacer{display:flex;align-items:center;justify-content:center;flex:0 0 15px;width:15px;height:25px;padding:0;border:0;border-radius:3px;background:transparent;color:var(--muted)}
+body[data-view=library] .collection-toggle svg{width:11px;height:11px;transition:transform .12s}
+body[data-view=library] .collection-toggle[aria-expanded=true] svg{transform:rotate(90deg)}
+body[data-view=library] .collection-toggle:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 8%,transparent)}
+body[data-view=library] .collection-toggle:focus-visible,body[data-view=library] .collection:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+body[data-view=library] .collection-tree-row .library-glyph{width:20px;height:22px;color:#4b7bff}
+body[data-view=library] .collection-tree-row .library-glyph svg{width:19px;height:19px}
+body:not([data-view=library]) .side-tools #addCollection{display:none}
+@media(prefers-reduced-motion:reduce){body[data-view=library] .collection-toggle svg{transition:none}}
 body[data-view=library] .library-tags-panel{margin-top:auto;border-top:1px solid var(--line);min-height:100px;padding-bottom:8px}
 body[data-view=library] .account-area{margin:0;border-top:1px solid var(--line)}
 body[data-view=library] #accountButton{padding:5px 9px;font-size:12px}
@@ -5142,7 +5157,7 @@ body[data-view=library] .avatar{width:24px;height:24px}
 @media(max-width:1000px) and (min-width:761px){body[data-view=library] #content{grid-template-columns:minmax(0,1fr) 280px}.library-workspace[data-selected=true]>.list{display:block}.library-workspace[data-selected=false]>.library-inspector{display:block}.library-table th:nth-child(3),.library-table td:nth-child(3){display:table-cell}}
 @media(max-width:760px){body[data-view=library]{height:auto;overflow:auto}body[data-view=library] main{height:auto;overflow:visible}body[data-view=library] main>header{display:flex}body[data-view=library] #content{display:block;height:auto;padding:0}.library-toolbar{height:48px;flex-wrap:nowrap;padding:6px}.library-toolbar input[type=search]{flex-basis:auto;width:auto}.library-workspace{display:block}.library-workspace>.list{overflow:visible;padding:0 5px}.library-workspace>.library-inspector{height:auto;overflow:visible;padding:0 38px 20px 12px!important}.library-workspace[data-selected=true]>.list{display:none}.library-workspace[data-selected=false]>.library-inspector{display:none}.library-inspector>.library-detail-back{display:block}.library-table th:nth-child(3),.library-table td:nth-child(3){display:table-cell}.library-table th:first-child{width:72%}.library-table th:nth-child(2){width:22%}.library-table th:last-child{width:6%}}
 .library-save-state[hidden]{display:none}.library-save-state button[hidden]{display:none}.library-section-index{z-index:3;background:var(--side)}
-#libraryViews{display:none}body[data-view=library] #libraryViews{display:block}body[data-view=library] #nav,body[data-view=library] .sidebar-scroll>.collection-head{display:none}body[data-view=library] #collections{padding-top:4px}body[data-view=library] .side-top{justify-content:flex-start;gap:7px}body[data-view=library] .side-tools{margin-left:auto}body[data-view=library] #closeSidebar{display:none}.library-view-menu{position:relative}.library-view-menu>summary{list-style:none;cursor:pointer;width:25px;height:30px;display:flex;align-items:center}.library-view-menu>summary::-webkit-details-marker{display:none}.library-view-options{position:absolute;top:100%;left:0;z-index:35;background:var(--bg);border:1px solid var(--line);border-radius:5px;box-shadow:0 4px 14px #0002;padding:5px;width:160px}.library-view-options button{display:block;width:100%;text-align:left;font-size:13px}.library-file-row button{display:flex;align-items:center;gap:5px}.library-file-row .library-glyph{width:20px}.library-record-heading{margin:0!important;padding:8px 0!important}.library-inspector>.library-detail-back{display:none!important}@media(max-width:760px){.library-inspector>.library-detail-back{display:block!important}body[data-view=library] #closeSidebar{display:grid}}
+body[data-view=library] #nav,body[data-view=library] .sidebar-scroll>.collection-head{display:none}body[data-view=library] .side-top{justify-content:flex-start;gap:7px}body[data-view=library] .side-tools{margin-left:auto}body[data-view=library] #closeSidebar{display:none}.library-file-row button{display:flex;align-items:center;gap:5px}.library-file-row .library-glyph{width:20px}.library-record-heading{margin:0!important;padding:8px 0!important}.library-inspector>.library-detail-back{display:none!important}@media(max-width:760px){.library-inspector>.library-detail-back{display:block!important}body[data-view=library] #closeSidebar{display:grid}}
 .library-workspace>.library-inspector{overflow-x:hidden}.library-section-index{margin-right:-30px}.library-info-section>summary{gap:6px}.library-info-section>summary>.library-glyph{width:20px;height:22px}
 .library-info-section>summary:after{content:''!important;display:block;flex:0 0 6px;width:6px;height:6px;margin:0 5px 0 auto;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(225deg)}.library-info-section:not([open])>summary:after{transform:rotate(45deg)}
 /* The creation trigger is now at the left edge of the library toolbar. */
