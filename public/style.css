@@ -6343,7 +6343,7 @@ body[data-view=subscriptions] .sidebar-scroll{min-height:0;overflow-y:auto;flex:
 .research-disclosure[open]{max-height:120px;overflow:auto}
 .research-status{font-size:14px;padding:0 4px;color:var(--muted);display:flex;align-items:center;gap:10px}
 .research-status::before{content:'';width:8px;height:8px;background:currentColor;border-radius:50%;flex:none;animation:research-pulse 1.5s ease-in-out infinite}
-.research-page .research-papers{display:block;flex:0 0 min(390px,43%);max-width:43%;min-height:0;border:0;border-left:1px solid var(--line);border-radius:0;margin:0;padding:0 18px 24px;overflow-y:auto;background:var(--bg);outline:none}
+.research-page .research-papers{display:block;flex:0 0 min(390px,43%);max-width:43%;min-height:0;height:100%;max-height:100%;align-self:stretch;border:0;border-left:1px solid var(--line);border-radius:0;margin:0;padding:0 18px 24px;overflow-y:auto;background:var(--bg);outline:none}
 .research-papers-head{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:var(--bg);z-index:2;min-height:54px;border-bottom:1px solid var(--line);margin-bottom:14px;font-size:14px}
 .research-papers-head .icon-button{font-size:23px}
 .research-papers .research-result-list{display:flex;flex-direction:column;max-height:none;gap:14px}
