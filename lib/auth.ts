@@ -65,7 +65,6 @@ export async function authRoutes(E:any,r:Request):Promise<Response|null>{const p
   strictOrigin(r);
   if(path==='/api/auth/sign-in/email'){await attempt(E,'login-global',100);const b=await body(r.clone() as any);if(!validEmail(email(b.email)))return json({error:'邮箱或密码不正确'},401);await attempt(E,'login:'+await hash(email(b.email)),5);}
   const result=await auth(E).handler(r as any);const h=new Headers(result.headers);for(const [k,v]of Object.entries(responseHeaders))h.set(k,v);
-  // Better Auth's session token is never exposed to application JavaScript.
   if(result.ok)return new Response(JSON.stringify({success:true}),{status:200,headers:h});
   return new Response(JSON.stringify({error:result.status===429?'尝试次数过多，请稍后再试':'邮箱或密码不正确'}),{status:result.status,headers:h});
  }
@@ -84,7 +83,6 @@ export async function authRoutes(E:any,r:Request):Promise<Response|null>{const p
   const result=await auth(E).api.signUpEmail({body:{email:mail,password:b.password,name:typeof b.name==='string'?b.name.trim().slice(0,100)||mail:mail},headers:r.headers,asResponse:true});
   if(!result.ok)return json({error:'无法注册，请检查资料；已有账户请先登录再接受邀请'},400);
   const data:any=await result.clone().json();if(!data.user?.id||!data.token)fail('注册未完成，请重试',503);
-  // Existence is independently checked. A synthetic sign-up response cannot redeem an invite.
   const real=await E.DB.prepare('SELECT id,email,email_verified FROM auth_user WHERE id=?').bind(data.user.id).first();if(!real||email(real.email)!==mail||real.email_verified)fail('注册验证失败',503);
   await grant(E,invite,{provider:'password',subject:real.id,email:mail});
   const h=new Headers(responseHeaders);h.set('Content-Type','application/json');for(const cookie of result.headers.getSetCookie())h.append('Set-Cookie',cookie);return new Response(JSON.stringify({success:true}),{headers:h});

@@ -1,4 +1,3 @@
-// Applies drizzle migrations to the local Miniflare D1 and registers the dev identity as owner.
 import { DatabaseSync } from "node:sqlite";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";

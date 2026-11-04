@@ -1,4 +1,3 @@
-// Local workerd smoke test only. Does not use credentials, external requests or models.
 import {build} from 'esbuild';
 import {Miniflare} from 'miniflare';
 import {readFile,mkdtemp,rm} from 'node:fs/promises';

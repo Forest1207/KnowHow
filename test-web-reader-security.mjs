@@ -11,7 +11,7 @@ test('member-only frame CSP preserves public/login protection and existing secur
  }
 });
 test('browser popup cuts the opener, frames stay sandboxed and both close with the session',async()=>{
- const src=await readFile('ui/app.js','utf8'),part=src.slice(src.indexOf('const WEB_HISTORY_LIMIT'),src.indexOf('// Markdown notebook.'));
+ const src=await readFile('ui/app.js','utf8'),part=src.slice(src.indexOf('const WEB_HISTORY_LIMIT'),src.indexOf('let noteDraft=null'));
  assert.match(part,/window\.open\?\.\('about:blank',WEB_WINDOW_NAME/);assert.match(part,/candidate\.opener=null/);assert.doesNotMatch(part,/srcdoc|postMessage|contentWindow|contentDocument|document\.write|allow-top-navigation/);assert.match(part,/frame\.setAttribute\('sandbox',WEB_FRAME_SANDBOX\)/);
  assert.match(src,/function expireSession\(\)\{clearWebReader\(\)/);assert.match(src,/addEventListener\?\.\('pagehide',\(\)=>\{clearAccountLinkPasswords\(\);clearWebReader\(\)/);
 });

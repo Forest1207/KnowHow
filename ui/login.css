@@ -229,16 +229,6 @@ a[aria-disabled=true] {
   text-underline-offset: 3px;
 }
 
-.registration-notice {
-  background: var(--soft);
-  border-radius: 10px;
-  padding: 12px 14px;
-  margin: 0 0 20px;
-  font-size: 13px;
-  line-height: 1.8;
-  color: var(--muted);
-}
-
 .message {
   margin: 0 0 20px;
   padding: 12px 14px;

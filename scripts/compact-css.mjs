@@ -1,6 +1,5 @@
 import {readFileSync} from 'node:fs';
 
-// Tests assert on CSS text; compacting first keeps them independent of formatting.
 export function readCompactCss(path){
   return readFileSync(path,'utf8')
     .replace(/\/\*[\s\S]*?\*\//g,'')

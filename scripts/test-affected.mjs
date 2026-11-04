@@ -20,8 +20,6 @@ export function selectTests(files, allTests, rules = impactRules) {
   const included = new Map(), changes = [], fullReasons = [];
   const include = (test, reason) => included.set(test, [...(included.get(test) || []), reason]);
   for (const file of unique(files)) {
-    // Changed tests select themselves. Deleted/renamed-away tests require a full
-    // run because their lost coverage cannot be inferred from their new names.
     if (/^test-.*\.mjs$/.test(file) && allTests.includes(file)) {
       include(file, `${file}: changed test`); changes.push({file, reason:'changed test'}); continue;
     }
@@ -43,8 +41,6 @@ function git(root, args) {
   return execFileSync('git', args, {cwd:root, encoding:'utf8', stdio:['ignore','pipe','pipe'], maxBuffer:16*1024*1024});
 }
 export function detectChanges(root = projectRoot, baseSHA) {
-  // NUL-delimited output preserves whitespace, newlines and shell metacharacters.
-  // Disable rename detection so both old and new paths participate in selection.
   git(root, ['rev-parse','--show-toplevel']);
   let base = 'HEAD';
   if (baseSHA !== undefined) {
@@ -91,8 +87,6 @@ export function main(args=process.argv.slice(2)) {
   else {
     try {plan=selectTests(detectChanges(projectRoot,options.baseSHA),tests);}
     catch(error) {
-      // An explicit invalid base is a user error, not an apparently successful
-      // empty selection. Missing Git metadata defaults to a full test run.
       if(options.baseSHA!==undefined) throw new Error(`Cannot resolve requested base: ${error.message}`);
       plan=selectTests(['<git-change-detection-unavailable>'],tests);
     }
@@ -106,8 +100,6 @@ export function main(args=process.argv.slice(2)) {
     if(!plan.selected.length) console.log('No test execution needed for the detected scope.');
   }
   if(options.dryRun || !plan.selected.length) return 0;
-  // Never interpolate paths into a shell command. Fixed suite membership also
-  // ensures a changed filename cannot become a Node option.
   const child=spawnSync(process.execPath,['--test',...plan.selected.map(({test})=>resolve(projectRoot,test))],{cwd:projectRoot,stdio:'inherit',shell:false});
   if(child.error) throw child.error;
   return child.status ?? 1;

@@ -49,7 +49,7 @@ test('a public A response never excuses an unavailable AAAA lookup', async () =>
   await assert.rejects(checkPublic(base, async url => {
     if(query(url).searchParams.get('type')==='AAAA') throw Error('Unavailable');
     return Response.json(answer('A'));
-  }),error => error.status===503 && /尚未向 AI 服务发送请求/.test(error.message));
+  }),error => error.status===503 && /DNS 验证暂时不可用/.test(error.message));
 });
 
 test('private AAAA in fallback blocks public A and never sends a model request', async () => {

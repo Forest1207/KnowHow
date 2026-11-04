@@ -1745,11 +1745,6 @@ button[data-ui-disabled=true] {
   font-weight: 550;
 }
 
-#accountLinkEffect {
-  line-height: 1.85;
-  margin-top: 20px;
-}
-
 .account-link-consent {
   display: flex;
   align-items: flex-start;

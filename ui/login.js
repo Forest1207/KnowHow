@@ -55,7 +55,7 @@
     $('#loginTitle').textContent = registering ? '创建你的账户' : '欢迎回来';
     $('#inviteLabel').hidden = !inviteToken;
     $('#inviteLabel').textContent = registering ? '通过邀请链接注册' : '你已收到邀请';
-    $('#nameField').hidden = $('#confirmField').hidden = $('#emailUnverified').hidden = !registering;
+    $('#nameField').hidden = $('#confirmField').hidden = !registering;
     $('#loginName').required = $('#confirmPassword').required = registering;
     $('#loginName').disabled = $('#confirmPassword').disabled = !registering;
     $('#loginPassword').autocomplete = registering ? 'new-password' : 'current-password';

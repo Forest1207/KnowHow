@@ -1,4 +1,3 @@
-// Bytes never become a document URL: only decoded pixels reach the DOM.
 export const MAX_BYTES=20*1024*1024, MAX_PIXELS=16*1024*1024;
 export function inspect(bytes,name){
  if(!bytes.length||bytes.length>MAX_BYTES)throw Error('附件为空或超过 20 MB');
@@ -92,7 +91,6 @@ export function mountAttachmentInfo(host,attachment,options={}){
 export async function openPreview(attachment,options={}){
  ensureShell(options.userId);const id=String(attachment.id);
  if(sessions.has(id)){activate(sessions.get(id));return}
- // Keep decoded documents bounded; an evicted tab can be opened again from the library.
  if(sessions.size>=5)sessions.values().next().value.close();
  ensureShell(options.userId);
  const panel=node('div',undefined,'reader-panel'),tabWrap=node('div',undefined,'reader-document-tab'),tab=button('▱ '+(attachment.name||attachment.filename||'附件'),'切换文件',()=>activate(session));tab.setAttribute('role','tab');

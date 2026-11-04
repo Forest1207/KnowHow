@@ -4,7 +4,6 @@ export const workspaces = sqliteTable('workspaces', { owner: text('owner').prima
 export const attachments = sqliteTable('attachments', { id: text('id').primaryKey(), owner: text('owner').notNull(), itemId: text('item_id').notNull(), objectKey: text('object_key').notNull(), name: text('name').notNull(), size: integer('size').notNull(), mime: text('mime').notNull(), createdAt: text('created_at').notNull() });
 export const aiProviders = sqliteTable('ai_providers', { id: text('id').primaryKey(), owner: text('owner').notNull(), name: text('name').notNull(), baseUrl: text('base_url').notNull(), model: text('model').notNull(), protocol: text('protocol').notNull(), encryptedKey: text('encrypted_key').notNull(), active: integer('active').notNull().default(0), createdAt: text('created_at').notNull(), lastCall: integer('last_call') });
 
-// Better Auth owns credentials and sessions; no application password implementation.
 export const user = sqliteTable('auth_user', {
  id:text('id').primaryKey(), name:text('name').notNull(), email:text('email').notNull().unique(),
  emailVerified:integer('email_verified',{mode:'boolean'}).notNull().default(false), image:text('image'),
@@ -29,7 +28,6 @@ export const invitations = sqliteTable('invitations',{id:text('id').primaryKey()
 export const authSettings = sqliteTable('auth_settings',{key:text('key').primaryKey(),value:text('value').notNull()});
 export const authAttempts = sqliteTable('auth_attempts',{key:text('key').primaryKey(),count:integer('count').notNull(),window:integer('window').notNull()});
 
-// Shared outbound budget across all Worker isolates; deployed through schema migrations.
 export const crossrefGate = sqliteTable('crossref_gate', {
  id: integer('id').primaryKey(), token: text('token'),
  leaseUntil: integer('lease_until').notNull().default(0),
@@ -37,18 +35,15 @@ export const crossrefGate = sqliteTable('crossref_gate', {
  spacing: integer('spacing').notNull().default(1000),
 }, table => [check('crossref_gate_singleton', sql`${table.id} = 1`)]);
 
-// Bounded temporary per-query results; never part of the permanent workspace payload.
 export const researchSessions = sqliteTable('research_sessions', {
  id:text('id').primaryKey(),owner:text('owner').notNull(),payload:text('payload'),
  createdAt:integer('created_at').notNull(),expiresAt:integer('expires_at').notNull(),
 }, table=>[index('research_sessions_owner_expiry').on(table.owner,table.expiresAt)]);
 
-// Operational purge guards contain no user content or credential material.
 export const workspaceGuards = sqliteTable('workspace_guards', { owner:text('owner').primaryKey(), epoch:integer('epoch').notNull().default(0), blocked:integer('blocked').notNull().default(0) });
 export const workspaceOperations = sqliteTable('workspace_operations', { id:text('id').primaryKey(), owner:text('owner').notNull(), epoch:integer('epoch').notNull(), startedAt:integer('started_at').notNull() },t=>[index('workspace_operations_owner').on(t.owner)]);
 export const workspacePurges = sqliteTable('workspace_purges', { owner:text('owner').primaryKey(), token:text('token').notNull(), revision:integer('revision').notNull(), status:text('status').notNull(), counts:text('counts').notNull(), createdAt:integer('created_at').notNull(), runner:text('runner') });
 
-// Identifier-provider budgets are independent of the existing Crossref/research gate.
 export const identifierGate = sqliteTable('identifier_gate', {
  provider:text('provider').primaryKey(), token:text('token'),
  leaseUntil:integer('lease_until').notNull().default(0),

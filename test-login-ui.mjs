@@ -58,7 +58,7 @@ test('anonymous users see independent ChatGPT and password entry points without 
 });
 test('invite fragments are removed before requests and never added to the ChatGPT return URL', async () => {
   const f = await fixture({ href: `https://atlas.example/#invite=${token}` });
-  assert.equal(f.calls[0].href, 'https://atlas.example/'); assert.equal(f.node('nameField').hidden, false); assert.equal(f.node('emailUnverified').hidden, false);
+  assert.equal(f.calls[0].href, 'https://atlas.example/'); assert.equal(f.node('nameField').hidden, false);
   assert.equal(JSON.parse(f.storage.get(key)).token, token); assert.equal(f.node('chatgptSignIn').href.includes(token), false);
   assert.equal(f.node('loginName').required, true); assert.equal(f.node('loginPassword').minLength, 12);
 });
@@ -119,7 +119,7 @@ test('stale pending invitations expire and back-forward restored pages recheck a
 });
 test('all auth controls have unique IDs, labels, and no reset or verified-email claims', () => {
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]); assert.equal(ids.length, new Set(ids).size);
-  assert.match(html, /type="email"[^>]+required/); assert.match(html, /不会验证邮箱所有权/); assert.match(html, /邮箱账户与 ChatGPT 账户独立/); assert.doesNotMatch(html, /忘记密码|重置密码|邮箱已验证/);
+  assert.match(html, /type="email"[^>]+required/); assert.doesNotMatch(html, /忘记密码|重置密码|邮箱已验证/);
   const app = readFileSync('ui/index.html', 'utf8'), appIds = [...app.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]); assert.equal(appIds.length, new Set(appIds).size);
 });
 

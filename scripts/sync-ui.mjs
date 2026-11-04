@@ -3,7 +3,6 @@ import {createHash} from 'node:crypto';
 const source='ui/';
 const app=await readFile(source+'app.js');
 const appAsset='app.'+createHash('sha256').update(app).digest('hex').slice(0,16)+'.js';
-// A new URL prevents an older cached app from presenting stale consent text.
 await mkdir('public',{recursive:true});
 await writeFile('public/'+appAsset,app);
 const template=await readFile(source+'index.html','utf8');
@@ -26,5 +25,4 @@ await copyFile('node_modules/pdfjs-dist/LICENSE','public/pdfjs/LICENSE');
 
 await writeFile('lib/home-ui.ts','export const homeHtml = '+JSON.stringify(await readFile('ui/home.html','utf8'))+';\n');
 
-// Retired generated apps must not remain served after a feature is removed.
 for(const file of await readdir('public'))if(/^app\.[a-f0-9]{16}\.js$/.test(file)&&file!==appAsset)await unlink('public/'+file);
