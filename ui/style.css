@@ -2758,6 +2758,14 @@ body[data-view=library] main {
   padding: 6px 8px;
 }
 
+.research-query,
+.research-query:focus,
+.research-query:focus-visible {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+}
+
 .research-query::placeholder {
   color: var(--muted);
 }
@@ -2848,30 +2856,6 @@ body[data-view=library] main {
   -webkit-box-orient: vertical;
   overflow: hidden;
   margin: 6px 0 0;
-}
-
-.research-modes {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--soft);
-  margin: 0 0 28px;
-}
-
-.research-modes button {
-  border: 0;
-  background: transparent;
-  border-radius: 999px;
-  padding: 5px 14px;
-  font-size: var(--text-sm);
-  color: var(--muted);
-}
-
-.research-modes button.active {
-  background: var(--bg);
-  color: var(--ink);
-  box-shadow: 0 1px 3px #0001;
 }
 
 .research-thread {
@@ -3187,11 +3171,15 @@ body[data-view=library] main {
 
 /* The research form already owns search; keep the unrelated library composer out of its way. */
 
-body[data-view=subscriptions] .composer-dock {
+body[data-view=subscriptions] .composer-dock,
+body[data-view=journals] .composer-dock,
+body[data-view=wechat] .composer-dock {
   display: none;
 }
 
-body[data-view=subscriptions] main {
+body[data-view=subscriptions] main,
+body[data-view=journals] main,
+body[data-view=wechat] main {
   padding-bottom: 40px;
 }
 
