@@ -49,3 +49,18 @@ test('loads a reference abstract and citation count on demand',async()=>{
  assert.equal(detail.citedBy,1120);
  assert.equal(detail.source,'Europe PMC');
 });
+
+test('references are sorted by citation count from batched Europe PMC queries',async()=>{
+ const queries=[];
+ const result=await lookupReferences({pmid:'123'},{fetchImpl:async url=>{
+  const href=String(url);
+  if(href.includes('/MED/123/references'))return json({hitCount:3,referenceList:{reference:[{source:'MED',id:'1',title:'Low'},{source:'MED',id:'2',title:'High'},{title:'By DOI',doi:'10.1/abc'},{title:'Unknown'}]}});
+  if(href.includes('/search?')){const q=new URL(href).searchParams.get('query');queries.push(q);
+   if(q.includes('EXT_ID:1'))return json({resultList:{result:[{pmid:'1',citedByCount:3},{pmid:'2',citedByCount:50}]}});
+   if(q.includes('DOI:"10.1/abc"'))return json({resultList:{result:[{doi:'10.1/ABC',citedByCount:9}]}});}
+  if(href.includes('api.openalex.org'))return json({results:[]});
+  throw Error('unexpected '+href);
+ }});
+ assert.deepEqual(result.references.map(r=>[r.title,r.citedBy]),[['High',50],['By DOI',9],['Low',3],['Unknown',null]]);
+ assert.ok(queries.some(q=>q==='(EXT_ID:1 OR EXT_ID:2) AND SRC:MED'));
+});
