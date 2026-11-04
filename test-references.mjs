@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {lookupReferences} from './lib/references.mjs';
+
+const json = data => new Response(JSON.stringify(data), {headers: {'content-type': 'application/json'}});
+
+test('reads a PubMed reference list and OpenAlex article metrics',async()=>{
+ const result=await lookupReferences({doi:'10.1000/x',pmid:'123',journal:'Fallback Journal'},{fetchImpl:async url=>{
+  const href=String(url);
+  if(href.includes('/MED/123/references'))return json({hitCount:2,referenceList:{reference:[{source:'MED',id:'9',title:'A cited paper',authorString:'Doe J, Roe R',journalAbbreviation:'J Test',pubYear:2020,volume:'1',pageInfo:'1-9'},{source:'MED',id:'10',title:'Another cited paper',authorString:'Smith A',journalAbbreviation:'J Test',pubYear:2021}]}});
+  if(href.includes('api.openalex.org'))return json({results:[{cited_by_count:7,primary_location:{source:{display_name:'Journal of Tests',issn_l:'1234-5678'}},summary_stats:{'2yr_mean_citedness':3.25}}]});
+  throw Error('unexpected '+href);
+ }});
+ assert.equal(result.source,'Europe PMC');
+ assert.equal(result.total,2);
+ assert.equal(result.references[0].title,'A cited paper');
+ assert.equal(result.references[0].url,'https://pubmed.ncbi.nlm.nih.gov/9/');
+ assert.equal(result.metrics.citedBy,7);
+ assert.equal(result.metrics.journal.title,'Journal of Tests');
+ assert.equal(result.metrics.twoYearMeanCitedness,3.25);
+});
+
+test('falls back to Crossref references when Europe PMC has no PubMed record',async()=>{
+ const result=await lookupReferences({doi:'10.1234/x',journal:'Fallback Journal'},{fetchImpl:async url=>{
+  const href=String(url);
+  if(href.includes('/search?'))return json({resultList:{result:[]}});
+  if(href.includes('api.crossref.org/works'))return json({message:{reference:[{key:'r1','article-title':'Crossref reference',author:'Doe J.',year:'2022','journal-title':'Journal',DOI:'10.1234/y'}]}});
+  if(href.includes('api.openalex.org'))return json({results:[]});
+  throw Error('unexpected '+href);
+ }});
+ assert.equal(result.source,'Crossref');
+ assert.equal(result.references[0].title,'Crossref reference');
+ assert.equal(result.references[0].url,'https://doi.org/10.1234/y');
+});
+
+test('reports a missing identifier without making a request',async()=>{
+ const result=await lookupReferences({title:'No identifiers'},{fetchImpl:async()=>{throw Error('network should not run')}});
+ assert.deepEqual(result.references,[]);
+ assert.equal(result.reason,'缺少 DOI 或 PMID');
+});

@@ -742,7 +742,7 @@ function libraryAttachmentInspector(parent,item,attachment){
   const edit=btn('＋',event=>{event?.preventDefault?.();event?.stopPropagation?.();openAttachmentParentSection(item,group.target,group.field)},'library-section-add');edit.setAttribute('aria-label','编辑所属条目的'+group.target);edit.title='编辑所属条目的'+group.target;summary.append(edit);detail.append(summary);
   if(group.values.length)group.values.forEach(value=>detail.append(el('p','library-section-value',value)));else detail.append(el('p','hint','所属条目暂无'+group.target));parent.append(detail)
  }
- const references=el('details','library-info-section');references.open=true;references.append(el('summary','','参考文献'),el('p','hint library-reference-empty','尚未提取参考文献'));parent.append(references);
+ parent.append(referencesSection(item,{open:true}));
  parent.append(btn('‹ '+item.title,()=>{selectedAttachment=null;renderLibraryResults()},'text-btn library-parent-return'));
  if(thumb)mountLibraryAttachment(thumb,attachment,pages)
 }
@@ -812,6 +812,61 @@ function libraryFileMenu(){const {menu,panel}=libraryPopup('文件操作','attac
 async function uploadStandaloneFile(file,targetCollection=collection,expectedOwner=sessionUser?.id){if(!file||busy||sessionExpired||sessionUser?.id!==expectedOwner)return;const owner=sessionUser?.id;lock(true);try{const result=await api('/api/files'+(targetCollection!=='all'?'?collectionId='+encodeURIComponent(targetCollection):''),{method:'POST',body:file,headers:{'X-Filename':encodeURIComponent(file.name),'Content-Type':file.type||'application/octet-stream'}});if(sessionExpired||sessionUser?.id!==owner)return;if(!result.state||result.revision===undefined||!result.itemId)throw Error('文件保存响应不完整，请刷新核实');const verified=await verifyLibraryMutation(result,owner);state=verified.state;revision=verified.revision;selected=result.itemId;selectedAttachment=result.attachment?.id||null;view='library';render();notify('文件已添加')}catch(error){notify(error.message,true)}finally{lock(false)}}
 function libraryLinkEditor(attach){const target=attach?selected:null;if(attach&&!state.items.some(i=>i.id===target))return;openLibraryEditor(attach?'附加网页链接':'添加网页链接',async form=>{const url=form.get('url').trim(),title=form.get('title').trim()||url;let parsed;try{parsed=new URL(url)}catch{throw Error('请输入完整 HTTP 或 HTTPS 地址')}if(!['http:','https:'].includes(parsed.protocol)||parsed.username||parsed.password)throw Error('链接只支持无登录凭证的 HTTP 或 HTTPS 地址');if(attach){const owner=sessionUser?.id;lock(true);try{const result=await api('/api/attachment-links',{method:'POST',body:JSON.stringify({itemId:target,name:title,url:parsed.href,revision})});if(sessionExpired||sessionUser?.id!==owner)return;const verified=await verifyLibraryMutation(result,owner);state=verified.state;revision=verified.revision;selected=target;render();$('#editor').close()}finally{lock(false)}}else{const n=clone(state);n.items.unshift({id:uid(),title,type:'webpage',url:parsed.href,authors:'',date:'',doi:'',abstract:'',note:'',tags:[],collectionIds:filedIn(),links:[],attachments:[],versions:[]});if(await mutate(n)){selected=n.items[0].id;render();$('#editor').close()}}});field('url','网址','','url',true).required=true;field('title','标题（可选）','','text',true)}
 function libraryNewMenu(){const menu=el('details','library-new-menu'),summary=el('summary');summary.title='新建条目';summary.setAttribute('aria-label','新建条目');append(summary,libraryGlyph('new'),el('span','sr-only','＋ 新建条目'));menu.append(summary);const choices=el('div','library-type-menu');for(const[type,label]of libraryItemTypes)choices.append(btn(label,()=>{menu.open=false;newLibraryItem(type)},'text-btn'));menu.append(choices);return menu}
+const referenceCache=new Map();
+function referenceCacheKey(item){return [sessionUser?.id||'',item.id,item.doi||'',item.pmid||''].join('|')}
+function exportReferencesRIS(references,item){
+ const lines=[];
+ for(const ref of references||[]){
+  lines.push('TY  - JOUR');if(ref.title)lines.push('TI  - '+ref.title);
+  for(const author of String(ref.authors||'').split(/\s*;\s*|,\s*/).map(name=>name.trim()).filter(Boolean))lines.push('AU  - '+author);
+  if(ref.journal)lines.push('T2  - '+ref.journal);if(ref.year)lines.push('PY  - '+ref.year);
+  if(ref.volume)lines.push('VL  - '+ref.volume);if(ref.issue)lines.push('IS  - '+ref.issue);if(ref.pages)lines.push('SP  - '+ref.pages);
+  if(ref.doi)lines.push('DO  - '+ref.doi);if(ref.url)lines.push('UR  - '+ref.url);lines.push('ER  - ','');
+ }
+ if(!lines.length)return;
+ const blob=new Blob([lines.join('\r\n')],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),anchor=el('a');
+ anchor.href=url;anchor.download=(item.title||'references').replace(/[\\/:*?"<>|]/g,'_').slice(0,80)+'.ris';
+ document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function referencesSection(item,{open=false}={}){
+ const details=el('details','library-info-section');details.open=open;details.append(el('summary','','参考文献'));
+ const body=el('div','library-references'),toolbar=el('div','library-references-toolbar'),search=el('input');
+ search.type='search';search.placeholder='搜索参考文献';search.setAttribute('aria-label','搜索参考文献');
+ const exportButton=btn('导出 RIS',()=>{const cached=referenceCache.get(referenceCacheKey(item));exportReferencesRIS(cached?.references||[],item)},'text-btn');
+ toolbar.append(search,exportButton);
+ const status=el('p','hint library-references-status'),actions=el('div','library-references-actions'),metricsBox=el('div','library-journal-metrics'),list=el('div','library-reference-list');
+ body.append(toolbar,status,actions,metricsBox,list);details.append(body);
+ const key=referenceCacheKey(item),owner=sessionUser?.id;let query='';
+ const paint=()=>{
+  const cached=referenceCache.get(key),references=cached?.references||[];
+  exportButton.disabled=!references.length;exportButton.dataset.uiDisabled=String(exportButton.disabled);
+  actions.replaceChildren();metricsBox.replaceChildren();list.replaceChildren();
+  if(!cached){status.textContent='尚未抓取参考文献';actions.append(btn('抓取参考文献',()=>void load(),'outline'));return}
+  if(cached.phase==='loading'){status.textContent='正在抓取参考文献…';return}
+  if(cached.error){status.textContent=cached.error;actions.append(btn('重试',()=>void load(),'outline'));return}
+  const filtered=references.filter(ref=>!query||[ref.title,ref.authors,ref.journal,ref.year,ref.doi].join(' ').toLowerCase().includes(query));
+  const metrics=cached.metrics||{};
+  status.textContent=`共 ${cached.total??references.length} 条${cached.source?' · '+cached.source:''}${cached.truncated?' · 已截断':''}${Number.isFinite(metrics.citedBy)?' · 被引 '+metrics.citedBy+' 次':''}`;
+  if(metrics.journal?.title||Number.isFinite(metrics.twoYearMeanCitedness)||Number.isFinite(metrics.impactFactor)||metrics.casPartition){
+   const facts=[];if(metrics.journal?.title)facts.push(metrics.journal.title);if(Number.isFinite(metrics.twoYearMeanCitedness))facts.push('2 年平均被引 '+metrics.twoYearMeanCitedness.toFixed(2)+'（OpenAlex）');if(Number.isFinite(metrics.impactFactor))facts.push('IF '+metrics.impactFactor);if(metrics.casPartition)facts.push('中科院 '+metrics.casPartition);const rank=metrics.journalRank||{};if(rank.cas)facts.push('中科院 '+rank.cas.tier+' 区'+(rank.cas.top?' Top':'')+'（'+rank.cas.year+'）');if(Number.isFinite(rank.jcr?.impactFactor))facts.push('IF '+rank.jcr.impactFactor+'（JCR '+rank.jcr.year+'）');if(rank.jcr?.quartile)facts.push('JCR '+rank.jcr.quartile);
+   if(facts.length)metricsBox.append(el('p','hint',facts.join(' · ')));
+  }
+  if(!filtered.length){list.append(el('p','hint','没有匹配的参考文献'));return}
+  for(const ref of filtered){const row=el('div','library-reference-item');const title=ref.url?link(ref.title||ref.doi,ref.url):el('strong','',ref.title||ref.doi);title.classList.add('library-reference-title');row.append(title);const meta=[ref.authors,ref.journal,ref.year].filter(Boolean).join(' · ');if(meta)row.append(el('p','hint',meta));if(ref.doi)row.append(el('p','hint','DOI '+ref.doi));list.append(row)}
+ };
+ const load=async()=>{
+  if(referenceCache.get(key)?.phase==='loading')return;
+  referenceCache.set(key,{...referenceCache.get(key),phase:'loading',error:''});paint();
+  try{
+   const result=await api('/api/items/references',{method:'POST',body:JSON.stringify({itemId:item.id})});
+   if(sessionExpired||sessionUser?.id!==owner)return;
+   referenceCache.set(key,{...result,phase:'ready'});paint();
+  }catch(error){if(sessionUser?.id!==owner)return;referenceCache.set(key,{...referenceCache.get(key),phase:'error',error:error.message||'抓取失败'});paint()}
+ };
+ search.oninput=()=>{query=search.value.trim().toLowerCase();paint()};
+ details.ontoggle=()=>{if(details.open&&!referenceCache.has(key))void load()};
+ paint();if(open&&!referenceCache.has(key))void load();return details;
+}
 function libraryInspector(parent,original){
  parent.append(el('h2','library-record-heading',original.title||'未命名条目'));const draft=libraryDraft(original),item=draft.item;const status=el('div','library-save-state');status.id='librarySaveState';const message=el('span','hint');message.id='librarySaveStatus';message.setAttribute('role','status');append(status,message,btn('重试保存',()=>{draft.error='';saveLibraryDraft(item.id)},'text-btn'));status.append(btn('核对云端',()=>reconcileLibraryDraft(item.id),'text-btn'));parent.append(status);if(draft.review){const review=el('section','library-conflict');review.append(el('h3','','核对修改'));const current=state.items.find(x=>x.id===item.id);if(current){for(const key of draft.changed){review.append(el('p','hint',key+' · 云端：'+JSON.stringify(current[key]??'')+' · 我的修改：'+JSON.stringify(item[key]??'')))}review.append(btn('采用我的修改',()=>{draft.base=clone(current);draft.error='';draft.review=false;saveLibraryDraft(item.id)},'outline'),btn('采用云端内容',()=>{libraryDrafts.delete(item.id);renderLibraryResults()},'text-btn'))}else review.append(el('p','hint','云端已没有此条目，请复制保留需要的内容。'));parent.append(review)}libraryDraftStatus(item.id);
  function section(name,open=true){const s=el('details','library-info-section');s.open=open;s.append(el('summary','',name));parent.append(s);return s}
@@ -822,6 +877,7 @@ function libraryInspector(parent,original){
  const collections=section('收藏集',false);state.collections.forEach(c=>{const check=el('input');check.type='checkbox';check.checked=(item.collectionIds||[]).includes(c.id);check.onchange=()=>{const ids=new Set(draft.item.collectionIds||[]);check.checked?ids.add(c.id):ids.delete(c.id);updateLibraryDraft(item.id,'collectionIds',[...ids]);saveLibraryDraft(item.id)};collections.append(append(el('label','check'),check,el('span','',c.name)))});
  const attachments=section('附件');attachments.id='libraryAttachmentSection';for(const a of item.attachments||[]){const row=el('div','attachment'),download=el('a','',a.name||a.filename||'附件');download.href=a.kind==='link'?a.url:'/api/attachments/'+encodeURIComponent(a.id);if(a.kind==='link'){download.target='_blank';download.rel='noopener noreferrer'}else download.download=a.name||a.filename||'';row.append(download);if(a.kind!=='link'&&/\.(pdf|png|jpe?g)$/i.test(a.name||a.filename||''))row.append(btn('预览',()=>previewAttachment(a),'text-btn'));if(a.kind!=='link'&&/\.pdf$/i.test(a.name||a.filename||''))row.append(btn('检索文献信息',()=>identifyAttachment(item,a),'text-btn'));attachments.append(row)}attachments.append(btn('添加附件',()=>openMacFilePicker(item),'outline'));if(state.items.some(x=>x.id===item.id)){const upload=el('input');upload.id='libraryFileUpload';upload.type='file';upload.hidden=true;upload.setAttribute('aria-label','上传附件');upload.onchange=async()=>{if(draft.dirty&&!await saveLibraryDraft(item.id))return;await uploadAttachment(item.id,upload.files[0]);renderLibraryResults()};attachments.append(upload)}else{const upload=el('input');upload.type='file';upload.hidden=true;upload.disabled=true;upload.dataset.uiDisabled='true';upload.id='libraryDraftUpload';upload.setAttribute('aria-label','上传附件');upload.onchange=async()=>{if(draft.dirty&&!await saveLibraryDraft(item.id))return;await uploadAttachment(item.id,upload.files[0]);renderLibraryResults()};attachments.append(upload)}
  const related=section('关联',false);let readLinks;const changed=()=>{updateLibraryDraft(item.id,'links',readLinks());saveLibraryDraft(item.id)};readLinks=itemLinkFields(item.links||[],related,changed);
+ parent.append(referencesSection(item));
  renderReadingContent(section('阅读',false),item);if(item.ai?.status&&item.ai.status!=='not_connected'){const analysis=section('AI 解析',false);renderItemAI(analysis,item)}else if(state.items.some(x=>x.id===item.id))renderItemAI(section('AI 解析',false),item);
  if(item.versions?.length){const versions=section('历史版本',false);item.versions.forEach(v=>versions.append(el('p','hint',typeof v==='string'?v:JSON.stringify(v))))}
  if(!state.items.some(x=>x.id===item.id)&&!item.title&&!item.authors&&!item.note&&!item.abstract)parent.append(btn('丢弃空白草稿',()=>{libraryDrafts.delete(item.id);selected=null;renderLibraryResults()},'text-btn'));
