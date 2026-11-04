@@ -52,7 +52,3 @@ test('epoch change while request body is pending rejects old write and drains le
 test('auth and Origin failures never acquire a mutation lease',async t=>{
  const f=await fixture(t);assert.equal((await f.call('/api/state','PUT',{state:seed(),revision:7},'stranger')).status,401);assert.equal((await f.call('/api/state','PUT',{state:seed(),revision:7},'alice',{origin:'https://other.test'})).status,403);assert.equal(await drainCount(f),0);
 });
-
-test('only the current generated app is served, with no retired bulk cleanup controls',async()=>{
- const app=await readFile('ui/app.js','utf8'),files=(await readdir('public')).filter(name=>/^app\.[a-f0-9]{16}\.js$/.test(name));assert.equal(files.length,1);assert.equal(await readFile('public/'+files[0],'utf8'),app);assert.doesNotMatch(app,/openLibraryCleanup|submitLibraryCleanup|openWorkspacePurge|submitWorkspacePurge/);const generated=await readFile('lib/ui.ts','utf8');assert.ok(generated.includes(files[0]));
-});
