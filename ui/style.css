@@ -5766,3 +5766,9 @@ body[data-view=library] .collection-label,body[data-view=library] .collection-na
 .canvas-link-preview{display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--line);border-radius:7px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .canvas-link-icon{font-size:18px;color:var(--accent)}
 .canvas-node[data-kind=note]{background:color-mix(in srgb,var(--bg) 88%,#f7e8a4)}
+
+.canvas-minimap{position:fixed;left:22px;bottom:82px;z-index:30;width:188px;height:124px;padding:6px;overflow:hidden;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.06);cursor:crosshair}
+.canvas-mini-node{position:absolute;border:1px solid color-mix(in srgb,var(--muted) 55%,transparent);border-radius:2px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.canvas-mini-node.selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 25%,transparent)}
+.canvas-mini-group{position:absolute;border:1px dashed color-mix(in srgb,var(--accent) 45%,transparent);border-radius:2px;background:color-mix(in srgb,var(--accent) 4%,transparent)}
+@media(max-width:700px){.canvas-minimap{display:none}}
