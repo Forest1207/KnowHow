@@ -53,3 +53,5 @@ next-env.d.ts
 /work/
 
 *.tsbuildinfo
+/.tmp/
+/.chrome-profile/

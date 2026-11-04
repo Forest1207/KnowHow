@@ -35,6 +35,11 @@ function expireSession(){clearWebReader();globalThis.clearTimeout?.(noteTimer);c
 async function checkSession(){const d=await api('/api/session',{},true);if(!d.user?.id)throw Error('无法确认登录状态');if(sessionUser&&sessionUser.id!==d.user.id){expireSession();throw Error('登录账号已变化，请重新打开页面后继续')}sessionUser=d.user;sessionExpired=false;const banner=$('#sessionNotice');if(banner)banner.hidden=true;for(const [id,value] of [['accountName',d.user.displayName],['accountLabel',d.user.displayName],['accountEmail',d.user.email],['settingsAccountName',d.user.displayName],['settingsAccountEmail',d.user.email],['accountMethod',d.user.method==='password'?'邮箱和密码':'ChatGPT'],['accountRole',d.user.role==='owner'?'所有者':'成员']]){const node=$('#'+id);if(node)node.textContent=value||'—'}for(const id of ['openInvitations','ownerInvitationRow']){const node=$('#'+id);if(node)node.hidden=d.user.role!=='owner'}clearPendingInvite();return d.user}
 async function api(path,options={},sessionCheck=false){if(sessionExpired&&!sessionCheck)throw Error('登录已失效。请先复制未保存的内容，再重新登录。');let r;try{r=await fetch(path,{...options,credentials:'same-origin',redirect:'manual',headers:{...(options.body instanceof File?{}:{'Content-Type':'application/json'}),...options.headers,...(sessionUser?{'X-PKM-User':sessionUser.id}:{})}})}catch{throw Error('无法连接云端。请检查网络后重试；当前操作没有保存。')}if(r.status===401||r.type==='opaqueredirect'||(r.status>=300&&r.status<400)){expireSession();throw Error('登录已失效。请先复制未保存的内容，再重新登录。')}let d;try{d=await r.json()}catch{throw Error('云端返回了无法识别的响应；请刷新核实后重试。')}if(r.status===403&&d.code==='invitation_required'){expireSession();throw Error('此账户的访问权限已失效。请先复制未保存的内容，再重新登录。')}if(d.code==='account_changed'){expireSession();throw Error('登录账号已变化，请先复制未保存的内容，再重新打开页面。')}if(!r.ok&&/^\/api\/account\/link-(password|chatgpt)$/.test(path))throw Error(d.error||d.message||'关联未完成，请刷新登录方式后重试');if(r.status===409&&path==='/api/state')throw Object.assign(Error('云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'),{status:409});if(!r.ok)throw Error(r.status===403?'当前账号无权访问，或请求被安全校验拒绝。':r.status===409?((path==='/api/search'||path==='/api/ai'||path==='/api/ai/template')?(d.error||d.message||'数据已更新，请刷新核实'):'云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'):d.error||d.message||`请求失败（${r.status}）`);return d}
 let libraryUndoStack=[],libraryUndoBusy=false,libraryClipboard=null;
+let autoBulletin=null,autoBulletinBusy=false;
+function autoBulletinKey(){return 'zhiyu-bulletin-auto-v1:'+(sessionUser?.id||'anonymous')}
+function loadAutoBulletin(){try{const saved=JSON.parse(globalThis.localStorage?.getItem(autoBulletinKey())||'null');if(saved&&typeof saved==='object')return {enabled:saved.enabled!==false,field:topJournalFields?.[saved.field]?saved.field:'bioinformatics',days:[7,30,90].includes(Number(saved.days))?Number(saved.days):30,feeds:Array.isArray(saved.feeds)?saved.feeds.filter(feed=>feed&&typeof feed.url==='string').slice(0,10):[],lastRun:typeof saved.lastRun==='string'?saved.lastRun:''}}catch{}return {enabled:true,field:'bioinformatics',days:30,feeds:[],lastRun:''}}
+function saveAutoBulletin(){try{globalThis.localStorage?.setItem(autoBulletinKey(),JSON.stringify(autoBulletin))}catch{}}
+function autoBulletinConfig(){if(!autoBulletin)autoBulletin=loadAutoBulletin();return autoBulletin}
 async function mutate(next,message='已保存到云端'){
  if(busy||sessionExpired||!state)return false;
  const owner=sessionUser?.id,expectedRevision=revision;
@@ -50,7 +55,7 @@ async function mutate(next,message='已保存到云端'){
   render();notify(message);return true;
  }catch(e){libraryUndoStack=[];notify(e.status===409?e.message:'保存结果尚未核实，请刷新资料库后查看。',true);return false}finally{lock(false)}
 }
-async function init(){clearMessages();lock(true);try{await checkSession();const d=await api('/api/state');if(!d.state||d.revision===undefined)throw Error('无法读取有效云端资料库');state=d.state;revision=d.revision;pendingAttachmentCleanup=Number.isInteger(d.cleanupPending)&&d.cleanupPending>=0?d.cleanupPending:d.cleanupPending===null?-1:0;$('#cloudBadge').textContent='已连接';restoreReading();render()}catch(e){$('#cloudBadge').textContent='未连接';notify(e.message,true);const p=el('div','panel');append(p,el('h2','','暂时无法打开云端资料库'),btn('重新连接',init));$('#content').replaceChildren(p)}finally{lock(false)}if(state&&!sessionExpired)await handleAccountLinkReturn()}
+async function init(){clearMessages();lock(true);try{await checkSession();const d=await api('/api/state');if(!d.state||d.revision===undefined)throw Error('无法读取有效云端资料库');state=d.state;revision=d.revision;pendingAttachmentCleanup=Number.isInteger(d.cleanupPending)&&d.cleanupPending>=0?d.cleanupPending:d.cleanupPending===null?-1:0;$('#cloudBadge').textContent='已连接';restoreReading();render()}catch(e){$('#cloudBadge').textContent='未连接';notify(e.message,true);const p=el('div','panel');append(p,el('h2','','暂时无法打开云端资料库'),btn('重新连接',init));$('#content').replaceChildren(p)}finally{lock(false)}if(state&&!sessionExpired){await handleAccountLinkReturn();if(globalThis.localStorage)setTimeout(()=>void syncAutoBulletin(),800)}}
 let collectionMenu=null,collectionMenuReturn=null,libraryCollectionsFolded=false;const foldedCollections=new Set();
 function collectionTreeRows(includeFolded=false){const rows=[],children=new Map();for(const c of state.collections){const key=c.parentId||null;if(!children.has(key))children.set(key,[]);children.get(key).push(c)}const visit=(parentId,depth)=>{for(const c of children.get(parentId)||[]){rows.push({...c,depth});if(includeFolded||!foldedCollections.has(c.id))visit(c.id,depth+1)}};visit(null,0);return rows}
 function collectionSubtreeIds(id){const ids=new Set([id]);for(let n=0;n<state.collections.length;n++)for(const c of state.collections)if(ids.has(c.parentId))ids.add(c.id);return ids}
@@ -706,6 +711,15 @@ function bulletinItems(items,period,topic,journal,now=new Date()){
 function bulletin(p){
  const page=el('div','bulletin-page');p.append(page);
  const header=el('div','bulletin-header');append(header,el('div','bulletin-eyebrow','我的研究阅读'),el('h1','','前沿简报'));page.append(header);
+ const auto=autoBulletinConfig(),autoBar=el('div','bulletin-auto'),autoToggle=el('input'),autoField=el('select'),autoDays=el('select'),autoRun=btn('立即更新',()=>void runAuto(),'outline'),autoStatus=el('span','hint bulletin-auto-status');
+ autoToggle.type='checkbox';autoToggle.checked=auto.enabled;autoToggle.setAttribute('aria-label','自动推送前沿简报');autoToggle.onchange=()=>{auto.enabled=autoToggle.checked;saveAutoBulletin()};
+ autoField.setAttribute('aria-label','自动推送领域');for(const [key,label] of Object.entries(topJournalFields))autoField.add(new Option(label,key));autoField.value=auto.field;autoField.onchange=()=>{auto.field=autoField.value;saveAutoBulletin()};
+ autoDays.setAttribute('aria-label','自动推送时间范围');[7,30,90].forEach(value=>autoDays.add(new Option(`最近 ${value} 天`,String(value))));autoDays.value=String(auto.days);autoDays.onchange=()=>{auto.days=Number(autoDays.value);saveAutoBulletin()};
+ const autoLabel=el('label','bulletin-auto-toggle');autoLabel.append(autoToggle,el('span','','自动同步'));
+ append(autoBar,autoLabel,autoField,autoDays,autoRun,autoStatus);
+ autoStatus.textContent=auto.enabled?'打开应用时自动抓取顶刊和公众号源':'自动同步已关闭';
+ const runAuto=async()=>{autoRun.disabled=true;autoStatus.textContent='正在同步顶刊与公众号源…';try{await syncAutoBulletin({force:true});autoStatus.textContent='同步完成'}catch{autoStatus.textContent='同步失败'}finally{autoRun.disabled=false}};
+ page.append(autoBar);
  const toolbar=el('div','bulletin-toolbar'),period=el('select'),topicsSelect=el('select'),journals=el('select'),collectionsSelect=el('select');
  if(!state.collections.some(c=>c.id===bulletinCollection))bulletinCollection='';
  const collectionItems=liveItems().filter(x=>!bulletinCollection||(x.collectionIds||[]).includes(bulletinCollection));
@@ -1290,13 +1304,31 @@ async function loadResearchSession(id){if(researchPending||sessionExpired)return
 const topJournalFields={cns:'CNS',bioinformatics:'生物信息学','medical-ai':'医学人工智能','computer-science':'计算机科学'};
 let topJournalField='bioinformatics',topJournalDays=30,topJournalLoading=false,topJournalResult=null,topJournalError='';
 function topJournalCandidateMeta(item){return [item.journal,item.date,item.authors].filter(Boolean).join(' · ')}
+function topJournalItem(candidate,fieldLabel){return {id:uid(),title:candidate.title||'未命名文献',authors:String(candidate.authors||''),date:String(candidate.date||''),type:'journal-article',doi:String(candidate.doi||''),url:String(candidate.url||''),abstract:String(candidate.abstract||''),journal:String(candidate.journal||''),note:'',tags:fieldLabel?[fieldLabel]:[],collectionIds:collection!=='all'&&collection!==TRASH?[collection]:[],links:[],attachments:[],versions:[],provenance:{source:'top-journal',retrievedAt:new Date().toISOString()},ai:{status:'not_connected'}}}
 function importTopJournalCandidate(candidate){
  if(busy||sessionExpired||!state)return;
  const doi=String(candidate.doi||'').toLowerCase(),duplicate=state.items.find(item=>doi&&String(item.doi||'').toLowerCase()===doi);
  if(duplicate){selected=duplicate.id;selectedAttachment=null;render();notify('该文献已在资料库中');return}
- const fieldLabel=topJournalFields[topJournalField]||topJournalField;
- const item={id:uid(),title:candidate.title||'未命名文献',authors:String(candidate.authors||''),date:String(candidate.date||''),type:'journal-article',doi:String(candidate.doi||''),url:String(candidate.url||''),abstract:String(candidate.abstract||''),journal:String(candidate.journal||''),note:'',tags:[fieldLabel],collectionIds:collection!=='all'&&collection!==TRASH?[collection]:[],links:[],attachments:[],versions:[],provenance:{source:'top-journal',retrievedAt:new Date().toISOString()},ai:{status:'not_connected'}};
+ const fieldLabel=topJournalFields[topJournalField]||topJournalField,item=topJournalItem(candidate,fieldLabel);
  const next=clone(state);next.items.unshift(item);selected=item.id;selectedAttachment=null;void mutate(next,'已加入资料库');
+}
+async function syncAutoBulletin({force=false}={}){
+ if(!state||busy||sessionExpired||autoBulletinBusy)return false;
+ const config=autoBulletinConfig();if(!config.enabled&&!force)return false;
+ const today=new Date().toISOString().slice(0,10);if(!force&&config.lastRun===today)return false;
+ autoBulletinBusy=true;let added=0;
+ try{
+  const label=topJournalFields[config.field]||config.field;
+  const result=await api('/api/top-journals/latest',{method:'POST',body:JSON.stringify({field:config.field,days:config.days,rows:5})});
+  const next=clone(state),seen=new Set(next.items.map(item=>String(item.doi||'').toLowerCase()).filter(Boolean));let topAdded=0;
+  for(const candidate of (result.items||[]).slice(0,30)){const doi=String(candidate.doi||'').toLowerCase();if(!doi||seen.has(doi))continue;next.items.unshift(topJournalItem(candidate,label));seen.add(doi);topAdded++}
+  if(topAdded&&await mutate(next,`前沿简报自动更新 ${topAdded} 条`))added+=topAdded;
+  for(const feed of config.feeds.slice(0,3)){
+   try{const response=await api('/api/wechat/feed-import',{method:'POST',body:JSON.stringify({url:feed.url,field:label,limit:2})});if(response.state){state=response.state;revision=response.revision;added+=response.imported||0}}catch{}
+  }
+  if(added)render();
+  config.lastRun=today;saveAutoBulletin();notify(added?`前沿简报自动更新 ${added} 条`:'前沿简报已是最新');return true;
+ }catch(error){if(!force)notify('前沿简报自动更新失败：'+error.message,true);return false}finally{autoBulletinBusy=false}
 }
 function topJournalPanel(){
  const section=el('section','panel top-journal-panel');section.append(el('h2','','领域顶刊最新'));
@@ -1347,6 +1379,11 @@ function renderWechat(p){
   if(!wechatFeedResult.items?.length){feedList.append(el('p','hint','订阅源没有文章'));return}
   for(const entry of wechatFeedResult.items){const row=el('article','wechat-feed-entry');const title=el('strong','',entry.title||'未命名');row.append(title);if(entry.date)row.append(el('p','hint',entry.date));if(entry.summary)row.append(el('p','hint',entry.summary.slice(0,180)));const actions=el('div','wechat-feed-actions');actions.append(link('打开原文',entry.url));actions.append(btn('加入资料库',()=>void importWechatFeedEntry(entry,wechatFields[field.value]||field.value,feedStatus),'outline'));row.append(actions);feedList.append(row)}
  };
+ const savedFeedBox=el('div','wechat-saved-feeds');panel.append(savedFeedBox);
+ const paintSavedFeeds=()=>{
+  savedFeedBox.replaceChildren();const config=autoBulletinConfig();if(!config.feeds.length)return;savedFeedBox.append(el('h3','','自动同步源'));
+  for(const feed of config.feeds){const row=el('div','wechat-saved-feed');row.append(link(feed.name||feed.url,feed.url));row.append(btn('移除',()=>{config.feeds=config.feeds.filter(item=>item.url!==feed.url);saveAutoBulletin();paintSavedFeeds()},'text-btn'));savedFeedBox.append(row)}
+ };
  const importWechatFeedEntry=async(entry,label,statusNode)=>{
   if(busy||sessionExpired)return;lock(true);statusNode.textContent='正在抓取文章正文…';
   try{const result=await api('/api/wechat/import',{method:'POST',body:JSON.stringify({url:entry.url,field:label})});if(!result.state||result.revision===undefined||!result.itemId)throw Error('导入响应不完整');state=result.state;revision=result.revision;selected=result.itemId;selectedAttachment=null;view='library';collection='all';query='';tag='';detailTab='reading';render();notify(result.existing?'该文章已在资料库中':'公众号文章已加入资料库')}catch(error){statusNode.textContent=error.message||'抓取失败'}finally{lock(false)}
@@ -1354,7 +1391,7 @@ function renderWechat(p){
  feedForm.onsubmit=async event=>{
   event.preventDefault();if(busy||sessionExpired||wechatFeedLoading)return;const target=feedUrl.value.trim();if(!target)return;
   wechatFeedLoading=true;wechatFeedError='';wechatFeedResult=null;paintFeed();lock(true);
-  try{const result=await api('/api/wechat/feed',{method:'POST',body:JSON.stringify({url:target})});if(sessionExpired)return;wechatFeedResult=result}catch(error){wechatFeedError=error.message||'同步失败'}finally{wechatFeedLoading=false;lock(false);paintFeed()}
+  try{const result=await api('/api/wechat/feed',{method:'POST',body:JSON.stringify({url:target})});if(sessionExpired)return;wechatFeedResult=result;const config=autoBulletinConfig();if(!config.feeds.some(feed=>feed.url===result.url||feed.url===target)){config.feeds.push({url:result.url||target,name:result.feedTitle||''});saveAutoBulletin();paintSavedFeeds()}}catch(error){wechatFeedError=error.message||'同步失败'}finally{wechatFeedLoading=false;lock(false);paintFeed()}
  };
  const recent=state.items.filter(item=>item.provenance?.source==='wechat').slice(0,10);
  if(recent.length){const list=el('div','wechat-recent');list.append(el('h3','','最近导入'));for(const item of recent){list.append(btn(item.title||'未命名公众号文章',()=>{view='library';collection='all';query='';tag='';selected=item.id;detailTab='reading';render()},'text-btn'))}panel.append(list)}
@@ -1370,6 +1407,7 @@ function renderWechat(p){
  };
  p.append(panel);
  paintFeed();
+ paintSavedFeeds();
 }
 function legacySubscriptions(p){p.append(topJournalPanel());p.append(append(el('div','panel-actions'),btn('＋ 新建检索',()=>subscriptionEditor(),'primary')));if(!state.subscriptions.length)p.append(empty('还没有检索配置',''));state.subscriptions.forEach(s=>{const c=el('article','panel subscription-card');append(c,el('h2','',s.name),el('p','',[s.journalIssn,s.query].filter(Boolean).join(' · ')));c.append(el('p','hint',`${s.fromDate||'不限'} 至 ${s.untilDate||'至今'}`));const a=el('div','panel-actions');append(a,btn(searchActionLabel(s),()=>runSearch(s.id),'primary'),btn('编辑配置',()=>subscriptionEditor(s)));c.append(a);p.append(c)});mountDiscovery(p)}
 
