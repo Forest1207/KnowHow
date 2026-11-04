@@ -364,3 +364,18 @@ test('stale context actions cannot mutate after owner or revision changes',()=>{
 test('context menu collection membership preserves all other memberships and item content',()=>{
  const f=fixture();f.run("sessionUser={id:'alice'};state.collections.push({id:'d',name:'Other'});globalThis.saved=null;mutate=next=>saved=next;globalThis.entries=libraryItemCollections(state.items[0]);entries[1].action()");assert.equal(f.run("JSON.stringify(saved.items[0].collectionIds)"),'["c","d"]');assert.equal(f.run('saved.items[0].note'),'Original note');assert.equal(f.run('entries[0].disabled'),true);
 });
+
+
+test('five-field summaries render as safe sections with no invented reading recommendation',()=>{
+ const f=fixture();f.run(`const summary={schemaVersion:1,question:'<img src=x onerror=alert(1)>',method:'Design',conclusions:'Findings',contribution:'Value',limitations:'Limits'};renderItemAI(document.querySelector('#content'),{id:'a',ai:{result:JSON.stringify(summary),review:summary},aiHistory:[{ai:{result:'Legacy raw result'}}]})`);
+ const text=f.roots.get('content').textContent;
+ for(const value of ['研究问题','方法','核心发现','贡献','简评','<img src=x onerror=alert(1)>','Design','Findings','Value','Limits','Legacy raw result'])assert.ok(text.includes(value));
+ assert.doesNotMatch(text,/精读建议|schemaVersion/);assert.equal(f.all().filter(e=>e.tagName==='img'||e.tagName==='script').length,0);
+});
+
+test('malformed optional reading data retains the original text fallback',()=>{
+ for(const reading of [null,{}, {verdict:'必读',reason:'Not valid'}, {verdict:'按需阅读',reason:' '}]){
+  const f=fixture();const raw='Original unstructured response';f.run(`renderAIContent(document.querySelector('#content'),{result:${JSON.stringify(raw)},review:{schemaVersion:1,question:'Q',method:'M',conclusions:'C',contribution:'V',limitations:'L',reading:${JSON.stringify(reading)}}})`);
+  assert.equal(f.roots.get('content').textContent,raw);
+ }
+});

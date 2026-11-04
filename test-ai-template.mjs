@@ -20,8 +20,9 @@ export async function fixture(){
  const call=(path,data,method='GET',owner='alice',type='application/json')=>handle(new Request('https://test.invalid'+path,{method,headers:{'content-type':type,'test-user':owner},...(method==='GET'?{}:{body:JSON.stringify(data)})}));
  return {call,rows,calls:()=>calls};
 }
-test('defaults inspectable, full examples preserved, SHA256 deterministic and custom text bounded',async()=>{
- const s=emptyState(),a=await describeTemplate(s,0);assert.equal(a.text,defaultTemplateText);assert.equal(a.source,'default');assert.match(a.text,/两组输入输出完全虚构/);assert.equal(a.hash.length,64);assert.equal(a.hash,(await describeTemplate(s,7)).hash);
+const originalPrompt="请根据提供的文章信息和附件材料，用中文输出研究摘要与简评，内容包括研究问题、研究方法、主要结论、研究贡献和局限。\n\n方法部分概括研究设计、实验条件、对照和测量指标；结论部分总结主要发现，保留关键数值及其适用范围；贡献部分说明研究的实际价值；局限部分结合研究设计、结果和讨论进行具体评价。\n\n只返回 JSON 对象，不要使用 Markdown：\n{\"schemaVersion\":1,\"question\":\"研究问题\",\"method\":\"研究方法\",\"conclusions\":\"主要结论\",\"contribution\":\"研究贡献\",\"limitations\":\"研究局限与简评\"}\n\n以下 JSON 是文章信息与附件材料：";
+test('defaults preserve the original prompt exactly, SHA256 deterministic and custom text bounded',async()=>{
+ const s=emptyState(),a=await describeTemplate(s,0);assert.equal(a.text,defaultTemplateText);assert.equal(a.source,'default');assert.equal(a.text,originalPrompt);assert.equal(reviewPrompt(item()),originalPrompt+'\n'+JSON.stringify({title:'Synthetic title',authors:'',date:'',type:'',doi:'',url:'',abstract:'Synthetic abstract'}));assert.doesNotMatch(a.fixedRules.schema,/reading|精读/);assert.equal(a.hash.length,64);assert.equal(a.hash,(await describeTemplate(s,7)).hash);
  changeTemplate(s,{action:'save',text:'中文自定义 {{secret}}'});const b=await describeTemplate(s,1);assert.notEqual(b.hash,a.hash);assert.equal(b.source,'custom');assert.equal(b.version,templateVersion);assert.ok(reviewPrompt(item(),undefined,b.text).includes('{{secret}}'));assert.ok(!reviewPrompt(item(),undefined,b.text).includes('PRIVATE_NOTES'));
  for(const text of ['', ' ', 'x'.repeat(30001), null, {}])assert.throws(()=>changeTemplate(s,{action:'save',text}));
  changeTemplate(s,{action:'reset'});assert.equal((await describeTemplate(s,2)).hash,a.hash);
