@@ -5759,3 +5759,10 @@ body[data-view=library] .collection-label,body[data-view=library] .collection-na
 .canvas-group-label{position:absolute;left:10px;top:-24px;max-width:calc(100% - 20px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px;font-weight:600;pointer-events:none}
 .canvas-group-resize{position:absolute;right:3px;bottom:3px;width:14px;height:14px;padding:0;border:0;background:linear-gradient(135deg,transparent 45%,var(--muted) 46%,var(--muted) 55%,transparent 56%);cursor:nwse-resize;opacity:.55}
 .canvas-group-resize:hover{opacity:1}
+
+.canvas-drawing-preview{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:100px;border:1px dashed var(--line);border-radius:7px;color:var(--muted);background:repeating-linear-gradient(135deg,transparent 0 9px,color-mix(in srgb,var(--line) 35%,transparent) 9px 10px)}
+.canvas-draw-icon{font-size:26px;color:var(--accent)}
+.canvas-drawing-preview small{font-size:10px;opacity:.7}
+.canvas-link-preview{display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--line);border-radius:7px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.canvas-link-icon{font-size:18px;color:var(--accent)}
+.canvas-node[data-kind=note]{background:color-mix(in srgb,var(--bg) 88%,#f7e8a4)}
