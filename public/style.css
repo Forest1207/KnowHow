@@ -5623,3 +5623,13 @@ body[data-view=library] .collection-label,body[data-view=library] .collection-na
 .library-reference-title{display:block;font-size:13px;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
 .library-reference-item .hint{margin:2px 0 0;font-size:11px;line-height:1.45}
 .library-journal-metrics{font-size:12px;margin:0 0 4px;color:var(--muted)}
+
+.library-info-metrics{margin:10px 0 4px;padding:8px 0;border-top:1px solid var(--line)}
+.library-info-metrics-list{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;font-size:12px;margin:0}
+.library-info-metrics-list dt{color:var(--muted);font-weight:400}
+.library-info-metrics-list dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.library-reference-summary{display:flex;flex-direction:column;gap:2px;padding:8px 0;cursor:pointer;list-style:none}
+.library-reference-summary::-webkit-details-marker{display:none}
+.library-reference-detail{padding:0 0 10px 12px}
+.library-reference-abstract{max-height:180px;overflow:auto;font-size:12px;line-height:1.55;margin:6px 0}
+.library-reference-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}

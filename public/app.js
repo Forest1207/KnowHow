@@ -812,7 +812,8 @@ function libraryFileMenu(){const {menu,panel}=libraryPopup('文件操作','attac
 async function uploadStandaloneFile(file,targetCollection=collection,expectedOwner=sessionUser?.id){if(!file||busy||sessionExpired||sessionUser?.id!==expectedOwner)return;const owner=sessionUser?.id;lock(true);try{const result=await api('/api/files'+(targetCollection!=='all'?'?collectionId='+encodeURIComponent(targetCollection):''),{method:'POST',body:file,headers:{'X-Filename':encodeURIComponent(file.name),'Content-Type':file.type||'application/octet-stream'}});if(sessionExpired||sessionUser?.id!==owner)return;if(!result.state||result.revision===undefined||!result.itemId)throw Error('文件保存响应不完整，请刷新核实');const verified=await verifyLibraryMutation(result,owner);state=verified.state;revision=verified.revision;selected=result.itemId;selectedAttachment=result.attachment?.id||null;view='library';render();notify('文件已添加')}catch(error){notify(error.message,true)}finally{lock(false)}}
 function libraryLinkEditor(attach){const target=attach?selected:null;if(attach&&!state.items.some(i=>i.id===target))return;openLibraryEditor(attach?'附加网页链接':'添加网页链接',async form=>{const url=form.get('url').trim(),title=form.get('title').trim()||url;let parsed;try{parsed=new URL(url)}catch{throw Error('请输入完整 HTTP 或 HTTPS 地址')}if(!['http:','https:'].includes(parsed.protocol)||parsed.username||parsed.password)throw Error('链接只支持无登录凭证的 HTTP 或 HTTPS 地址');if(attach){const owner=sessionUser?.id;lock(true);try{const result=await api('/api/attachment-links',{method:'POST',body:JSON.stringify({itemId:target,name:title,url:parsed.href,revision})});if(sessionExpired||sessionUser?.id!==owner)return;const verified=await verifyLibraryMutation(result,owner);state=verified.state;revision=verified.revision;selected=target;render();$('#editor').close()}finally{lock(false)}}else{const n=clone(state);n.items.unshift({id:uid(),title,type:'webpage',url:parsed.href,authors:'',date:'',doi:'',abstract:'',note:'',tags:[],collectionIds:filedIn(),links:[],attachments:[],versions:[]});if(await mutate(n)){selected=n.items[0].id;render();$('#editor').close()}}});field('url','网址','','url',true).required=true;field('title','标题（可选）','','text',true)}
 function libraryNewMenu(){const menu=el('details','library-new-menu'),summary=el('summary');summary.title='新建条目';summary.setAttribute('aria-label','新建条目');append(summary,libraryGlyph('new'),el('span','sr-only','＋ 新建条目'));menu.append(summary);const choices=el('div','library-type-menu');for(const[type,label]of libraryItemTypes)choices.append(btn(label,()=>{menu.open=false;newLibraryItem(type)},'text-btn'));menu.append(choices);return menu}
-const referenceCache=new Map();
+const referenceCache=new Map(),itemMetricsCache=new Map(),referenceDetailCache=new Map();
+function itemMetricsKey(item){return [sessionUser?.id||'',item.id,item.doi||'',item.pmid||''].join('|')}
 function referenceCacheKey(item){return [sessionUser?.id||'',item.id,item.doi||'',item.pmid||''].join('|')}
 function exportReferencesRIS(references,item){
  const lines=[];
@@ -828,31 +829,66 @@ function exportReferencesRIS(references,item){
  anchor.href=url;anchor.download=(item.title||'references').replace(/[\\/:*?"<>|]/g,'_').slice(0,80)+'.ris';
  document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+function renderItemMetrics(host,metrics){
+ host.replaceChildren();
+ const cas=metrics?.journalRank?.cas,jcr=metrics?.journalRank?.jcr;
+ const rows=[
+  ['中科院分区',cas?`${cas.tier} 区${cas.top?' Top':''}`:'未收录'],
+  ['IF',Number.isFinite(jcr?.impactFactor)?`${jcr.impactFactor}（JCR ${jcr.year}）`:'未收录'],
+  ['被引',Number.isFinite(metrics?.citedBy)?`${metrics.citedBy} 次`:'—']
+ ];
+ const dl=el('dl','metadata library-info-metrics-list');
+ for(const [label,value] of rows){append(dl,el('dt','',label),el('dd','',value))}
+ host.append(dl);
+}
+async function loadItemMetrics(item,host){
+ const key=itemMetricsKey(item),owner=sessionUser?.id,cached=itemMetricsCache.get(key);
+ if(cached){renderItemMetrics(host,cached);return}
+ host.textContent='读取期刊指标…';
+ try{
+  const metrics=await api('/api/items/metrics',{method:'POST',body:JSON.stringify({itemId:item.id})});
+  if(sessionExpired||sessionUser?.id!==owner)return;
+  itemMetricsCache.set(key,metrics);renderItemMetrics(host,metrics);
+ }catch(error){if(host.isConnected!==false)host.textContent=error.message||'期刊指标暂不可用'}
+}
+async function loadReferenceDetail(ref,host,item){
+ const key=ref.id||[ref.pmid,ref.doi,ref.title].join('|'),cached=referenceDetailCache.get(key);
+ if(cached){renderReferenceDetail(host,cached,ref,item);return}
+ host.textContent='读取摘要与被引次数…';
+ try{
+  const detail=await api('/api/references/detail',{method:'POST',body:JSON.stringify({reference:{pmid:ref.pmid||'',doi:ref.doi||'',title:ref.title||''}})});
+  referenceDetailCache.set(key,detail);renderReferenceDetail(host,detail,ref,item);
+ }catch(error){host.textContent=error.message||'摘要读取失败'}
+}
+function renderReferenceDetail(host,detail,ref,item){
+ host.replaceChildren();
+ if(detail.abstract)host.append(el('p','library-reference-abstract',detail.abstract));
+ const meta=[detail.authors||ref.authors,detail.journal||ref.journal,detail.year||ref.year].filter(Boolean).join(' · ');
+ if(meta)host.append(el('p','hint',meta));
+ if(Number.isFinite(detail.citedBy))host.append(el('p','hint','被引 '+detail.citedBy+' 次'+(detail.source?' · '+detail.source:'')));
+ const actions=el('div','library-reference-actions');const url=detail.url||ref.url;if(url)actions.append(link('打开原文',url));
+ actions.append(btn('导入 Zotero',()=>exportReferencesRIS([{...ref,...detail}],item),'text-btn'));host.append(actions);
+}
 function referencesSection(item,{open=false}={}){
  const details=el('details','library-info-section');details.open=open;details.append(el('summary','','参考文献'));
  const body=el('div','library-references'),toolbar=el('div','library-references-toolbar'),search=el('input');
  search.type='search';search.placeholder='搜索参考文献';search.setAttribute('aria-label','搜索参考文献');
  const exportButton=btn('导出 RIS',()=>{const cached=referenceCache.get(referenceCacheKey(item));exportReferencesRIS(cached?.references||[],item)},'text-btn');
  toolbar.append(search,exportButton);
- const status=el('p','hint library-references-status'),actions=el('div','library-references-actions'),metricsBox=el('div','library-journal-metrics'),list=el('div','library-reference-list');
- body.append(toolbar,status,actions,metricsBox,list);details.append(body);
+ const status=el('p','hint library-references-status'),actions=el('div','library-references-actions'),list=el('div','library-reference-list');
+ body.append(toolbar,status,actions,list);details.append(body);
  const key=referenceCacheKey(item),owner=sessionUser?.id;let query='';
  const paint=()=>{
   const cached=referenceCache.get(key),references=cached?.references||[];
   exportButton.disabled=!references.length;exportButton.dataset.uiDisabled=String(exportButton.disabled);
-  actions.replaceChildren();metricsBox.replaceChildren();list.replaceChildren();
+  actions.replaceChildren();list.replaceChildren();
   if(!cached){status.textContent='尚未抓取参考文献';actions.append(btn('抓取参考文献',()=>void load(),'outline'));return}
   if(cached.phase==='loading'){status.textContent='正在抓取参考文献…';return}
   if(cached.error){status.textContent=cached.error;actions.append(btn('重试',()=>void load(),'outline'));return}
   const filtered=references.filter(ref=>!query||[ref.title,ref.authors,ref.journal,ref.year,ref.doi].join(' ').toLowerCase().includes(query));
-  const metrics=cached.metrics||{};
-  status.textContent=`共 ${cached.total??references.length} 条${cached.source?' · '+cached.source:''}${cached.truncated?' · 已截断':''}${Number.isFinite(metrics.citedBy)?' · 被引 '+metrics.citedBy+' 次':''}`;
-  if(metrics.journal?.title||Number.isFinite(metrics.twoYearMeanCitedness)||Number.isFinite(metrics.impactFactor)||metrics.casPartition){
-   const facts=[];if(metrics.journal?.title)facts.push(metrics.journal.title);if(Number.isFinite(metrics.twoYearMeanCitedness))facts.push('2 年平均被引 '+metrics.twoYearMeanCitedness.toFixed(2)+'（OpenAlex）');if(Number.isFinite(metrics.impactFactor))facts.push('IF '+metrics.impactFactor);if(metrics.casPartition)facts.push('中科院 '+metrics.casPartition);const rank=metrics.journalRank||{};if(rank.cas)facts.push('中科院 '+rank.cas.tier+' 区'+(rank.cas.top?' Top':'')+'（'+rank.cas.year+'）');if(Number.isFinite(rank.jcr?.impactFactor))facts.push('IF '+rank.jcr.impactFactor+'（JCR '+rank.jcr.year+'）');if(rank.jcr?.quartile)facts.push('JCR '+rank.jcr.quartile);
-   if(facts.length)metricsBox.append(el('p','hint',facts.join(' · ')));
-  }
+  status.textContent=`共 ${cached.total??references.length} 条${cached.source?' · '+cached.source:''}${cached.truncated?' · 已截断':''}`;
   if(!filtered.length){list.append(el('p','hint','没有匹配的参考文献'));return}
-  for(const ref of filtered){const row=el('div','library-reference-item');const title=ref.url?link(ref.title||ref.doi,ref.url):el('strong','',ref.title||ref.doi);title.classList.add('library-reference-title');row.append(title);const meta=[ref.authors,ref.journal,ref.year].filter(Boolean).join(' · ');if(meta)row.append(el('p','hint',meta));if(ref.doi)row.append(el('p','hint','DOI '+ref.doi));list.append(row)}
+  for(const ref of filtered){const row=el('details','library-reference-item'),summary=el('summary','library-reference-summary');summary.append(el('strong','library-reference-title',ref.title||ref.doi));const meta=[ref.authors,ref.journal,ref.year].filter(Boolean).join(' · ');if(meta)summary.append(el('span','hint',meta));const detail=el('div','library-reference-detail');row.append(summary,detail);row.ontoggle=()=>{if(row.open)void loadReferenceDetail(ref,detail,item)};list.append(row)}
  };
  const load=async()=>{
   if(referenceCache.get(key)?.phase==='loading')return;
@@ -872,7 +908,7 @@ function libraryInspector(parent,original){
  function section(name,open=true){const s=el('details','library-info-section');s.open=open;s.append(el('summary','',name));parent.append(s);return s}
  function input(container,key,label,multiline=false){const fullWidth=['abstract','note','tags'].includes(key),row=el('label','library-property'+(fullWidth?' library-property-full':''),fullWidth?'':label),control=el(multiline?'textarea':'input');control.id='libraryField-'+key;control.value=item[key]||'';control.setAttribute('aria-label',label);control.oninput=()=>updateLibraryDraft(item.id,key,control.value);let composing=false,saveAfterComposition=false;control.oncompositionstart=()=>{composing=true;draft.composing=true};control.oncompositionend=()=>{composing=false;draft.composing=false;control.oninput();if(saveAfterComposition){saveAfterComposition=false;saveLibraryDraft(item.id)}};control.onblur=()=>{if(composing)saveAfterComposition=true;else saveLibraryDraft(item.id)};row.append(control);container.append(row);return control}
  const info=section('信息');const type=el('select');type.setAttribute('aria-label','条目类型');const types=libraryItemTypes.map(pair=>[...pair]);if(!types.some(([key])=>key===item.type))types.unshift([item.type||'文献',itemDisplayType(item)]);types.forEach(([key,label])=>type.add(new Option(label,key)));type.value=item.type;type.onchange=()=>{updateLibraryDraft(item.id,'type',type.value);saveLibraryDraft(item.id)};info.append(append(el('label','library-property','条目类型'),type));for(const[key,label]of[['title','标题'],['authors','作者'],['journal','期刊'],['date','日期'],['doi','DOI'],['url','网址'],['version','版本']])input(info,key,label,key==='title');
- const source=item.doi?'https://doi.org/'+item.doi:item.url;if(safeURL(source))info.append(link('原文 ↗',source));input(section('摘要'),'abstract','摘要',true);input(section('笔记'),'note','笔记',true);
+ const source=item.doi?'https://doi.org/'+item.doi:item.url;if(safeURL(source))info.append(link('原文 ↗',source));const infoMetrics=el('div','library-info-metrics');info.append(infoMetrics);void loadItemMetrics(item,infoMetrics);input(section('摘要'),'abstract','摘要',true);input(section('笔记'),'note','笔记',true);
  const tags=section('标签'),tagInput=input(tags,'tags','标签');tagInput.value=(item.tags||[]).join(', ');tagInput.oninput=()=>updateLibraryDraft(item.id,'tags',tagInput.value.split(/[,，]/).map(x=>x.trim()).filter(Boolean));
  const collections=section('收藏集',false);state.collections.forEach(c=>{const check=el('input');check.type='checkbox';check.checked=(item.collectionIds||[]).includes(c.id);check.onchange=()=>{const ids=new Set(draft.item.collectionIds||[]);check.checked?ids.add(c.id):ids.delete(c.id);updateLibraryDraft(item.id,'collectionIds',[...ids]);saveLibraryDraft(item.id)};collections.append(append(el('label','check'),check,el('span','',c.name)))});
  const attachments=section('附件');attachments.id='libraryAttachmentSection';for(const a of item.attachments||[]){const row=el('div','attachment'),download=el('a','',a.name||a.filename||'附件');download.href=a.kind==='link'?a.url:'/api/attachments/'+encodeURIComponent(a.id);if(a.kind==='link'){download.target='_blank';download.rel='noopener noreferrer'}else download.download=a.name||a.filename||'';row.append(download);if(a.kind!=='link'&&/\.(pdf|png|jpe?g)$/i.test(a.name||a.filename||''))row.append(btn('预览',()=>previewAttachment(a),'text-btn'));if(a.kind!=='link'&&/\.pdf$/i.test(a.name||a.filename||''))row.append(btn('检索文献信息',()=>identifyAttachment(item,a),'text-btn'));attachments.append(row)}attachments.append(btn('添加附件',()=>openMacFilePicker(item),'outline'));if(state.items.some(x=>x.id===item.id)){const upload=el('input');upload.id='libraryFileUpload';upload.type='file';upload.hidden=true;upload.setAttribute('aria-label','上传附件');upload.onchange=async()=>{if(draft.dirty&&!await saveLibraryDraft(item.id))return;await uploadAttachment(item.id,upload.files[0]);renderLibraryResults()};attachments.append(upload)}else{const upload=el('input');upload.type='file';upload.hidden=true;upload.disabled=true;upload.dataset.uiDisabled='true';upload.id='libraryDraftUpload';upload.setAttribute('aria-label','上传附件');upload.onchange=async()=>{if(draft.dirty&&!await saveLibraryDraft(item.id))return;await uploadAttachment(item.id,upload.files[0]);renderLibraryResults()};attachments.append(upload)}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lookupReferences} from './lib/references.mjs';
+import {lookupReferences,lookupReferenceDetail} from './lib/references.mjs';
 
 const json = data => new Response(JSON.stringify(data), {headers: {'content-type': 'application/json'}});
 
@@ -37,4 +37,15 @@ test('reports a missing identifier without making a request',async()=>{
  const result=await lookupReferences({title:'No identifiers'},{fetchImpl:async()=>{throw Error('network should not run')}});
  assert.deepEqual(result.references,[]);
  assert.equal(result.reason,'缺少 DOI 或 PMID');
+});
+
+test('loads a reference abstract and citation count on demand',async()=>{
+ const detail=await lookupReferenceDetail({pmid:'25234143',title:'Fallback title'},{fetchImpl:async url=>{
+  assert.match(String(url),/EXT_ID%3A25234143/);
+  return json({resultList:{result:[{title:'A cited paper',authorString:'Macauley MS',journalInfo:{journal:{title:'Nature Reviews Immunology'}},pubYear:2014,doi:'10.1038/nri3709',abstractText:'<p>An abstract.</p>',citedByCount:1120}]}});
+ }});
+ assert.equal(detail.title,'A cited paper');
+ assert.equal(detail.abstract,'An abstract.');
+ assert.equal(detail.citedBy,1120);
+ assert.equal(detail.source,'Europe PMC');
 });
