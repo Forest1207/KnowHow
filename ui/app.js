@@ -37,7 +37,8 @@ let sessionUser=null,sessionExpired=false;
 function expireSession(){clearWebReader();globalThis.clearTimeout?.(noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();sessionExpired=true;const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
 async function checkSession(){const d=await api('/api/session',{},true);if(!d.user?.id)throw Error('无法确认登录状态');if(sessionUser&&sessionUser.id!==d.user.id){expireSession();throw Error('登录账号已变化，请重新打开页面后继续')}sessionUser=d.user;sessionExpired=false;const banner=$('#sessionNotice');if(banner)banner.hidden=true;for(const [id,value] of [['accountName',d.user.displayName],['accountLabel',d.user.displayName],['accountEmail',d.user.email],['settingsAccountName',d.user.displayName],['settingsAccountEmail',d.user.email],['accountMethod',d.user.method==='password'?'邮箱和密码':'ChatGPT'],['accountRole',d.user.role==='owner'?'所有者':'成员']]){const node=$('#'+id);if(node)node.textContent=value||'—'}for(const id of ['openInvitations','ownerInvitationRow']){const node=$('#'+id);if(node)node.hidden=d.user.role!=='owner'}clearPendingInvite();return d.user}
 async function api(path,options={},sessionCheck=false){if(sessionExpired&&!sessionCheck)throw Error('登录已失效。请先复制未保存的内容，再重新登录。');let r;try{r=await fetch(path,{...options,credentials:'same-origin',redirect:'manual',headers:{...(options.body instanceof File?{}:{'Content-Type':'application/json'}),...options.headers,...(sessionUser?{'X-PKM-User':sessionUser.id}:{})}})}catch{throw Error('无法连接云端。请检查网络后重试；当前操作没有保存。')}if(r.status===401||r.type==='opaqueredirect'||(r.status>=300&&r.status<400)){expireSession();throw Error('登录已失效。请先复制未保存的内容，再重新登录。')}let d;try{d=await r.json()}catch{throw Error('云端返回了无法识别的响应；请刷新核实后重试。')}if(r.status===403&&d.code==='invitation_required'){expireSession();throw Error('此账户的访问权限已失效。请先复制未保存的内容，再重新登录。')}if(d.code==='account_changed'){expireSession();throw Error('登录账号已变化，请先复制未保存的内容，再重新打开页面。')}if(!r.ok&&/^\/api\/account\/link-(password|chatgpt)$/.test(path))throw Error(d.error||d.message||'关联未完成，请刷新登录方式后重试');if(r.status===409&&path==='/api/state')throw Object.assign(Error('云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'),{status:409});if(!r.ok)throw Error(r.status===403?'当前账号无权访问，或请求被安全校验拒绝。':r.status===409?((path==='/api/search'||path==='/api/ai'||path==='/api/ai/template')?(d.error||d.message||'数据已更新，请刷新核实'):'云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'):d.error||d.message||`请求失败（${r.status}）`);return d}
-async function mutate(next,message='已保存到云端'){if(busy||!state)return;lock(true);try{const d=await api('/api/state',{method:'PUT',body:JSON.stringify({state:next,revision})});if(!d.state||d.revision===undefined)throw Error('云端保存响应不完整，请刷新核实。');const verified=await api('/api/state');if(verified.revision!==d.revision||JSON.stringify(verified.state)!==JSON.stringify(d.state))throw Error('保存已提交，但云端读回与保存结果不一致。请刷新核实后继续。');state=verified.state;revision=verified.revision;render();notify(message);return true}catch(e){notify(e.message,true);return false}finally{lock(false)}}
+let libraryUndoStack=[],libraryUndoBusy=false,libraryClipboard=null;
+async function mutate(next,message='已保存到云端'){if(busy||!state)return;const snapshot=libraryUndoBusy?null:{state:clone(state),revision};if(snapshot){libraryUndoStack.push(snapshot);if(libraryUndoStack.length>30)libraryUndoStack.shift()}lock(true);try{const d=await api('/api/state',{method:'PUT',body:JSON.stringify({state:next,revision})});if(!d.state||d.revision===undefined)throw Error('云端保存响应不完整，请刷新核实。');const verified=await api('/api/state');if(verified.revision!==d.revision||JSON.stringify(verified.state)!==JSON.stringify(d.state))throw Error('保存已提交，但云端读回与保存结果不一致。请刷新核实后继续。');state=verified.state;revision=verified.revision;render();notify(message);return true}catch(e){if(snapshot&&libraryUndoStack.at(-1)===snapshot)libraryUndoStack.pop();notify(e.message,true);return false}finally{lock(false)}}
 async function init(){clearMessages();lock(true);try{await checkSession();const d=await api('/api/state');if(!d.state||d.revision===undefined)throw Error('无法读取有效云端资料库');state=d.state;revision=d.revision;pendingAttachmentCleanup=Number.isInteger(d.cleanupPending)&&d.cleanupPending>=0?d.cleanupPending:d.cleanupPending===null?-1:0;$('#cloudBadge').textContent='已连接';restoreReading();render()}catch(e){$('#cloudBadge').textContent='未连接';notify(e.message,true);const p=el('div','panel');append(p,el('h2','','暂时无法打开云端资料库'),btn('重新连接',init));$('#content').replaceChildren(p)}finally{lock(false)}if(state&&!sessionExpired)await handleAccountLinkReturn()}
 let collectionMenu=null,collectionMenuReturn=null,libraryCollectionsFolded=false;const foldedCollections=new Set();
 function collectionTreeRows(includeFolded=false){const rows=[],children=new Map();for(const c of state.collections){const key=c.parentId||null;if(!children.has(key))children.set(key,[]);children.get(key).push(c)}const visit=(parentId,depth)=>{for(const c of children.get(parentId)||[]){rows.push({...c,depth});if(includeFolded||!foldedCollections.has(c.id))visit(c.id,depth+1)}};visit(null,0);return rows}
@@ -116,7 +117,7 @@ function openLibraryItemContext(event,id,attachmentId=null){
  entries.push({label:'在文献库中显示',icon:'library',action:()=>{collection=item.deletedAt?TRASH:'all';query='';tag='';selected=id;selectedAttachment=null;render()}});
  if(item.deletedAt){entries.push(null,{label:attachment?'恢复所属条目':'恢复条目',icon:'restore',action:()=>restoreLibraryItem(id)},{label:attachment?'彻底删除所属条目…':'彻底删除条目…',icon:'trash',danger:true,action:()=>purgeLibraryItems([id])})}
  else{
-  if(attachment)entries.push(null,{label:'更改所属条目…',icon:'move',disabled:!liveItems().some(x=>x.id!==id),action:()=>chooseAttachmentParent(item,attachment)});
+  if(attachment)entries.push(null,{label:'更改所属条目…',icon:'move',disabled:!liveItems().some(x=>x.id!==id),action:()=>chooseAttachmentParent(item,attachment)},{label:'删除附件…',icon:'trash',danger:true,action:()=>deleteLibraryAttachment(item,attachment)});
   entries.push(null,{label:'编辑笔记',icon:'note',action:()=>openAttachmentParentSection(item,'笔记','note')});
   const collections=libraryItemCollections(item);if(collections.length)entries.push({label:'添加到分类',icon:'folder-add',children:collections});
   const current=state.collections.find(c=>c.id===collection);if(current)entries.push({label:'从“'+current.name+'”中移除',icon:'folder-remove',action:()=>updateLibraryItem(id,x=>{x.collectionIds=x.collectionIds.filter(c=>c!==current.id)},'已移出当前分类')});
@@ -216,6 +217,21 @@ function libraryDropTarget(node,target){
 }
 function updateLibraryItem(id,change,message){if(busy||!state)return false;const next=clone(state),item=next.items.find(x=>x.id===id);if(!item)return false;change(item);return mutate(next,message)}
 function trashLibraryItem(id){return updateLibraryItem(id,x=>{x.deletedAt=new Date().toISOString()},'已移到回收站，可在回收站恢复')}
+function copyLibrarySelection(cut=false){if(busy||!state)return false;const item=state.items.find(x=>x.id===selected);if(!item)return false;libraryClipboard={item:clone(item),cut};notify(cut?'已剪切，按 Ctrl+V 粘贴':'已复制，按 Ctrl+V 粘贴');if(cut)void trashLibraryItem(item.id);return true}
+async function pasteLibraryClipboard(){
+ if(busy||!state||!libraryClipboard)return false;
+ const item=clone(libraryClipboard.item);item.id=uid();item.title=(item.title||'未命名条目')+(libraryClipboard.cut?'':' 副本');
+ item.collectionIds=collection!=='all'&&collection!==TRASH?[collection]:[];item.attachments=[];item.versions=[];delete item.deletedAt;
+ item.provenance={source:'manual',retrievedAt:new Date().toISOString()};item.ai={status:'not_connected'};
+ const next=clone(state);next.items.unshift(item);selected=item.id;selectedAttachment=null;
+ if(await mutate(next,'已粘贴')){libraryClipboard.cut=false;notify('已粘贴');return true}return false
+}
+async function undoLibraryChange(){
+ if(busy||!libraryUndoStack.length)return false;
+ const snapshot=libraryUndoStack.pop();libraryUndoBusy=true;
+ const ok=await mutate(snapshot.state,'已撤销上一步');libraryUndoBusy=false;
+ if(!ok)libraryUndoStack.push(snapshot);return ok
+}
 function restoreLibraryItem(id){return updateLibraryItem(id,x=>{delete x.deletedAt},'已恢复')}
 async function purgeLibraryItems(ids){
  if(busy||sessionExpired||!state||!Array.isArray(ids)||(!ids.length&&!pendingAttachmentCleanup))return false;
@@ -235,6 +251,16 @@ async function purgeLibraryItems(ids){
  }catch(error){notify(error.message+' 请刷新回收站核实清理状态。',true);return false}finally{lock(false)}
 }
 async function moveLibraryAttachment(attachmentId,fromItemId,toItemId){if(busy||sessionExpired||!state)return false;const owner=sessionUser?.id,target=state.items.find(x=>x.id===toItemId);lock(true);try{const result=await api('/api/attachments/move',{method:'POST',body:JSON.stringify({attachmentId,fromItemId,toItemId,revision})});if(sessionExpired||sessionUser?.id!==owner)return false;const verified=await verifyLibraryMutation(result,owner);state=verified.state;revision=verified.revision;if(selectedAttachment===attachmentId)selected=toItemId;render();notify('附件已移到“'+(target?.title||'未命名条目')+'”');return true}catch(e){notify(e.message,true);return false}finally{lock(false)}}
+async function deleteLibraryAttachment(item,attachment){
+ if(busy||sessionExpired||!state)return false;
+ if(!confirm('删除附件“'+(attachment.name||attachment.filename||'附件')+'”？'))return false;
+ const owner=sessionUser?.id;lock(true);
+ try{
+  const result=await api('/api/attachments/delete',{method:'POST',body:JSON.stringify({attachmentId:attachment.id,itemId:item.id})});
+  if(sessionExpired||sessionUser?.id!==owner)return false;
+  const verified=await verifyLibraryMutation(result,owner);state=verified.state;revision=verified.revision;selected=item.id;selectedAttachment=null;render();notify('附件已删除');return true;
+ }catch(e){notify(e.message,true);return false}finally{lock(false)}
+}
 function title(name,sub,action){return append(el('div','titleline'),el('h1','',name),action)}
 function empty(){return el('div','empty')}
 let lastRenderedView=null;
@@ -726,6 +752,8 @@ function libraryAttachmentInspector(parent,item,attachment){
   section.append(metadata);
   const actions=el('div','library-attachment-actions');actions.append(btn('预览',()=>previewAttachment(attachment),'text-btn'));
   if(isPDF)actions.append(btn('检索文献信息',()=>identifyAttachment(item,attachment),'text-btn'));
+  if(liveItems().some(x=>x.id!==item.id))actions.append(btn('移动…',()=>chooseAttachmentParent(item,attachment),'text-btn'));
+  actions.append(btn('删除附件…',()=>deleteLibraryAttachment(item,attachment),'text-btn'));
   const download=el('a','text-btn','下载');download.href='/api/attachments/'+encodeURIComponent(attachment.id);download.download=name;actions.append(download);section.append(actions);
   const facts=el('details','library-file-facts');facts.append(el('summary','','文件详情'));const details=el('dl','metadata');
   for(const[label,value]of [['大小',Number.isFinite(attachment.size)?Math.ceil(attachment.size/1024)+' KB':null],['类型',attachment.mime||attachment.type],['上传日期',attachment.createdAt?attachmentDate(attachment.createdAt):null]])if(value)append(details,el('dt','',label),el('dd','',value));
@@ -867,7 +895,17 @@ function renderReferenceDetail(host,detail,ref,item){
  if(meta)host.append(el('p','hint',meta));
  if(Number.isFinite(detail.citedBy))host.append(el('p','hint','被引 '+detail.citedBy+' 次'+(detail.source?' · '+detail.source:'')));
  const actions=el('div','library-reference-actions');const url=detail.url||ref.url;if(url)actions.append(link('打开原文',url));
- actions.append(btn('导入 Zotero',()=>exportReferencesRIS([{...ref,...detail}],item),'text-btn'));host.append(actions);
+ actions.append(btn('加入文库',()=>void importReferenceToLibrary(ref,detail),'outline'));host.append(actions);
+}
+async function importReferenceToLibrary(reference,detail){
+ if(busy||sessionExpired||!state)return;
+ const data={...reference,...detail},doi=String(data.doi||'').toLowerCase(),title=String(data.title||'').trim();
+ const duplicate=state.items.find(entry=>doi&&String(entry.doi||'').toLowerCase()===doi||!doi&&String(entry.title||'').trim()===title);
+ if(duplicate){selected=duplicate.id;selectedAttachment=null;render();notify('文献已在文库中');return}
+ const pmid=String(data.pmid||''),url=String(data.url||(doi?'https://doi.org/'+doi:(pmid?'https://pubmed.ncbi.nlm.nih.gov/'+pmid+'/':'')));
+ if(!url){notify('该参考文献缺少原文链接，无法加入',true);return}
+ const item={id:uid(),title:title||'未命名文献',authors:String(data.authors||''),date:String(data.year||''),type:'journal-article',doi:doi?String(data.doi):'',url,abstract:String(data.abstract||''),journal:String(data.journal||''),pmid,note:'',tags:[],collectionIds:collection!=='all'&&collection!==TRASH?[collection]:[],links:[],attachments:[],versions:[],provenance:{source:'reference',retrievedAt:new Date().toISOString()},ai:{status:'not_connected'}};
+ const next=clone(state);next.items.unshift(item);selected=item.id;selectedAttachment=null;if(await mutate(next,'已加入文库'))notify('已加入文库');
 }
 function referencesSection(item,{open=false}={}){
  const details=el('details','library-info-section');details.open=open;details.append(el('summary','','参考文献'));
@@ -1488,5 +1526,18 @@ window.addEventListener?.('focus',()=>{if(state&&view==='web'){const status=$('#
 if(window.addEventListener)window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 
 window.addEventListener?.('beforeunload',event=>{if([...libraryDrafts.values()].some(d=>d.dirty)){event.preventDefault();event.returnValue=''}});
+
+document.addEventListener('keydown',event=>{
+ if(view!=='library'||busy||sessionExpired)return;
+ if(!(event.ctrlKey||event.metaKey)||event.altKey)return;
+ const active=document.activeElement, tag=active?.tagName;
+ if(/^(INPUT|TEXTAREA|SELECT)$/.test(tag||'')||active?.isContentEditable||document.querySelector('dialog[open]'))return;
+ const key=event.key.toLowerCase();
+ if((key==='c'||key==='x')&&String(window.getSelection?.()||'').trim())return;
+ if(key==='c'){if(copyLibrarySelection(false))event.preventDefault()}
+ else if(key==='x'){if(copyLibrarySelection(true))event.preventDefault()}
+ else if(key==='v'){event.preventDefault();void pasteLibraryClipboard()}
+ else if(key==='z'&&!event.shiftKey){event.preventDefault();void undoLibraryChange()}
+});
 
 init();
