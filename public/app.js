@@ -1190,8 +1190,8 @@ function researchFromTopic(topic){if(researchPending)return;if(researchOwner!==(
 function subscriptions(p){
  if(researchOwner!==(sessionUser?.id||null))resetResearch();
  p.append(title('文献检索',''));const tabs=el('div','research-tabs');tabs.setAttribute('aria-label','检索方式');
- for(const [key,label]of [['question','按问题检索'],['journals','期刊追踪']]){const tab=btn(label,()=>{researchTab=key;render()},researchTab===key?'active':'text-btn');tab.setAttribute('aria-pressed',String(researchTab===key));tabs.append(tab)}p.append(tabs);
- if(researchTab==='journals'){legacySubscriptions(p);return}renderResearch(p);
+ for(const [key,label]of [['question','按问题检索'],['journals','期刊追踪'],['wechat','公众号']]){const tab=btn(label,()=>{researchTab=key;render()},researchTab===key?'active':'text-btn');tab.setAttribute('aria-pressed',String(researchTab===key));tabs.append(tab)}p.append(tabs);
+ if(researchTab==='journals'){legacySubscriptions(p);return}if(researchTab==='wechat'){renderWechat(p);return}renderResearch(p);
 }
 function researchField(parent,label,tag,value,id){const wrapper=el('label','research-field',label),input=el(tag);input.value=value??'';input.id=id;input.setAttribute('aria-label',label);wrapper.append(input);parent.append(wrapper);return input}
 function renderResearch(p){
@@ -1299,6 +1299,29 @@ function topJournalPanel(){
   catch(error){topJournalError=error.message||'获取失败'}finally{topJournalLoading=false;paint()}
  };
  paint();return section
+}
+const wechatFields={bioinformatics:'生物信息学','medical-ai':'医学人工智能','computer-science':'计算机科学'};
+function renderWechat(p){
+ p.append(title('公众号',''));
+ const panel=el('section','panel wechat-import'),form=el('form','wechat-import-form'),field=el('select'),url=el('input'),submit=el('button','primary','抓取并加入资料库');
+ field.setAttribute('aria-label','领域');for(const [key,label] of Object.entries(wechatFields))field.add(new Option(label,key));field.value='bioinformatics';
+ url.type='url';url.required=true;url.placeholder='https://mp.weixin.qq.com/s/...';url.setAttribute('aria-label','公众号文章链接');url.autocomplete='off';
+ submit.type='submit';
+ form.append(field,url,submit);panel.append(form,el('p','hint','仅支持单篇公开文章；正文和原文链接会加入资料库。'));
+ const status=el('p','hint wechat-import-status');panel.append(status);
+ const recent=state.items.filter(item=>item.provenance?.source==='wechat').slice(0,10);
+ if(recent.length){const list=el('div','wechat-recent');list.append(el('h3','','最近导入'));for(const item of recent){list.append(btn(item.title||'未命名公众号文章',()=>{view='library';collection='all';query='';tag='';selected=item.id;detailTab='reading';render()},'text-btn'))}panel.append(list)}
+ form.onsubmit=async event=>{
+  event.preventDefault();if(busy||sessionExpired)return;
+  const target=url.value.trim(),label=wechatFields[field.value]||field.value;if(!target)return;
+  lock(true);status.textContent='正在抓取公众号文章…';
+  try{
+   const result=await api('/api/wechat/import',{method:'POST',body:JSON.stringify({url:target,field:label})});
+   if(!result.state||result.revision===undefined||!result.itemId)throw Error('导入响应不完整，请刷新核实');
+   state=result.state;revision=result.revision;selected=result.itemId;selectedAttachment=null;view='library';collection='all';query='';tag='';detailTab='reading';render();notify(result.existing?'该文章已在资料库中':'公众号文章已加入资料库');
+  }catch(error){status.textContent=error.message||'抓取失败'}finally{lock(false)}
+ };
+ p.append(panel);
 }
 function legacySubscriptions(p){p.append(topJournalPanel());p.append(append(el('div','panel-actions'),btn('＋ 新建检索',()=>subscriptionEditor(),'primary')));if(!state.subscriptions.length)p.append(empty('还没有检索配置',''));state.subscriptions.forEach(s=>{const c=el('article','panel subscription-card');append(c,el('h2','',s.name),el('p','',[s.journalIssn,s.query].filter(Boolean).join(' · ')));c.append(el('p','hint',`${s.fromDate||'不限'} 至 ${s.untilDate||'至今'}`));const a=el('div','panel-actions');append(a,btn(searchActionLabel(s),()=>runSearch(s.id),'primary'),btn('编辑配置',()=>subscriptionEditor(s)));c.append(a);p.append(c)});mountDiscovery(p)}
 
