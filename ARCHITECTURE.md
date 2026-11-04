@@ -24,6 +24,14 @@
 
 **多源检索（`/api/research/*`）**：问题与概念块 → 检索计划 → PubMed / Europe PMC / Crossref 固定 HTTP 地址 → DOI/PMID 规范化去重 → 临时会话（`research_sessions` 表，每人最多 30 个，单个 1 MiB，7 天过期）→ 用户逐篇确认 Article/Review 后入库。单个来源失败单独报告。
 
+**连续研究对话（`lib/research-dialogue.mjs`）**：
+- `POST /api/research/chat` 按 `auto/chat/search/answer` 路由；普通聊天不强制检索，当前文献追问沿用已取回结果，新检索才生成策略、检索并综合回答。一次普通对话最多一次模型请求，新检索最多两次；失败不自动重试。
+- `research_sessions` 中 `kind: conversation` 的记录保存独立对话、版本、最近文献会话 ID 和附件摘录。与检索共享每人 30 个、单个 1 MiB、7 天期限；单段最多 40 轮。模型上下文为最近 12 轮且最多 24,000 字符，超出时开启新对话；书目检索接口排除对话记录。
+- 每次请求携带用户确认、服务/地址/模型快照、requestId 和对话 revision。原子 payload CAS 只串行处理同一段对话，requestId 防止重复计费调用。按用户要求，研究对话不设置调用频率或账号级并发限制；不同对话可以并行。服务端只允许首轮回复及检索后的第二次综合，每轮最多两次模型调用，不自动重试。结果不确定时先恢复同一对话；超过 5 分钟的中断可通过显式恢复接口标记为未确认，不调用模型。
+- 模型只读取服务端当前检索候选，默认前 12 篇或用户关注的最多 8 篇；摘要最多 4,000 字符。文中 `[n]` 绑定该次真实候选 ID，越界引用和不匹配实际摘要的引文拒绝作为有效回答展示。普通聊天不会伪造文献列表。
+- 文献回答明确区分摘要、仅元数据和用户附件摘录。存在 PDF/DOI 链接不代表已读取全文；没有摘要不能推断结论。来源部分失败、截断、覆盖不足显示在回答旁。当前不提供完整系统综述、全文检索或证据质量自动评级。
+- `GET /api/research/conversations` 与 `GET /api/research/conversations/:id` 恢复用户自己的会话；`POST /api/research/conversations/:id/recover` 结束已超时的未确认请求。浏览器只存当前对话 ID，正文在服务端按账号隔离。
+
 **订阅式 Crossref 检索（`/api/search`、`/api/discovery/*`）**：
 - `crossref.mjs`：固定时间窗口 + cursor 分页，每次点击最多 3 页 × 100 条。每页结果和检查点在同一次 CAS 写入中提交；只有窗口完成才推进水位，下一次与上次重叠 2 天。
 - `crossref-gate.mjs`：D1 上的全局闸门，所有 isolate 共享，最多 1 个在途请求、间隔 ≥ 1 秒，遵守 Retry-After。Europe PMC / PubMed 补充证据也走这个闸门。
@@ -35,7 +43,7 @@
 ## AI 服务
 
 - 配置存 `ai_providers` 表，API Key 用 `PKM_PROVIDER_ENCRYPTION_KEY` 做 AES-256-GCM 加密，响应里只返回 `hasKey`。
-- 只有用户明确确认的测试或单篇解析才调用模型。端点必须是 HTTPS 公网域名；调用前检查 DNS，45 秒超时，同一服务 15 秒节流。
+- 用户明确确认的连接检查、单篇解析或研究对话发送才调用模型。端点必须是 HTTPS 公网域名；调用前检查 DNS，每次 45 秒超时。单篇解析同一服务 15 秒节流；研究对话按用户要求不设置频率限制，保留同对话在途锁、requestId 防重复及账号数据隔离，每轮只允许首轮模型调用和检索后的第二次综合。失败不自动重试，未确认结果保留费用提示。
 - `ai-template.mjs`：可编辑的任务说明；`ai-request-template.mjs`：受限 cURL 形式的请求模板，变量为 `{{endpoint}}`、`{{api_key}}`、`{{model}}`、`{{system}}`、`{{content}}`、`{{thinking}}`。预览和实际发送使用同一个编译器，提交时校验模板哈希。
 - 模型输入是条目元数据和附件文本。
 
