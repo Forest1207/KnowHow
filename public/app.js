@@ -1301,6 +1301,7 @@ function topJournalPanel(){
  paint();return section
 }
 const wechatFields={bioinformatics:'生物信息学','medical-ai':'医学人工智能','computer-science':'计算机科学'};
+let wechatFeedResult=null,wechatFeedLoading=false,wechatFeedError='';
 function renderWechat(p){
  p.append(title('公众号',''));
  const panel=el('section','panel wechat-import'),form=el('form','wechat-import-form'),field=el('select'),url=el('input'),submit=el('button','primary','抓取并加入资料库');
@@ -1309,6 +1310,28 @@ function renderWechat(p){
  submit.type='submit';
  form.append(field,url,submit);panel.append(form,el('p','hint','仅支持单篇公开文章；正文和原文链接会加入资料库。'));
  const status=el('p','hint wechat-import-status');panel.append(status);
+ const feedForm=el('form','wechat-feed-form'),feedUrl=el('input'),feedButton=el('button','outline','同步订阅源');
+ feedUrl.type='url';feedUrl.placeholder='We-MP-RSS 等服务的 RSS / Atom 地址';feedUrl.setAttribute('aria-label','公众号 RSS 订阅源');feedUrl.autocomplete='off';feedButton.type='submit';
+ feedForm.append(feedUrl,feedButton);const feedStatus=el('p','hint wechat-feed-status'),feedList=el('div','wechat-feed-list');
+ panel.append(el('h3','wechat-feed-heading','RSS 订阅源'),feedForm,el('p','hint','用于同步已授权服务生成的公众号 RSS；单个订阅最多返回 20 条。'),feedStatus,feedList);
+ const paintFeed=()=>{
+  feedButton.disabled=wechatFeedLoading;feedUrl.disabled=wechatFeedLoading;feedList.replaceChildren();
+  if(wechatFeedLoading){feedStatus.textContent='正在同步订阅源…';return}
+  if(wechatFeedError){feedStatus.textContent=wechatFeedError;return}
+  if(!wechatFeedResult){feedStatus.textContent='';return}
+  feedStatus.textContent=`${wechatFeedResult.feedTitle||'订阅源'} · ${wechatFeedResult.count||0} 条`;
+  if(!wechatFeedResult.items?.length){feedList.append(el('p','hint','订阅源没有文章'));return}
+  for(const entry of wechatFeedResult.items){const row=el('article','wechat-feed-entry');const title=el('strong','',entry.title||'未命名');row.append(title);if(entry.date)row.append(el('p','hint',entry.date));if(entry.summary)row.append(el('p','hint',entry.summary.slice(0,180)));const actions=el('div','wechat-feed-actions');actions.append(link('打开原文',entry.url));actions.append(btn('加入资料库',()=>void importWechatFeedEntry(entry,wechatFields[field.value]||field.value,feedStatus),'outline'));row.append(actions);feedList.append(row)}
+ };
+ const importWechatFeedEntry=async(entry,label,statusNode)=>{
+  if(busy||sessionExpired)return;lock(true);statusNode.textContent='正在抓取文章正文…';
+  try{const result=await api('/api/wechat/import',{method:'POST',body:JSON.stringify({url:entry.url,field:label})});if(!result.state||result.revision===undefined||!result.itemId)throw Error('导入响应不完整');state=result.state;revision=result.revision;selected=result.itemId;selectedAttachment=null;view='library';collection='all';query='';tag='';detailTab='reading';render();notify(result.existing?'该文章已在资料库中':'公众号文章已加入资料库')}catch(error){statusNode.textContent=error.message||'抓取失败'}finally{lock(false)}
+ };
+ feedForm.onsubmit=async event=>{
+  event.preventDefault();if(busy||sessionExpired||wechatFeedLoading)return;const target=feedUrl.value.trim();if(!target)return;
+  wechatFeedLoading=true;wechatFeedError='';wechatFeedResult=null;paintFeed();lock(true);
+  try{const result=await api('/api/wechat/feed',{method:'POST',body:JSON.stringify({url:target})});if(sessionExpired)return;wechatFeedResult=result}catch(error){wechatFeedError=error.message||'同步失败'}finally{wechatFeedLoading=false;lock(false);paintFeed()}
+ };
  const recent=state.items.filter(item=>item.provenance?.source==='wechat').slice(0,10);
  if(recent.length){const list=el('div','wechat-recent');list.append(el('h3','','最近导入'));for(const item of recent){list.append(btn(item.title||'未命名公众号文章',()=>{view='library';collection='all';query='';tag='';selected=item.id;detailTab='reading';render()},'text-btn'))}panel.append(list)}
  form.onsubmit=async event=>{
@@ -1322,6 +1345,7 @@ function renderWechat(p){
   }catch(error){status.textContent=error.message||'抓取失败'}finally{lock(false)}
  };
  p.append(panel);
+ paintFeed();
 }
 function legacySubscriptions(p){p.append(topJournalPanel());p.append(append(el('div','panel-actions'),btn('＋ 新建检索',()=>subscriptionEditor(),'primary')));if(!state.subscriptions.length)p.append(empty('还没有检索配置',''));state.subscriptions.forEach(s=>{const c=el('article','panel subscription-card');append(c,el('h2','',s.name),el('p','',[s.journalIssn,s.query].filter(Boolean).join(' · ')));c.append(el('p','hint',`${s.fromDate||'不限'} 至 ${s.untilDate||'至今'}`));const a=el('div','panel-actions');append(a,btn(searchActionLabel(s),()=>runSearch(s.id),'primary'),btn('编辑配置',()=>subscriptionEditor(s)));c.append(a);p.append(c)});mountDiscovery(p)}
 
