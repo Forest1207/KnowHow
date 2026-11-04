@@ -5754,3 +5754,8 @@ body[data-view=library] .collection-label,body[data-view=library] .collection-na
 .canvas-menu-sep{height:1px;background:var(--line);margin:5px 2px}
 .canvas-file-menu{min-width:220px}
 .canvas-palette-menu{padding:8px}
+
+.canvas-group{position:absolute;z-index:0;border:1px solid var(--line);border-radius:10px;background:rgba(47,111,219,.035);box-sizing:border-box;cursor:grab;touch-action:none}
+.canvas-group-label{position:absolute;left:10px;top:-24px;max-width:calc(100% - 20px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px;font-weight:600;pointer-events:none}
+.canvas-group-resize{position:absolute;right:3px;bottom:3px;width:14px;height:14px;padding:0;border:0;background:linear-gradient(135deg,transparent 45%,var(--muted) 46%,var(--muted) 55%,transparent 56%);cursor:nwse-resize;opacity:.55}
+.canvas-group-resize:hover{opacity:1}
