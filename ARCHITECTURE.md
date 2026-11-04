@@ -68,8 +68,3 @@
 - 可嵌入时用 `sandbox` iframe（不含 `allow-top-navigation`），`referrerpolicy=no-referrer`；工作台 CSP 为 `frame-src https:`。新窗口先打开 `about:blank` 并置 `opener=null`，再跳转。
 - 顶栏：后退、前进、重新加载、地址栏、在新窗口打开、⋯ 菜单（重新加载、复制 URL、在新窗口打开、在新标签页打开、关闭网页）。地址列表保存在页面内存，最多 100 条。
 - 桌面版（后续）：用内嵌 webview 在应用窗口内显示网页，地址栏和菜单沿用网页版。
-
-## 测试
-
-- `npm test` 运行全部 `test-*.mjs`。API 测试使用本地 Miniflare D1/R2；外部服务和模型都用模拟响应。UI 测试用 `vm` 加载 `ui/app.js` 并在假 DOM 上检查行为。
-- `scripts/test-impact-map.mjs` 把文件路径映射到测试；共享入口（`api.ts`、`pkm.mjs`、鉴权、存储、依赖）改动时运行全部测试。

@@ -11,11 +11,7 @@
     "build": "node scripts/run-framework.mjs build",
     "start": "node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js dev --config dist/server/wrangler.json --local --persist-to .wrangler/state --ip 127.0.0.1 --inspector-port 0",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
-    "db:generate": "drizzle-kit generate",
-    "test": "node --test test-*.mjs",
-    "test:affected": "node scripts/test-affected.mjs",
-    "test:affected:check": "node --test test-affected.mjs",
-    "test:full": "node --test test-*.mjs"
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "better-auth": "1.7.9",

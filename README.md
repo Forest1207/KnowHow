@@ -11,7 +11,6 @@
 ```bash
 npm run install:ci     # 按 package-lock.json 安装
 npm run dev            # 开发服务器 http://127.0.0.1:5173
-npm test               # 全部 test-*.mjs，本地 Miniflare D1/R2
 npx tsc --noEmit       # 类型检查
 npm run build          # 生产构建到 dist/
 npm start              # 用 wrangler 本地运行构建产物
@@ -48,7 +47,7 @@ node scripts/seed-local.mjs
 | `ui/` | 前端源码 |
 | `lib/ui.ts`、`lib/login-ui.ts`、`lib/home-ui.ts`、`public/*` | `scripts/sync-ui.mjs` 从 `ui/` 生成 |
 | `db/schema.ts`、`drizzle/` | 表结构与迁移 |
-| `build/`、`scripts/` | Vite/Workers 插件、安装与构建脚本、按影响选测 |
+| `build/`、`scripts/` | Vite/Workers 插件、安装与构建脚本 |
 
 架构与接口约定见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
@@ -56,7 +55,6 @@ node scripts/seed-local.mjs
 
 - 改了 `ui/` 后运行 `node scripts/sync-ui.mjs`（`dev`/`build` 会自动执行）。
 - 改了 `db/schema.ts` 后运行 `npm run db:generate` 生成新迁移。
-- `npm run test:affected` 按改动文件选择测试，`-- --dry-run` 只预览。
 
 ## Markdown notes
 
