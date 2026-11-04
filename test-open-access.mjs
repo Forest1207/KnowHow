@@ -58,6 +58,20 @@ test('chooses the OA PMC record when Europe PMC also returns a non-OA PubMed dup
  assert.equal(result.candidates[0].abstract,'An OA abstract');
 });
 
+test('uses the PMC cloud PDF when the PMC page itself is blocked',async()=>{
+ const body=new Uint8Array([37,80,68,70,45,49,46,55,10]);
+ const result=await downloadOpenAccessPdf({pmcid:'PMC13668765',doi:'10.1002/advs.78124',title:'Cloud paper'},{fetchImpl:async url=>{
+  if(url.hostname==='www.ebi.ac.uk')return new Response(JSON.stringify({resultList:{result:[]}}),{headers:{'content-type':'application/json'}});
+  if(url.hostname==='api.openalex.org')return new Response(JSON.stringify({results:[]}),{headers:{'content-type':'application/json'}});
+  if(url.hostname==='api.crossref.org')return new Response(JSON.stringify({message:{}}),{headers:{'content-type':'application/json'}});
+  if(url.hostname==='pmc-oa-opendata.s3.amazonaws.com'&&url.searchParams.get('list-type'))return new Response('<ListBucketResult><Contents><Key>PMC13668765.1/PMC13668765.1.pdf</Key></Contents></ListBucketResult>',{headers:{'content-type':'application/xml'}});
+  if(url.hostname==='pmc-oa-opendata.s3.amazonaws.com')return new Response(body,{headers:{'content-type':'application/octet-stream'}});
+  return new Response('blocked',{status:403});
+ }});
+ assert.equal(result.bytes.length,body.length);
+ assert.equal(result.filename,'Cloud paper.pdf');
+});
+
 test('refuses a non-https or private open-access target',async()=>{
  const result=await downloadOpenAccessPdf({doi:'10.1234/x',title:'Paper'},{fetchImpl:async()=>new Response(JSON.stringify({results:[{best_oa_location:{pdf_url:'http://127.0.0.1/paper.pdf'}}]}),{headers:{'content-type':'application/json'}})});
  assert.equal(result,null);
