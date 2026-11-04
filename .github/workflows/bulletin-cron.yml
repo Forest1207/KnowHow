@@ -1,0 +1,22 @@
+name: Daily bulletin
+
+on:
+  schedule:
+    # 22:00 UTC = 07:00 Asia/Tokyo
+    - cron: "0 22 * * *"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger daily bulletin sync
+        env:
+          BULLETIN_URL: ${{ secrets.BULLETIN_URL }}
+          BULLETIN_SECRET: ${{ secrets.BULLETIN_CRON_SECRET }}
+        run: |
+          test -n "$BULLETIN_URL"
+          test -n "$BULLETIN_SECRET"
+          curl --fail-with-body --silent --show-error \
+            -X POST "$BULLETIN_URL/api/cron/bulletin" \
+            -H "Authorization: Bearer $BULLETIN_SECRET"
