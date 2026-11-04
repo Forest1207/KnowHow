@@ -4380,7 +4380,20 @@ body[data-view=notes] #content {
   text-decoration: line-through;
 }
 
+.note-image-wrap {
+  display: block;
+  margin: 10px 0;
+}
+
 .note-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  background: var(--soft);
+}
+
+.note-image-fallback {
   padding: 1px 6px;
   border-radius: 4px;
   background: var(--soft);
