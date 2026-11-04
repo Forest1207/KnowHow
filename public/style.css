@@ -5539,3 +5539,74 @@ body[data-view=library] .collection-trash-row .library-glyph {
 .identifier-abstract{font-size:12px;color:var(--muted);line-height:1.55;margin:4px 0 0}
 .identifier-oa{display:inline-block;margin-top:5px;padding:2px 7px;border-radius:5px;background:#1a7f3714;color:#1a7f37;font-size:11px}
 .identifier-form input{width:auto}
+
+/* Zotero reference: a continuous, flat inspector and a persistent section rail. */
+body[data-view=library] #content{grid-template-columns:minmax(0,1fr) minmax(300px,31%)}
+.library-workspace>.library-inspector,
+.library-workspace>.library-inspector:has(>.library-section-index){display:grid;grid-template-columns:minmax(0,1fr) 36px;column-gap:8px;margin:0;height:100%;padding:0!important;border:0;border-radius:0;background:var(--side);box-shadow:none;overflow:hidden}
+.library-inspector-content{height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 0 20px 12px}
+.library-inspector>.library-section-index{position:sticky;align-self:stretch;top:0;width:36px;height:100%;min-height:0;padding:0 3px;gap:7px;background:var(--side);overflow-y:auto;overscroll-behavior:contain}
+.library-section-index button{width:29px;min-height:31px;flex:0 0 31px;border:0;background:none;border-radius:4px;padding:3px}
+.library-section-index button:hover:not(:disabled),.library-section-index button:focus-visible{background:var(--selected)}
+.library-section-index button:disabled{opacity:.55;cursor:default}
+.library-section-index .library-pane-toggle{min-height:59px;flex-basis:59px;margin-bottom:2px;border-bottom:1px solid var(--line);border-radius:0}
+.library-section-index .library-pane-toggle .library-glyph{color:var(--muted)}
+.library-inspector-empty{display:grid;place-items:center;min-height:100%;padding:0 10px;text-align:center;color:var(--ink);font-size:14px}
+.library-record-heading{font-size:15px;font-weight:650}
+.library-info-section>summary{min-height:42px;height:auto;padding:10px 0;font-size:14px;line-height:1.5}
+.library-info-section>summary>.library-glyph{width:22px;height:22px}
+.library-glyph-info{color:#7198e4}.library-glyph-abstract{color:#8bb9ec}.library-glyph-note{color:#eeb154}
+.library-glyph-library{color:#65b0c7}.library-glyph-references{color:var(--muted)}
+.library-attachment-information>summary{font-size:15px;font-weight:650}
+.library-file-thumbnail{margin:0 0 18px;min-height:120px;background:var(--bg);border-radius:6px}
+.library-file-thumbnail .attachment-thumbnail{display:block;width:100%;padding:0;border:0;border-radius:6px;overflow:hidden}
+.library-file-thumbnail canvas{display:block;width:100%;height:auto}
+.library-inspector .library-attachment-metadata{grid-template-columns:max-content minmax(0,1fr);font-size:14px;line-height:1.5;gap:9px 12px;margin:0;padding:0 0 14px}
+.library-attachment-metadata dt{font-weight:400;align-self:start}.library-attachment-metadata dd{min-width:0;overflow-wrap:anywhere}
+.library-attachment-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:0 0 9px}
+.library-attachment-actions .text-btn{padding:2px 0;font-size:12px}
+.library-file-facts{margin-bottom:10px;color:var(--muted);font-size:12px}.library-file-facts>summary{cursor:pointer;padding:3px 0}.library-file-facts .metadata{margin:8px 0 0;padding:0;font-size:12px}
+.library-section-add{margin-left:auto;background:none;border:0;padding:0 2px;color:var(--muted);font-size:22px;line-height:1;min-width:24px;min-height:24px;font-weight:300}
+.library-section-add:hover{color:var(--ink);background:var(--selected)}
+.library-info-section>summary:has(.library-section-add):after{margin-left:6px}
+.library-section-value{margin:0 0 10px;padding-left:28px;font-size:13px;overflow-wrap:anywhere}
+.library-info-section>.hint{font-size:12px;margin:0 0 12px;padding-left:28px}
+.library-reference-empty{color:var(--muted)}
+.library-parent-return{max-width:100%;margin-top:12px;padding:0;font-size:12px;text-align:left;overflow-wrap:anywhere}
+.library-attachment-url{font-size:13px;overflow-wrap:anywhere}
+.library-table th:last-child>.library-glyph{color:var(--muted)}
+:root[data-theme=dark] .library-workspace>.library-inspector{box-shadow:none}
+@media(min-width:761px){
+ body[data-view=library] #content[data-inspector-collapsed=true]{grid-template-columns:minmax(0,1fr) 36px}
+ #content[data-inspector-collapsed=true] .library-workspace>.library-inspector{grid-template-columns:36px;column-gap:0}
+ #content[data-inspector-collapsed=true] .library-inspector-content{display:none}
+ #content[data-inspector-collapsed=true] .library-inspector>.library-section-index{grid-column:1}
+ .library-workspace>.list .library-empty>p{display:none}
+}
+@media(max-width:1000px) and (min-width:761px){body[data-view=library] #content{grid-template-columns:minmax(0,1fr) 300px}}
+@media(max-width:760px){
+ .library-workspace[data-selected=false]>.library-inspector:has(>.library-section-index){display:none}
+ .library-workspace>.library-inspector,.library-workspace>.library-inspector:has(>.library-section-index){height:auto;min-height:calc(100dvh - 100px);margin:0;overflow:visible}
+ .library-inspector-content{height:auto;overflow:visible;padding-bottom:24px}
+ .library-inspector>.library-section-index{height:calc(100dvh - 64px);top:64px}
+ .library-section-index .library-pane-toggle{display:none}
+ .library-section-index{padding-top:8px!important}
+}
+.library-inspector .library-record-heading{font-size:15px;letter-spacing:0;font-weight:650}
+:root:not([data-theme=dark]) body[data-view=library]{--side:#f2f2f2}
+/* Match the reference's larger navigation glyphs and balanced tree rows. */
+body[data-view=library] .collection-tree-row{min-height:clamp(34px,2.1vw,43px);padding-right:10px}
+body[data-view=library] .collection-tree-row .collection{height:clamp(34px,2.1vw,43px);font-size:clamp(14px,1vw,20px);gap:8px}
+body[data-view=library] .collection-tree-row .library-glyph{width:26px;height:28px;flex:0 0 26px}
+body[data-view=library] .collection-tree-row .library-glyph svg{width:24px;height:24px;stroke-width:1.45}
+body[data-view=library] .collection-count{font-size:inherit}
+body[data-view=library] .collection-label{gap:6px}
+body[data-view=library] .collection-toggle,body[data-view=library] .collection-toggle-spacer{flex-basis:16px;width:16px}
+body[data-view=library] .collection-toggle svg{width:12px;height:12px}
+body[data-view=library] .side-tools .icon-button{width:32px;height:34px}
+body[data-view=library] .side-tools .icon-button svg{width:24px;height:24px}
+body[data-view=library] .collection-tree-row.active{background:#3f73e8;color:white}
+body[data-view=library] .collection-tree-row.active .library-glyph,
+body[data-view=library] .collection-tree-row.active .collection-toggle,
+body[data-view=library] .collection-tree-row.active .collection-count{color:inherit}
+:root[data-theme=dark] body[data-view=library] .collection-tree-row.active{background:#2e55a6}

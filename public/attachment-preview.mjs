@@ -79,7 +79,7 @@ export function mountAttachmentInfo(host,attachment,options={}){
  const canvas=node('canvas');canvas.setAttribute('aria-label','附件首页缩略图');const status=node('span','正在载入首页…','attachment-thumbnail-status');status.setAttribute('role','status');frame.append(canvas,status);host.append(frame);
  const resource=makeResource(attachment,options);let disposed=false,renderTask=null;
  const dispose=()=>{if(disposed)return;disposed=true;clearTimeout(timer);renderTask?.cancel();resource.close();canvas.width=canvas.height=0;frame.remove();thumbnails.delete(dispose)};
- const fail=message=>{if(disposed)return;clearTimeout(timer);renderTask?.cancel();resource.close();canvas.width=canvas.height=0;status.textContent=message;status.setAttribute('role','alert')};
+ const fail=message=>{if(disposed)return;clearTimeout(timer);renderTask?.cancel();resource.close();canvas.width=canvas.height=0;status.textContent=message;status.setAttribute('role','alert');options.onError?.(message)};
  const timer=setTimeout(()=>fail('首页预览超时，点击打开重试'),30000);thumbnails.add(dispose);
  frame.onclick=()=>{if(!disposed)(options.onOpen||(()=>openPreview(attachment,options)))()};
  void resource.ready.then(async r=>{

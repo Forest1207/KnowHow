@@ -59,3 +59,4 @@ test('reader opens in a macOS-style window with traffic lights and the file titl
  await openPreview({id:'window',name:'window.pdf'},options);assert.equal(shell.hidden,false);
  closePreview();
 });
+test('thumbnail errors report unread metadata and never report fabricated pages',async()=>{const body=dom(),host=new Node('div');body.append(host);const {mountAttachmentInfo}=await import('./ui/attachment-preview.mjs');let failure='',metadata=0;const dispose=mountAttachmentInfo(host,{id:'broken',name:'broken.pdf'},{userId:'alice',fetcher:async()=>new Response('not a PDF'),onError:message=>failure=message,onMetadata:()=>metadata++});await new Promise(r=>setTimeout(r,0));assert.match(failure,/仅支持有效/);assert.equal(metadata,0);dispose()});
