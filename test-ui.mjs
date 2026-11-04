@@ -370,3 +370,21 @@ test('malformed optional reading data retains the original text fallback',()=>{
   assert.equal(f.roots.get('content').textContent,raw);
  }
 });
+
+test('attachment deletion confirms trash behavior, binds revision and clears pre-delete undo history',async()=>{
+ const f=fixture();f.run(`sessionUser={id:'alice'};revision=7;state.items[0].attachments=[{id:'pdf',name:'test.pdf'}];libraryUndoStack=[{state:clone(state)}];globalThis.requests=[];globalThis.confirms=[];globalThis.confirm=message=>{confirms.push(message);return true};globalThis.server=clone(state);server.items[0].attachments=[];server.items.unshift({id:'trashed-file',title:'test.pdf',type:'attachment',deletedAt:'2026-01-01T00:00:00Z',attachments:[{id:'pdf',name:'test.pdf'}],collectionIds:[],tags:[],links:[]});globalThis.fetch=async(path,options={})=>{requests.push({path,body:options.body?JSON.parse(options.body):null});return {ok:true,status:200,json:async()=>({state:server,revision:8,trashedItemId:'trashed-file'})}}`);
+ assert.equal(await f.run('deleteLibraryAttachment(state.items[0],state.items[0].attachments[0])'),true);
+ assert.match(f.run('confirms[0]'),/回收站/);assert.match(f.run('confirms[0]'),/独立文件/);
+ assert.equal(f.run('JSON.stringify(requests[0])'),JSON.stringify({path:'/api/attachments/delete',body:{attachmentId:'pdf',itemId:'a',revision:7}}));
+ assert.equal(f.run('requests[1].path'),'/api/state');assert.equal(f.run('libraryUndoStack.length'),0);assert.equal(f.run('revision'),8);assert.match(f.roots.get('notice').textContent,/附件已移到回收站/);
+});
+test('cancelled or invalidated attachment trash confirmation makes no request',async()=>{
+ for(const action of ['return false','revision++;return true',"sessionUser={id:'bob'};return true",'sessionExpired=true;return true']){
+  const f=fixture();f.run(`sessionUser={id:'alice'};state.items[0].attachments=[{id:'pdf',name:'test.pdf'}];globalThis.requests=[];globalThis.confirm=()=>{${action}};globalThis.fetch=async(...args)=>{requests.push(args);throw Error('must not run')}`);
+  assert.equal(await f.run('deleteLibraryAttachment(state.items[0],state.items[0].attachments[0])'),false);assert.equal(f.run('requests.length'),0);assert.equal(f.run('state.items[0].attachments.length'),1);
+ }
+});
+test('failed attachment trash preserves UI state and retires pre-attempt undo history',async()=>{
+ const f=fixture();f.run(`sessionUser={id:'alice'};state.items[0].attachments=[{id:'pdf',name:'test.pdf'}];libraryUndoStack=[{state:clone(state)}];globalThis.confirm=()=>true;globalThis.before=JSON.stringify(state);globalThis.fetch=async()=>({ok:false,status:409,json:async()=>({error:'资料库已变化'})})`);
+ assert.equal(await f.run('deleteLibraryAttachment(state.items[0],state.items[0].attachments[0])'),false);assert.equal(f.run('JSON.stringify(state)'),f.run('before'));assert.equal(f.run('libraryUndoStack.length'),0);assert.equal(f.run('busy'),false);
+});

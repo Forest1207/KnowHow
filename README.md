@@ -83,3 +83,5 @@ Collection copy duplicates hierarchy and memberships. Deleting a collection keep
 Library rows can be dragged in the sidebar. Dropping an item on a collection files it there (Shift moves it); dropping it on **我的文库** unfiles it. Collections can be dragged onto another collection or the root. An attachment can be dragged onto another item. Items dropped on **回收站** (or removed with Delete) are hidden until restored; **彻底删除** and **清空回收站** remove them with their unshared attachments. Right-click records, attachments or **回收站** for their actions; the menus also open with Shift+F10 or the Menu key.
 
 Attachment upload uses a Finder-like **最近使用** panel: selecting a recent attachment opens it, and **+** or a drop adds a local file.
+
+附件菜单的“移到回收站”保留文件，恢复后作为独立文件，可通过“更改所属条目”归档。回收站中的“彻底删除”与“清空回收站”才清理未共用的附件。

@@ -35,7 +35,21 @@ function expireSession(){clearWebReader();globalThis.clearTimeout?.(noteTimer);c
 async function checkSession(){const d=await api('/api/session',{},true);if(!d.user?.id)throw Error('无法确认登录状态');if(sessionUser&&sessionUser.id!==d.user.id){expireSession();throw Error('登录账号已变化，请重新打开页面后继续')}sessionUser=d.user;sessionExpired=false;const banner=$('#sessionNotice');if(banner)banner.hidden=true;for(const [id,value] of [['accountName',d.user.displayName],['accountLabel',d.user.displayName],['accountEmail',d.user.email],['settingsAccountName',d.user.displayName],['settingsAccountEmail',d.user.email],['accountMethod',d.user.method==='password'?'邮箱和密码':'ChatGPT'],['accountRole',d.user.role==='owner'?'所有者':'成员']]){const node=$('#'+id);if(node)node.textContent=value||'—'}for(const id of ['openInvitations','ownerInvitationRow']){const node=$('#'+id);if(node)node.hidden=d.user.role!=='owner'}clearPendingInvite();return d.user}
 async function api(path,options={},sessionCheck=false){if(sessionExpired&&!sessionCheck)throw Error('登录已失效。请先复制未保存的内容，再重新登录。');let r;try{r=await fetch(path,{...options,credentials:'same-origin',redirect:'manual',headers:{...(options.body instanceof File?{}:{'Content-Type':'application/json'}),...options.headers,...(sessionUser?{'X-PKM-User':sessionUser.id}:{})}})}catch{throw Error('无法连接云端。请检查网络后重试；当前操作没有保存。')}if(r.status===401||r.type==='opaqueredirect'||(r.status>=300&&r.status<400)){expireSession();throw Error('登录已失效。请先复制未保存的内容，再重新登录。')}let d;try{d=await r.json()}catch{throw Error('云端返回了无法识别的响应；请刷新核实后重试。')}if(r.status===403&&d.code==='invitation_required'){expireSession();throw Error('此账户的访问权限已失效。请先复制未保存的内容，再重新登录。')}if(d.code==='account_changed'){expireSession();throw Error('登录账号已变化，请先复制未保存的内容，再重新打开页面。')}if(!r.ok&&/^\/api\/account\/link-(password|chatgpt)$/.test(path))throw Error(d.error||d.message||'关联未完成，请刷新登录方式后重试');if(r.status===409&&path==='/api/state')throw Object.assign(Error('云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'),{status:409});if(!r.ok)throw Error(r.status===403?'当前账号无权访问，或请求被安全校验拒绝。':r.status===409?((path==='/api/search'||path==='/api/ai'||path==='/api/ai/template')?(d.error||d.message||'数据已更新，请刷新核实'):'云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'):d.error||d.message||`请求失败（${r.status}）`);return d}
 let libraryUndoStack=[],libraryUndoBusy=false,libraryClipboard=null;
-async function mutate(next,message='已保存到云端'){if(busy||!state)return;const snapshot=libraryUndoBusy?null:{state:clone(state),revision};if(snapshot){libraryUndoStack.push(snapshot);if(libraryUndoStack.length>30)libraryUndoStack.shift()}lock(true);try{const d=await api('/api/state',{method:'PUT',body:JSON.stringify({state:next,revision})});if(!d.state||d.revision===undefined)throw Error('云端保存响应不完整，请刷新核实。');const verified=await api('/api/state');if(verified.revision!==d.revision||JSON.stringify(verified.state)!==JSON.stringify(d.state))throw Error('保存已提交，但云端读回与保存结果不一致。请刷新核实后继续。');state=verified.state;revision=verified.revision;render();notify(message);return true}catch(e){if(snapshot&&libraryUndoStack.at(-1)===snapshot)libraryUndoStack.pop();notify(e.message,true);return false}finally{lock(false)}}
+async function mutate(next,message='已保存到云端'){
+ if(busy||sessionExpired||!state)return false;
+ const owner=sessionUser?.id,expectedRevision=revision;
+ const previous=libraryUndoStack.at(-1);
+ if(!libraryUndoBusy&&previous&&(previous.afterRevision!==revision||previous.owner!==owner))libraryUndoStack=[];
+ const snapshot=libraryUndoBusy?null:{state:clone(state),revision,owner};
+ lock(true);
+ try{
+  const d=await api('/api/state',{method:'PUT',body:JSON.stringify({state:next,revision:expectedRevision})});
+  const verified=await verifyLibraryMutation(d,owner);
+  state=verified.state;revision=verified.revision;
+  if(snapshot){snapshot.afterRevision=revision;libraryUndoStack.push(snapshot);if(libraryUndoStack.length>30)libraryUndoStack.shift()}
+  render();notify(message);return true;
+ }catch(e){libraryUndoStack=[];notify(e.status===409?e.message:'保存结果尚未核实，请刷新资料库后查看。',true);return false}finally{lock(false)}
+}
 async function init(){clearMessages();lock(true);try{await checkSession();const d=await api('/api/state');if(!d.state||d.revision===undefined)throw Error('无法读取有效云端资料库');state=d.state;revision=d.revision;pendingAttachmentCleanup=Number.isInteger(d.cleanupPending)&&d.cleanupPending>=0?d.cleanupPending:d.cleanupPending===null?-1:0;$('#cloudBadge').textContent='已连接';restoreReading();render()}catch(e){$('#cloudBadge').textContent='未连接';notify(e.message,true);const p=el('div','panel');append(p,el('h2','','暂时无法打开云端资料库'),btn('重新连接',init));$('#content').replaceChildren(p)}finally{lock(false)}if(state&&!sessionExpired)await handleAccountLinkReturn()}
 let collectionMenu=null,collectionMenuReturn=null,libraryCollectionsFolded=false;const foldedCollections=new Set();
 function collectionTreeRows(includeFolded=false){const rows=[],children=new Map();for(const c of state.collections){const key=c.parentId||null;if(!children.has(key))children.set(key,[]);children.get(key).push(c)}const visit=(parentId,depth)=>{for(const c of children.get(parentId)||[]){rows.push({...c,depth});if(includeFolded||!foldedCollections.has(c.id))visit(c.id,depth+1)}};visit(null,0);return rows}
@@ -113,7 +127,7 @@ function openLibraryItemContext(event,id,attachmentId=null){
  entries.push({label:'在文献库中显示',icon:'library',action:()=>{collection=item.deletedAt?TRASH:'all';query='';tag='';selected=id;selectedAttachment=null;render()}});
  if(item.deletedAt){entries.push(null,{label:attachment?'恢复所属条目':'恢复条目',icon:'restore',action:()=>restoreLibraryItem(id)},{label:attachment?'彻底删除所属条目…':'彻底删除条目…',icon:'trash',danger:true,action:()=>purgeLibraryItems([id])})}
  else{
-  if(attachment)entries.push(null,{label:'更改所属条目…',icon:'move',disabled:!liveItems().some(x=>x.id!==id),action:()=>chooseAttachmentParent(item,attachment)},{label:'删除附件…',icon:'trash',danger:true,action:()=>deleteLibraryAttachment(item,attachment)});
+  if(attachment)entries.push(null,{label:'更改所属条目…',icon:'move',disabled:!liveItems().some(x=>x.id!==id),action:()=>chooseAttachmentParent(item,attachment)},{label:'移到回收站…',icon:'trash',danger:true,action:()=>deleteLibraryAttachment(item,attachment)});
   entries.push(null,{label:'编辑笔记',icon:'note',action:()=>openAttachmentParentSection(item,'笔记','note')});
   const collections=libraryItemCollections(item);if(collections.length)entries.push({label:'添加到分类',icon:'folder-add',children:collections});
   const current=state.collections.find(c=>c.id===collection);if(current)entries.push({label:'从“'+current.name+'”中移除',icon:'folder-remove',action:()=>updateLibraryItem(id,x=>{x.collectionIds=x.collectionIds.filter(c=>c!==current.id)},'已移出当前分类')});
@@ -211,20 +225,44 @@ function libraryDropTarget(node,target){
 }
 function updateLibraryItem(id,change,message){if(busy||!state)return false;const next=clone(state),item=next.items.find(x=>x.id===id);if(!item)return false;change(item);return mutate(next,message)}
 function trashLibraryItem(id){return updateLibraryItem(id,x=>{x.deletedAt=new Date().toISOString()},'已移到回收站，可在回收站恢复')}
-function copyLibrarySelection(cut=false){if(busy||!state)return false;const item=state.items.find(x=>x.id===selected);if(!item)return false;libraryClipboard={item:clone(item),cut};notify(cut?'已剪切，按 Ctrl+V 粘贴':'已复制，按 Ctrl+V 粘贴');if(cut)void trashLibraryItem(item.id);return true}
+function copyLibrarySelection(cut=false){
+ if(busy||sessionExpired||!state)return false;
+ const item=state.items.find(x=>x.id===selected);if(!item)return false;
+ libraryClipboard={item:clone(item),cut,owner:sessionUser?.id,fromCollection:collection};
+ notify(cut?'已剪切，按 Ctrl+V 移动':'已复制，按 Ctrl+V 粘贴');return true
+}
 async function pasteLibraryClipboard(){
- if(busy||!state||!libraryClipboard)return false;
- const item=clone(libraryClipboard.item);item.id=uid();item.title=(item.title||'未命名条目')+(libraryClipboard.cut?'':' 副本');
- item.collectionIds=collection!=='all'&&collection!==TRASH?[collection]:[];item.attachments=[];item.versions=[];delete item.deletedAt;
+ if(busy||sessionExpired||!state||!libraryClipboard)return false;
+ const clipboard=libraryClipboard;
+ if(clipboard.owner!==sessionUser?.id){libraryClipboard=null;notify('账号已变化，请重新复制或剪切',true);return false}
+ if(collection===TRASH){notify('请在文库或收藏集中粘贴',true);return false}
+ if(collection!=='all'&&!state.collections.some(x=>x.id===collection)){notify('收藏集不存在',true);return false}
+ if(clipboard.cut){
+  const next=clone(state),item=next.items.find(x=>x.id===clipboard.item.id);
+  if(!item||Boolean(item.deletedAt)!==Boolean(clipboard.item.deletedAt)){notify('条目状态已变化，请重新剪切',true);return false}
+  const source=clipboard.fromCollection;
+  item.collectionIds=(item.collectionIds||[]).filter(id=>source==='all'||source===TRASH||source===collection||id!==source);
+  if(collection!=='all'&&!item.collectionIds.includes(collection))item.collectionIds.push(collection);
+  delete item.deletedAt;
+  if(JSON.stringify(next)===JSON.stringify(state)){libraryClipboard=null;notify('条目已在当前位置');return true}
+  if(await mutate(next,'已移动')){if(libraryClipboard===clipboard)libraryClipboard=null;selected=item.id;selectedAttachment=null;render();return true}return false
+ }
+ const item=clone(clipboard.item);item.id=uid();item.title=(item.title||'未命名条目')+' 副本';
+ item.collectionIds=collection!=='all'?[collection]:[];item.attachments=[];item.versions=[];delete item.deletedAt;
  item.provenance={source:'manual',retrievedAt:new Date().toISOString()};item.ai={status:'not_connected'};
- const next=clone(state);next.items.unshift(item);selected=item.id;selectedAttachment=null;
- if(await mutate(next,'已粘贴')){libraryClipboard.cut=false;notify('已粘贴');return true}return false
+ const next=clone(state);next.items.unshift(item);
+ if(await mutate(next,'已粘贴')){selected=item.id;selectedAttachment=null;render();return true}return false
 }
 async function undoLibraryChange(){
- if(busy||!libraryUndoStack.length)return false;
- const snapshot=libraryUndoStack.pop();libraryUndoBusy=true;
- const ok=await mutate(snapshot.state,'已撤销上一步');libraryUndoBusy=false;
- if(!ok)libraryUndoStack.push(snapshot);return ok
+ if(busy||sessionExpired||!libraryUndoStack.length)return false;
+ const snapshot=libraryUndoStack.at(-1);
+ if(snapshot.afterRevision!==revision||snapshot.owner!==sessionUser?.id){libraryUndoStack=[];notify('资料或账号已变化，撤销记录已清除',true);return false}
+ libraryUndoStack.pop();libraryUndoBusy=true;
+ try{
+  const ok=await mutate(snapshot.state,'已撤销上一步');
+  if(ok&&libraryUndoStack.length)libraryUndoStack.at(-1).afterRevision=revision;
+  return ok;
+ }finally{libraryUndoBusy=false}
 }
 function restoreLibraryItem(id){return updateLibraryItem(id,x=>{delete x.deletedAt},'已恢复')}
 async function purgeLibraryItems(ids){
@@ -247,13 +285,15 @@ async function purgeLibraryItems(ids){
 async function moveLibraryAttachment(attachmentId,fromItemId,toItemId){if(busy||sessionExpired||!state)return false;const owner=sessionUser?.id,target=state.items.find(x=>x.id===toItemId);lock(true);try{const result=await api('/api/attachments/move',{method:'POST',body:JSON.stringify({attachmentId,fromItemId,toItemId,revision})});if(sessionExpired||sessionUser?.id!==owner)return false;const verified=await verifyLibraryMutation(result,owner);state=verified.state;revision=verified.revision;if(selectedAttachment===attachmentId)selected=toItemId;render();notify('附件已移到“'+(target?.title||'未命名条目')+'”');return true}catch(e){notify(e.message,true);return false}finally{lock(false)}}
 async function deleteLibraryAttachment(item,attachment){
  if(busy||sessionExpired||!state)return false;
- if(!confirm('删除附件“'+(attachment.name||attachment.filename||'附件')+'”？'))return false;
- const owner=sessionUser?.id;lock(true);
+ const owner=sessionUser?.id,expectedRevision=revision;
+ if(!confirm('将附件“'+(attachment.name||attachment.filename||'附件')+'”移到回收站？恢复后作为独立文件。'))return false;
+ if(sessionExpired||sessionUser?.id!==owner||revision!==expectedRevision)return false;
+ libraryUndoStack=[];lock(true);
  try{
-  const result=await api('/api/attachments/delete',{method:'POST',body:JSON.stringify({attachmentId:attachment.id,itemId:item.id})});
+  const result=await api('/api/attachments/delete',{method:'POST',body:JSON.stringify({attachmentId:attachment.id,itemId:item.id,revision:expectedRevision})});
   if(sessionExpired||sessionUser?.id!==owner)return false;
-  const verified=await verifyLibraryMutation(result,owner);state=verified.state;revision=verified.revision;selected=item.id;selectedAttachment=null;render();notify('附件已删除');return true;
- }catch(e){notify(e.message,true);return false}finally{lock(false)}
+  const verified=await verifyLibraryMutation(result,owner);state=verified.state;revision=verified.revision;selected=item.id;selectedAttachment=null;render();notify('附件已移到回收站');return true;
+ }catch(e){notify('附件移动结果尚未核实，请刷新资料库后查看回收站。',true);return false}finally{lock(false)}
 }
 function title(name,sub,action){return append(el('div','titleline'),el('h1','',name),action)}
 function empty(){return el('div','empty')}
