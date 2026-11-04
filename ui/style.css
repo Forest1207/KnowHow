@@ -6193,3 +6193,10 @@ body[data-view=library] .collection-label,body[data-view=library] .collection-na
 .canvas-mini-node.selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 25%,transparent)}
 .canvas-mini-group{position:absolute;border:1px dashed color-mix(in srgb,var(--accent) 45%,transparent);border-radius:2px;background:color-mix(in srgb,var(--accent) 4%,transparent)}
 @media(max-width:700px){.canvas-minimap{display:none}}
+
+body[data-view=map] main{height:100dvh;min-height:0;padding:0;overflow:hidden}
+body[data-view=map] #content{width:100%;max-width:none;height:100dvh;padding:10px 16px 0;box-sizing:border-box;overflow:hidden}
+body[data-view=map] .canvas-topbar{margin-top:0}
+body[data-view=map] .canvas-viewport{height:calc(100dvh - 190px);min-height:420px}
+.canvas-minimap{left:auto;right:82px;bottom:86px;width:160px;height:100px}
+@media(max-width:760px){body[data-view=map] main{height:auto;overflow:visible}body[data-view=map] #content{height:auto;padding:8px 10px 0;overflow:visible}body[data-view=map] .canvas-viewport{height:62vh;min-height:380px}}
