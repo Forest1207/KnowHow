@@ -5600,3 +5600,6 @@ body[data-view=library] .collection-tree-row.active .collection-count{color:inhe
 .library-context-submenu{position:fixed;max-height:calc(100dvh - 16px);overflow:auto}
 .library-context-submenu[hidden]{display:none}
 body[data-view=library] .collection-label,body[data-view=library] .collection-name{text-align:left}
+
+.identifier-actions{display:flex;align-items:center;gap:10px;margin-top:8px}
+.identifier-actions a{font-size:12px;color:var(--muted)}

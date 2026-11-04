@@ -770,7 +770,7 @@ function libraryIdentifierMenu(){
    const found=await api('/api/identifiers/lookup',{method:'POST',body:JSON.stringify({identifier:input.value.trim()})});
    if(sessionExpired||sessionUser?.id!==owner||request!==generation)return;
    status.textContent=found.candidates.length?found.source+' · '+found.candidates.length+' 条结果':'没有找到匹配文献';
-   for(const candidate of found.candidates){const card=el('div','identifier-result');card.append(el('strong','',candidate.title),el('p','hint',[candidate.authors,candidate.date].filter(Boolean).join(' · ')),btn('添加到文库',async()=>{if(await addIdentifierCandidate(candidate,owner)){menu.open=false;generation++}},'outline'));results.append(card)}
+   for(const candidate of found.candidates){const card=el('div','identifier-result');card.append(el('strong','',candidate.title),el('p','hint',[candidate.authors,candidate.date].filter(Boolean).join(' · ')));if(candidate.abstract)card.append(el('p','identifier-abstract',candidate.abstract.slice(0,240)+(candidate.abstract.length>240?'…':'')));if(candidate.oa||candidate.pdfUrl)card.append(el('span','identifier-oa','开放获取'));const actions=el('div','identifier-actions'),original=candidate.url||(candidate.doi?'https://doi.org/'+candidate.doi:'');actions.append(btn(candidate.oa||candidate.pdfUrl?'添加并下载全文':'添加到文库',async()=>{if(await addIdentifierCandidate(candidate,owner)){menu.open=false;generation++}},'outline'));if(original)actions.append(link('打开原文',original));if(candidate.pdfUrl&&candidate.pdfUrl!==original)actions.append(link('打开 PDF',candidate.pdfUrl));card.append(actions);results.append(card)}
   }catch(e){if(request===generation)status.textContent=e.message}finally{lock(false)}
  };
  form.onsubmit=event=>{event.preventDefault();lookup()};

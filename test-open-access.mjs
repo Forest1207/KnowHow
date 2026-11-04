@@ -51,6 +51,13 @@ test('falls back to the PLoS PDF when Europe PMC blocks the download',async()=>{
  assert.equal(result.filename,'Plague paper.pdf');
 });
 
+test('chooses the OA PMC record when Europe PMC also returns a non-OA PubMed duplicate',async()=>{
+ const result=await enrichIdentifierResult({candidates:[{doi:'10.1002/advs.78124'}]},{fetchImpl:async()=>new Response(JSON.stringify({resultList:{result:[{id:'42875686',source:'MED',pmid:'42875686',doi:'10.1002/advs.78124',isOpenAccess:'N',hasPDF:'N'},{id:'PMC13668765',source:'PMC',pmcid:'PMC13668765',isOpenAccess:'Y',hasPDF:'Y',abstractText:'An OA abstract',fullTextUrlList:{fullTextUrl:[{availabilityCode:'F',documentStyle:'pdf',url:'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC13668765/pdf/'}]}}]}}),{headers:{'content-type':'application/json'}})});
+ assert.equal(result.candidates[0].pmcid,'PMC13668765');
+ assert.equal(result.candidates[0].pdfUrl,'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC13668765/pdf/');
+ assert.equal(result.candidates[0].abstract,'An OA abstract');
+});
+
 test('refuses a non-https or private open-access target',async()=>{
  const result=await downloadOpenAccessPdf({doi:'10.1234/x',title:'Paper'},{fetchImpl:async()=>new Response(JSON.stringify({results:[{best_oa_location:{pdf_url:'http://127.0.0.1/paper.pdf'}}]}),{headers:{'content-type':'application/json'}})});
  assert.equal(result,null);
