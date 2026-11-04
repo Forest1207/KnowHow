@@ -3,6 +3,7 @@ import {purgeTrash,pendingTrashCleanup} from './trash-purge.mjs';
 import {beginWorkspaceOperation,assertWorkspaceOperation,endWorkspaceOperation} from './workspace-operations.mjs';
 import {handleResearchRequest} from './research-sessions.mjs';
 import {planResearch,runResearchSearch} from './research-search.mjs';
+import {plannerMessages,planFromReply,validateAIPlanRequest,fileText} from './research-ai.mjs';
 import {enrichCandidates,evidenceFetch,confirmCandidateType} from './literature-evidence.mjs';
 import {describeRequestTemplate,changeRequestTemplate,requestPreview} from './ai-request-template.mjs';
 import {describeTemplate,changeTemplate} from './ai-template.mjs';
@@ -10,7 +11,7 @@ import { discoveryState, stageCandidates } from './discovery.mjs';
 import { admitCandidates, dismissCandidates } from './library-admission.mjs';
 import { listProviders, saveProvider, activateProvider, invoke, secureStorage, diagnoseProvider, activeProviderForPreview } from './providers.mjs';
 import { env } from 'cloudflare:workers';
-import { prepareAnalysis, publicPreparation } from './ai-attachments.mjs';
+import { prepareAnalysis, publicPreparation, extractPDF } from './ai-attachments.mjs';
 import { reconcileManualItem, reviewPrompt, saveReview, invalidateAI } from './ai-result.mjs';
 import { authRoutes, identity, resolveMember, strictOrigin } from './auth';
 import { emptyState, validate, createLinkedAttachment } from './pkm.mjs';
@@ -49,6 +50,8 @@ export async function handle(request:Request){let operation:any=null;try{
  if(request.method!=='GET'&&request.method!=='HEAD')strictOrigin(request);
  if(request.method!=='GET'&&request.method!=='HEAD'&&!path.startsWith('/api/providers'))operation=await beginWorkspaceOperation(E.DB,owner);
  const write=(owner:string,state:any,revision:number)=>writeWorkspace(owner,state,revision,operation);
+ if(path==='/api/research/file-text'&&request.method==='POST'){if(Number(request.headers.get('content-length'))>20*1024*1024)error('文件超过 20 MB',413);let name='';try{name=decodeURIComponent(request.headers.get('x-filename')||'')}catch{error('文件名称无效')};return json(await fileText(await request.arrayBuffer(),name,extractPDF))}
+ if(path==='/api/research/ai-plan'&&request.method==='POST'){const b=validateAIPlanRequest(await body(request,60000));const provider=await activeProviderForPreview(E,owner);const reply=await invoke(E,owner,{id:provider.id,prompt:'',confirmed:true,expectedProviderId:provider.id,expectedBaseUrl:provider.base_url,expectedModel:provider.model,messages:plannerMessages(b.question,b),throttle:false});return json({plan:planFromReply(reply.result,b),model:reply.model})}
  if(path.startsWith('/api/research/'))return await handleResearchRequest({request,path,owner,db:E.DB,read,write,planResearch,runResearchSearch:async(plan:Parameters<typeof planResearch>[0])=>{await assertWorkspaceOperation(E.DB,operation);const result=await runResearchSearch(plan,{fetchText:async(url)=>new Response(await evidenceFetch(E.DB,new URL(url instanceof Request?url.url:String(url)))),crossrefFetch:(url,options)=>sharedCrossrefFetch(E.DB,url,options)});await assertWorkspaceOperation(E.DB,operation);return result}});
  if(path==='/api/web/frame'&&request.method==='GET')return json(await probeFrame(u.searchParams.get('url'),u.origin));
  if(path==='/api/identifiers/lookup'&&request.method==='POST'){const b=await body(request,2000);const result=await lookupIdentifier(E.DB,b.identifier,{enrich:true,openAlexApiKey:E.OPENALEX_API_KEY});await assertWorkspaceOperation(E.DB,operation);return json(result)}
