@@ -5628,3 +5628,12 @@ body[data-view=library] .collection-label,body[data-view=library] .collection-na
 .library-reference-detail{padding:0 0 10px 12px}
 .library-reference-abstract{max-height:180px;overflow:auto;font-size:12px;line-height:1.55;margin:6px 0}
 .library-reference-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+
+.top-journal-panel{margin-bottom:18px}
+.top-journal-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}
+.top-journal-status{margin:0 0 8px}
+.top-journal-list{display:grid;gap:8px;max-height:520px;overflow:auto}
+.top-journal-card{padding:10px 0;border-top:1px solid var(--line)}
+.top-journal-title{display:block;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.top-journal-card .hint{margin:3px 0}
+.top-journal-actions{display:flex;gap:8px;margin-top:5px}

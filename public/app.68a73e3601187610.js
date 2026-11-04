@@ -1263,7 +1263,44 @@ async function deleteResearchSession(id){
 async function loadResearchHistory(){if(researchPending||sessionExpired)return;const epoch=researchEpoch;try{const result=await api('/api/research/sessions');if(epoch!==researchEpoch)return;researchHistory=result.sessions||[];researchRefresh()}catch(error){if(epoch===researchEpoch){researchError=error.message;researchRefresh()}}}
 async function loadResearchSession(id){if(researchPending||sessionExpired)return;const epoch=++researchEpoch;researchPending=true;researchSetSession(null);researchRefresh();try{const result=await api('/api/research/sessions/'+encodeURIComponent(id));if(epoch!==researchEpoch)return;if(!result.session?.id||!Array.isArray(result.session.candidates))throw Error('临时结果已失效或不完整');researchSetSession(result.session);researchPlan=result.session.plan;researchQuestion=researchPlan.question||'';researchDraftBlocks=(researchPlan.blocks||[]).map(b=>b.join(' | ')).join('\n')}catch(error){if(epoch===researchEpoch)researchError=error.message}finally{if(epoch===researchEpoch){researchPending=false;researchRefresh()}}}
 
-function legacySubscriptions(p){p.append(append(el('div','panel-actions'),btn('＋ 新建检索',()=>subscriptionEditor(),'primary')));if(!state.subscriptions.length)p.append(empty('还没有检索配置',''));state.subscriptions.forEach(s=>{const c=el('article','panel subscription-card');append(c,el('h2','',s.name),el('p','',[s.journalIssn,s.query].filter(Boolean).join(' · ')));c.append(el('p','hint',`${s.fromDate||'不限'} 至 ${s.untilDate||'至今'}`));const a=el('div','panel-actions');append(a,btn(searchActionLabel(s),()=>runSearch(s.id),'primary'),btn('编辑配置',()=>subscriptionEditor(s)));c.append(a);p.append(c)});mountDiscovery(p)}
+const topJournalFields={cns:'CNS',bioinformatics:'生物信息学','medical-ai':'医学人工智能','computer-science':'计算机科学'};
+let topJournalField='bioinformatics',topJournalDays=30,topJournalLoading=false,topJournalResult=null,topJournalError='';
+function topJournalCandidateMeta(item){return [item.journal,item.date,item.authors].filter(Boolean).join(' · ')}
+function importTopJournalCandidate(candidate){
+ if(busy||sessionExpired||!state)return;
+ const doi=String(candidate.doi||'').toLowerCase(),duplicate=state.items.find(item=>doi&&String(item.doi||'').toLowerCase()===doi);
+ if(duplicate){selected=duplicate.id;selectedAttachment=null;render();notify('该文献已在资料库中');return}
+ const fieldLabel=topJournalFields[topJournalField]||topJournalField;
+ const item={id:uid(),title:candidate.title||'未命名文献',authors:String(candidate.authors||''),date:String(candidate.date||''),type:'journal-article',doi:String(candidate.doi||''),url:String(candidate.url||''),abstract:String(candidate.abstract||''),journal:String(candidate.journal||''),note:'',tags:[fieldLabel],collectionIds:collection!=='all'&&collection!==TRASH?[collection]:[],links:[],attachments:[],versions:[],provenance:{source:'top-journal',retrievedAt:new Date().toISOString()},ai:{status:'not_connected'}};
+ const next=clone(state);next.items.unshift(item);selected=item.id;selectedAttachment=null;void mutate(next,'已加入资料库');
+}
+function topJournalPanel(){
+ const section=el('section','panel top-journal-panel');section.append(el('h2','','领域顶刊最新'));
+ const toolbar=el('div','top-journal-toolbar'),field=el('select'),days=el('select'),refresh=btn('获取最新',()=>void loadTopJournals(),'primary');
+ field.setAttribute('aria-label','领域');for(const [key,label] of Object.entries(topJournalFields))field.add(new Option(label,key));field.value=topJournalField;
+ days.setAttribute('aria-label','时间范围');[7,30,90].forEach(value=>days.add(new Option(`最近 ${value} 天`,String(value))));days.value=String(topJournalDays);
+ refresh.disabled=topJournalLoading;field.disabled=topJournalLoading;days.disabled=topJournalLoading;
+ field.onchange=()=>{topJournalField=field.value;topJournalResult=null;topJournalError='';paint()};
+ days.onchange=()=>{topJournalDays=Number(days.value);topJournalResult=null;topJournalError='';paint()};
+ toolbar.append(field,days,refresh);section.append(toolbar);
+ const status=el('p','hint top-journal-status'),list=el('div','top-journal-list');section.append(status,list);
+ const paint=()=>{
+  refresh.disabled=topJournalLoading;field.disabled=topJournalLoading;days.disabled=topJournalLoading;list.replaceChildren();
+  if(topJournalLoading){status.textContent='正在获取领域顶刊最新文章…';return}
+  if(topJournalError){status.textContent=topJournalError;return}
+  if(!topJournalResult){status.textContent='选择领域和时间范围后获取最新文章';return}
+  status.textContent=`${topJournalResult.label||topJournalFields[topJournalField]} · ${topJournalResult.count||0} 条`+(topJournalResult.warnings?.length?` · ${topJournalResult.warnings.length} 个来源暂不可用`:'');
+  if(!topJournalResult.items?.length){list.append(el('p','hint','该时间范围内没有获取到文章'));return}
+  for(const candidate of topJournalResult.items){const card=el('article','top-journal-card');const title=el('strong','top-journal-title',candidate.title||'未命名');card.append(title,el('p','hint',topJournalCandidateMeta(candidate)));if(candidate.doi)card.append(link('DOI '+candidate.doi,candidate.url));const actions=el('div','top-journal-actions');const exists=state.items.some(item=>candidate.doi&&String(item.doi||'').toLowerCase()===String(candidate.doi).toLowerCase());actions.append(btn(exists?'已在资料库':'加入资料库',()=>exists?null:importTopJournalCandidate(candidate),exists?'text-btn':'outline'));card.append(actions);list.append(card)}
+ };
+ const loadTopJournals=async()=>{
+  if(topJournalLoading||busy||sessionExpired)return;topJournalLoading=true;topJournalError='';paint();
+  try{const result=await api('/api/top-journals/latest',{method:'POST',body:JSON.stringify({field:topJournalField,days:topJournalDays,rows:5})});if(sessionExpired)return;topJournalResult=result}
+  catch(error){topJournalError=error.message||'获取失败'}finally{topJournalLoading=false;paint()}
+ };
+ paint();return section
+}
+function legacySubscriptions(p){p.append(topJournalPanel());p.append(append(el('div','panel-actions'),btn('＋ 新建检索',()=>subscriptionEditor(),'primary')));if(!state.subscriptions.length)p.append(empty('还没有检索配置',''));state.subscriptions.forEach(s=>{const c=el('article','panel subscription-card');append(c,el('h2','',s.name),el('p','',[s.journalIssn,s.query].filter(Boolean).join(' · ')));c.append(el('p','hint',`${s.fromDate||'不限'} 至 ${s.untilDate||'至今'}`));const a=el('div','panel-actions');append(a,btn(searchActionLabel(s),()=>runSearch(s.id),'primary'),btn('编辑配置',()=>subscriptionEditor(s)));c.append(a);p.append(c)});mountDiscovery(p)}
 
 function subscriptionEditor(s=null){if(!state||busy)return;openEditor(s?'编辑检索':'新建检索',async f=>{const n=clone(state);const v={...(s||{}),id:s?.id||uid(),name:f.get('name').trim(),query:f.get('query').trim(),journalIssn:f.get('journalIssn').trim(),fromDate:f.get('fromDate'),untilDate:f.get('untilDate'),typePolicy:f.get('typePolicy'),cadence:f.get('cadence'),enabled:false,lastRun:s?.lastRun||null};if(!v.name||(!v.query&&!v.journalIssn))throw Error('请填写名称，以及关键词或期刊 ISSN');if(v.untilDate&&v.fromDate>v.untilDate)throw Error('结束日期不能早于起始日期');if(s)n.subscriptions[n.subscriptions.findIndex(x=>x.id===s.id)]=v;else n.subscriptions.push(v);if(await mutate(n)){selectDiscoverySource(v.id);$('#editor').close();render()}});field('name','名称',s?.name,'text',true).required=true;const presets=el('label','','期刊'),preset=el('select');preset.setAttribute('aria-label','期刊预设');[['自定义 / 不限',''],['Nature','0028-0836'],['Science','0036-8075']].forEach(([name,value])=>preset.add(new Option(name,value)));preset.value=['0028-0836','0036-8075'].includes(s?.journalIssn)?s.journalIssn:'';presets.append(preset);$('#fields').append(presets);const issn=field('journalIssn','ISSN',s?.journalIssn);preset.onchange=()=>{issn.value=preset.value};field('query','关键词',s?.query,'text',true);field('fromDate','起始日期',s?.fromDate||new Date(Date.now()-30*864e5).toISOString().slice(0,10),'date').required=true;field('untilDate','结束日期',s?.untilDate||'','date');const policyLabel=el('label','','文献范围'),policy=el('select');policy.name='typePolicy';policy.add(new Option('全部类型',''));policy.add(new Option('研究论文 / 综述','article_review'));policy.value=s?(s.typePolicy||''):'article_review';policyLabel.append(policy);$('#fields').append(policyLabel);const l=el('label','','计划频率（未连接）'),select=el('select');select.name='cadence';select.add(new Option('每天','daily'));select.add(new Option('每周','weekly'));select.value=s?.cadence||'weekly';l.append(select);$('#fields').append(l)}
 async function runSearch(id){
