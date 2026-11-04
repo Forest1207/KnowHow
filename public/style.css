@@ -3759,6 +3759,15 @@ body[data-view=web] header {
   background: var(--line);
 }
 
+.web-frame {
+  display: block;
+  width: 100%;
+  height: max(320px, calc(100dvh - 150px));
+  border: 0;
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+  background: #fff;
+}
+
 .web-empty {
   display: grid;
   place-content: center;

@@ -13,7 +13,7 @@ const modes={organize:{label:'资料库',views:['library']},topics:{label:'知�
 const modeOf=v=>Object.keys(modes).find(m=>modes[m].views.includes(v))||'organize',modeViews={};
 function setMode(m){if(!modes[m]||busy||((m==='web'||m==='notes')&&(sessionExpired||!state)))return;if(modeOf(view)===m&&modes[m].views.includes(view))return;view=modeViews[m]||modes[m].views[0];selected=null;render()}
 const svg=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
-const icons={add:svg('<path d="M12 5v14M5 12h14"/>'),code:svg('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>'),notes:svg('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h6M9 16h4"/>'),back:svg('<path d="M19 12H5M11 6l-6 6 6 6"/>'),forward:svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),reload:svg('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'),more:svg('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'),web:svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>'),organize:svg('<path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h4l2 2h7A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/>'),discover:svg('<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>'),read:svg('<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/>'),library:svg('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h8M8 17h5"/>'),topics:svg('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),map:svg('<circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M8 8l3 8M16.5 7.8 13 16M8.2 7h7.6"/>'),subscriptions:svg('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'),bulletin:svg('<path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6"/>')};
+const icons={add:svg('<path d="M12 5v14M5 12h14"/>'),code:svg('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>'),notes:svg('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h6M9 16h4"/>'),back:svg('<path d="M19 12H5M11 6l-6 6 6 6"/>'),forward:svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),reload:svg('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'),popout:svg('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),more:svg('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'),web:svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>'),organize:svg('<path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h4l2 2h7A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/>'),discover:svg('<circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>'),read:svg('<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/>'),library:svg('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h8M8 17h5"/>'),topics:svg('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),map:svg('<circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M8 8l3 8M16.5 7.8 13 16M8.2 7h7.6"/>'),subscriptions:svg('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'),bulletin:svg('<path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6"/>')};
 function iconRow(icon,label,fn,cls){const b=btn('',fn,cls);const i=el('span','row-icon');i.innerHTML=icon;append(b,i,el('span','row-label',label));return b}
 function modeSwitch(){const box=$('#modeSwitch');if(!box)return;box.replaceChildren();const current=modeOf(view);Object.entries(modes).forEach(([id,m],i)=>{const b=btn('',()=>setMode(id),'rail-button'+(current===id?' active':''));const icon=el('span','row-icon');icon.innerHTML=icons[id];append(b,icon,el('span','sr-only',m.label));b.dataset.label=m.label+'  Alt+'+(i+1);b.setAttribute('role','tab');b.setAttribute('aria-keyshortcuts','Alt+'+(i+1));b.setAttribute('aria-selected',String(current===id));box.append(b)})}
 // Only fixed view names enter the URL; never record private titles, IDs or searches.
@@ -239,25 +239,32 @@ function title(name,sub,action){return append(el('div','titleline'),el('h1','',n
 function empty(){return el('div','empty')}
 let lastRenderedView=null;
 function render(){closeAttachmentPreview();closeCollectionMenu();rememberView();const mode=modeOf(view);modeViews[mode]=view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[view];document.body.dataset.view=view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');p.replaceChildren();if(!state)return;if(view==='library')library(p);if(view==='topics')topics(p);if(view==='map')map(p);if(view==='subscriptions')subscriptions(p);if(view==='bulletin')bulletin(p);if(view==='notes')notes(p);if(view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=view}
-// Built-in browser. The web version cannot embed sites that forbid framing
-// (X-Frame-Options / frame-ancestors), so pages open in one separate popup
-// window that this view drives. Only submitted addresses enter the history;
-// nothing is persisted and the popup is never inspected.
-const WEB_HISTORY_LIMIT=100,WEB_WINDOW_NAME='_blank';
-let webHistory={entries:[],index:-1},webWindow=null;
+// Built-in browser. Pages open inside this view when the server's header check
+// says the site allows framing; otherwise, or on request, they open in one
+// separate popup window. Only submitted addresses enter the history; nothing
+// is persisted and neither the frame nor the popup is ever inspected.
+const WEB_HISTORY_LIMIT=100,WEB_WINDOW_NAME='_blank',WEB_FRAME_SANDBOX='allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads';
+let webHistory={entries:[],index:-1},webWindow=null,webProbe=0;
 function webTarget(){return webHistory.index<0?null:webHistory.entries[webHistory.index]}
 function webCanGoBack(){return webHistory.index>0}
 function webCanGoForward(){return webHistory.index>=0&&webHistory.index<webHistory.entries.length-1}
 function webWindowOpen(){try{return !!webWindow&&!webWindow.closed}catch{return false}}
 function webWindowFeatures(){const s=globalThis.screen||{},aw=s.availWidth||1280,ah=s.availHeight||800,w=Math.round(Math.min(1200,Math.max(480,aw*.5))),h=Math.round(ah*.9);return `popup,width=${w},height=${h},left=${(s.availLeft||0)+aw-w},top=${(s.availTop||0)+Math.round((ah-h)/2)}`}
 // Open about:blank first so opener can be cut before the page loads.
-function showWebPage(url){
+// quiet: an automatic fallback whose blocked popup leaves the button to the user.
+function showWebPage(url,quiet=false){
  let fresh=false;
- if(!webWindowOpen()){let candidate;try{candidate=window.open?.('about:blank',WEB_WINDOW_NAME,webWindowFeatures());if(!candidate){notify('浏览器拦截了弹出窗口，请允许本站打开弹出窗口后重试',true);return false}candidate.opener=null;if(candidate.opener!==null)throw Error('无法隔离窗口');webWindow=candidate;fresh=true}catch{try{candidate?.close()}catch{}notify('无法安全打开窗口，请在新标签页打开网址',true);return false}}
- try{webWindow.location.href=url}catch{if(fresh){const failed=webWindow;webWindow=null;try{failed?.close()}catch{}}notify('无法控制该窗口，请重新打开或使用新标签页',true);return false}
+ if(!webWindowOpen()){let candidate;try{candidate=window.open?.('about:blank',WEB_WINDOW_NAME,webWindowFeatures());if(!candidate){if(!quiet)notify('浏览器拦截了弹出窗口，请允许本站打开弹出窗口后重试',true);return false}candidate.opener=null;if(candidate.opener!==null)throw Error('无法隔离窗口');webWindow=candidate;fresh=true}catch{try{candidate?.close()}catch{}if(!quiet)notify('无法安全打开窗口，请在新标签页打开网址',true);return false}}
+ try{webWindow.location.href=url}catch{if(fresh){const failed=webWindow;webWindow=null;try{failed?.close()}catch{}}if(!quiet)notify('无法控制该窗口，请重新打开或使用新标签页',true);return false}
  try{webWindow.focus?.()}catch{}return true
 }
-function webNavigate(url){const entries=webHistory.entries.slice(0,webHistory.index+1).concat({url});if(entries.length>WEB_HISTORY_LIMIT)entries.splice(0,entries.length-WEB_HISTORY_LIMIT);webHistory={entries,index:entries.length-1}}
+function webNavigate(url,mode){const entries=webHistory.entries.slice(0,webHistory.index+1).concat({url,mode});if(entries.length>WEB_HISTORY_LIMIT)entries.splice(0,entries.length-WEB_HISTORY_LIMIT);webHistory={entries,index:entries.length-1}}
+// Ask the server whether the site allows framing; a refusal or any failure
+// falls back to the popup window.
+function webShow(entry){
+ const request=++webProbe;entry.mode='checking';render();
+ api('/api/web/frame?url='+encodeURIComponent(entry.url)).then(r=>r?.embed===true,()=>false).then(embed=>{if(request!==webProbe||webTarget()!==entry)return;entry.mode=embed?'frame':'window';if(!embed)showWebPage(entry.url,true);if(view==='web')render()});
+}
 function webReaderURL(value){
  const raw=String(value||'').trim();if(!raw||raw.startsWith('/')||raw.length>4096||/[\u0000-\u0020\u007f\\]/.test(raw))throw Error('请输入完整的 HTTPS 网页地址');
  const address=/^[a-z][a-z0-9+.-]*:/i.test(raw)?raw:'https://'+raw;
@@ -267,27 +274,30 @@ function webReaderURL(value){
  const host=url.hostname.toLowerCase().replace(/\.$/,'');if(!host.includes('.')||host==='localhost'||host.endsWith('.localhost')||host.endsWith('.local')||host.endsWith('.internal')||host.startsWith('[')||/^\d+\.\d+\.\d+\.\d+$/.test(host))throw Error('请使用公开网站的域名');
  return url.href;
 }
-function clearWebReader(){const previous=webWindow;webWindow=null;webHistory={entries:[],index:-1};try{previous?.close()}catch{}const input=$('#webAddress');if(input)input.value=''}
-function openWebAddress(value){
+function clearWebReader(){const previous=webWindow;webWindow=null;webProbe++;webHistory={entries:[],index:-1};try{previous?.close()}catch{}const input=$('#webAddress');if(input)input.value=''}
+function openWebAddress(value,popup=false){
  if(sessionExpired||busy)return;let url;try{url=webReaderURL(value)}catch(error){notify(error.message,true);return}
- if(!showWebPage(url))return;
- if(webTarget()?.url!==url)webNavigate(url);
- view='web';render();
+ if(popup){if(!showWebPage(url))return;webProbe++;if(webTarget()?.url===url)webTarget().mode='window';else webNavigate(url,'window');view='web';render();return}
+ if(webTarget()?.url!==url)webNavigate(url,'checking');
+ view='web';webShow(webTarget());
 }
 function stepWebAddress(delta){
  if(sessionExpired||busy||!Number.isInteger(delta)||Math.abs(delta)!==1)return;
  if(delta<0?!webCanGoBack():!webCanGoForward())return;
- if(!showWebPage(webHistory.entries[webHistory.index+delta].url))return;
- webHistory={...webHistory,index:webHistory.index+delta};render();
+ const entry=webHistory.entries[webHistory.index+delta];
+ if(entry.mode==='window'){if(!showWebPage(entry.url))return;webProbe++;webHistory={...webHistory,index:webHistory.index+delta};render();return}
+ webHistory={...webHistory,index:webHistory.index+delta};webShow(entry);
 }
-function reloadWebAddress(){if(sessionExpired||busy)return;const target=webTarget();if(target&&showWebPage(target.url))render()}
-function focusWebWindow(){if(webWindowOpen()){try{webWindow.focus?.()}catch{notify('无法切换到窗口，请在浏览器中选择该窗口',true)}}else reloadWebAddress()}
+function reloadWebAddress(){if(sessionExpired||busy)return;const target=webTarget();if(!target)return;if(target.mode!=='window')webShow(target);else if(showWebPage(target.url))render()}
+function popoutWebAddress(){if(sessionExpired||busy)return;const target=webTarget();if(target&&showWebPage(target.url)){webProbe++;target.mode='window';render()}}
+function focusWebWindow(){if(webWindowOpen()){try{webWindow.focus?.()}catch{notify('无法切换到窗口，请在浏览器中选择该窗口',true)}}else popoutWebAddress()}
+function webWindowStatus(){return webWindowOpen()?'网页已在新窗口中打开。':'该网站不允许在此显示，请在新窗口打开。'}
 function copyWebAddress(){const target=webTarget(),clipboard=globalThis.navigator?.clipboard;if(!target)return;if(!clipboard){notify('无法复制网址',true);return}clipboard.writeText(target.url).then(()=>notify('已复制网址'),()=>notify('无法复制网址',true))}
 function webIconButton(icon,label,id,fn){const b=btn('',fn,'web-icon');b.innerHTML=icon;b.id=id;b.setAttribute('aria-label',label);b.title=label;return b}
 function webMenu(target){
  const menu=el('details','web-menu'),summary=el('summary','web-icon');summary.innerHTML=icons.more;summary.setAttribute('aria-label','更多操作');summary.title='更多操作';menu.append(summary);
  const list=el('div','web-menu-list'),item=(label,fn,id)=>{const b=btn(label,()=>{menu.open=false;fn()},'text-btn');b.disabled=!target;if(id)b.id=id;return b};
- append(list,item('重新加载',reloadWebAddress,'webMenuReload'),item('复制 URL',copyWebAddress,'webCopy'));
+ append(list,item('重新加载',reloadWebAddress,'webMenuReload'),item('复制 URL',copyWebAddress,'webCopy'),item('在新窗口打开',popoutWebAddress,'webMenuPopout'));
  if(target){const tab=link('在新标签页打开',target.url);tab.id='webExternal';tab.className='web-external';tab.referrerPolicy='no-referrer';tab.onclick=()=>{menu.open=false};list.append(tab)}
  append(list,el('div','web-menu-separator'),item('关闭网页',()=>{clearWebReader();render()},'webClose'));
  menu.append(list);return menu
@@ -300,12 +310,18 @@ function webReader(p){
  const back=webIconButton(icons.back,'上一个提交的地址','webBack',()=>stepWebAddress(-1)),forward=webIconButton(icons.forward,'下一个提交的地址','webForward',()=>stepWebAddress(1));
  back.disabled=!webCanGoBack();forward.disabled=!webCanGoForward();
  const reload=webIconButton(icons.reload,'重新加载','webReload',reloadWebAddress);reload.disabled=!target;
+ const popout=webIconButton(icons.popout,'在新窗口打开','webPopout',popoutWebAddress);popout.disabled=!target;
  form.onsubmit=event=>{event.preventDefault();openWebAddress(input.value)};
- append(form,append(el('div','web-controls'),back,forward,reload),input,webMenu(target));const shell=el('div','web-shell');shell.append(form);
+ append(form,append(el('div','web-controls'),back,forward,reload),input,popout,webMenu(target));const shell=el('div','web-shell');shell.append(form);
+ if(url&&!sessionExpired&&target.mode==='frame'){
+  const frame=el('iframe','web-frame');frame.id='webFrame';frame.src=url;frame.title='网页：'+url;frame.referrerPolicy='no-referrer';frame.setAttribute('sandbox',WEB_FRAME_SANDBOX);frame.setAttribute('allow','fullscreen');
+  shell.append(frame);p.append(shell);return
+ }
  const panel=el('div','web-empty');
- if(!url||sessionExpired)append(panel,el('p','','输入网址后按回车，网页会在独立的浏览器窗口中打开'),el('p','web-hint','网站是否支持登录由其自身决定。此处只记录提交的网址。'));
- else{const open=webWindowOpen();append(panel,el('p','web-current',url),el('p','web-hint',open?'已向独立窗口提交网址。':'窗口连接不可用，请重新打开。'),btn(open?'切换到窗口':'重新打开窗口',focusWebWindow,'outline'))}
- const status=[...panel.children].find(node=>node.className==='web-hint');if(status)status.id='webPopupStatus';shell.append(panel);p.append(shell);
+ if(!url||sessionExpired)panel.append(el('p','','输入网址后按回车打开网页'));
+ else if(target.mode==='checking')panel.append(el('p','','正在打开…'));
+ else{const open=webWindowOpen(),status=el('p','web-hint',webWindowStatus());status.id='webPopupStatus';append(panel,el('p','web-current',url),status,btn(open?'切换到窗口':'在新窗口打开',focusWebWindow,'outline'))}
+ shell.append(panel);p.append(shell);
 }
 // Markdown notebook. Notes are plain Markdown in state.notes; the editor shows
 // rendered blocks and reveals one block's source while it is being edited.
@@ -1374,8 +1390,8 @@ async function dismissDiscovery(){if(busy||!discoveryData||!discoverySelection.s
 
 window.addEventListener?.('beforeunload',e=>{if(noteDraft?.dirty||noteDraft?.error){e.preventDefault();e.returnValue=''}});
 window.addEventListener?.('pagehide',()=>{clearAccountLinkPasswords();clearWebReader();closeMacFilePicker()});
-// Returning from the popup may find it closed; refresh the browser view.
-window.addEventListener?.('focus',()=>{if(state&&view==='web'){const status=$('#webPopupStatus');if(status)status.textContent=webWindowOpen()?'已向独立窗口提交网址。':'窗口连接不可用，请重新打开。'}});
+// Returning from the popup may find it closed; refresh the window status.
+window.addEventListener?.('focus',()=>{if(state&&view==='web'){const status=$('#webPopupStatus');if(status)status.textContent=webWindowStatus()}});
 if(window.addEventListener)window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 
 window.addEventListener?.('beforeunload',event=>{if([...libraryDrafts.values()].some(d=>d.dirty)){event.preventDefault();event.returnValue=''}});
