@@ -12,8 +12,8 @@ import httpx
 
 from pasa.ar5iv import parse_html
 
-ALLOWED_HOSTS = {'export.arxiv.org', 'ar5iv.labs.arxiv.org', 'eutils.ncbi.nlm.nih.gov', 'www.ebi.ac.uk', 'api.openalex.org'}
-SPACING = {'export.arxiv.org': 3.0, 'ar5iv.labs.arxiv.org': 0.5, 'eutils.ncbi.nlm.nih.gov': 0.4, 'www.ebi.ac.uk': 0.2, 'api.openalex.org': 0.2}
+ALLOWED_HOSTS = {'export.arxiv.org', 'arxiv.org', 'ar5iv.labs.arxiv.org', 'eutils.ncbi.nlm.nih.gov', 'www.ebi.ac.uk', 'api.openalex.org'}
+SPACING = {'arxiv.org': 1.0, 'export.arxiv.org': 3.0, 'ar5iv.labs.arxiv.org': 0.5, 'eutils.ncbi.nlm.nih.gov': 0.4, 'www.ebi.ac.uk': 0.2, 'api.openalex.org': 0.2}
 ATOM = {'a': 'http://www.w3.org/2005/Atom', 'arxiv': 'http://arxiv.org/schemas/atom', 'os': 'http://a9.com/-/spec/opensearch/1.1/'}
 MAX_BYTES = 8 * 1024 * 1024
 STOP = set('a an and are as at be by for from how in into is of on or the to using via what which with within without'.split())
@@ -130,7 +130,10 @@ class Sources:
         self.openalex_api_key = os.environ.get('OPENALEX_API_KEY', '').strip()
         self.openalex_cache = {}
         self.blocked_until = {h: 0.0 for h in ALLOWED_HOSTS}
-        self.ar5iv_cache: dict[str, dict | None] = {}
+        self.ar5iv_cache: dict[str, dict] = {}
+        self.fulltext_cache: dict[str, dict] = {}
+        self.fulltext_diagnostics: dict[str, list[dict]] = {}
+        self.fulltext_denied: set[str] = set()
 
     async def close(self):
         await self.client.aclose()
@@ -219,19 +222,86 @@ class Sources:
                     found[keys[title_key(paper['title'])]] = paper
         return found
 
+    def _fulltext_event(self, key: str, route: str, *, error=None, status='ok'):
+        event = {'route': route, 'status': status}
+        if error is not None:
+            event.update(safe_source_error(error))
+            if event.get('httpStatus') in (401, 403):
+                self.fulltext_denied.add(key)
+        self.fulltext_diagnostics.setdefault(key, []).append(event)
+
     async def ar5iv(self, arxiv_id: str) -> dict | None:
+        key = 'arxiv:' + arxiv_id
         if arxiv_id in self.ar5iv_cache:
             return self.ar5iv_cache[arxiv_id]
-        doc = None
-        if re.fullmatch(r'\d{4}\.\d{4,5}', arxiv_id):
+        if key in self.fulltext_denied:
+            return None
+        if not re.fullmatch(r'\d{4}\.\d{4,5}(?:v\d+)?', arxiv_id):
+            self._fulltext_event(key, 'ar5iv_html', error=SourceError('invalid_identifier'), status='failed')
+            return None
+        try:
+            r = await self.get(f'https://ar5iv.labs.arxiv.org/html/{arxiv_id}')
+            if 'ltx_document' not in r.text:
+                raise SourceError('fulltext_markup_missing')
+            doc = parse_html(r.text)
+            if not doc.get('sections'):
+                raise SourceError('fulltext_body_missing')
+            doc['_fulltext'] = {'source': 'ar5iv', 'url': f'https://ar5iv.labs.arxiv.org/html/{arxiv_id}'}
+            self.ar5iv_cache[arxiv_id] = doc  # Never cache transient failure as None.
+            self._fulltext_event(key, 'ar5iv_html')
+            return doc
+        except (httpx.HTTPError, ValueError, AttributeError) as error:
+            self._fulltext_event(key, 'ar5iv_html', error=error, status='failed')
+            return None
+
+    async def arxiv_fulltext(self, arxiv_id: str, deadline: float | None = None) -> dict | None:
+        """Fixed public repository routes only; never follow redirects or bypass denial."""
+        key = 'arxiv:' + arxiv_id
+        if arxiv_id in self.fulltext_cache:
+            return self.fulltext_cache[arxiv_id]
+        if key in self.fulltext_denied:
+            return None
+        if not re.fullmatch(r'\d{4}\.\d{4,5}(?:v\d+)?', arxiv_id):
+            self._fulltext_event(key, 'arxiv', error=SourceError('invalid_identifier'), status='failed')
+            return None
+        deadline = deadline or time.monotonic() + 24
+        for index, route in enumerate(('ar5iv_html', 'arxiv_html', 'arxiv_pdf')):
+            if key in self.fulltext_denied or time.monotonic() >= deadline:
+                break
+            timeout = max(0.001, (deadline - time.monotonic()) / (3 - index))
             try:
-                r = await self.get(f'https://ar5iv.labs.arxiv.org/html/{arxiv_id}')
-                if 'ltx_document' in r.text:
-                    doc = parse_html(r.text)
-            except (httpx.HTTPError, ValueError, AttributeError):
-                doc = None
-        self.ar5iv_cache[arxiv_id] = doc
-        return doc
+                if route == 'ar5iv_html':
+                    doc = await asyncio.wait_for(self.ar5iv(arxiv_id), timeout)
+                else:
+                    url = f"https://arxiv.org/{'html' if route == 'arxiv_html' else 'pdf'}/{arxiv_id}"
+                    r = await asyncio.wait_for(self.get(url), timeout)
+                    if route == 'arxiv_html':
+                        if 'ltx_document' not in r.text:
+                            raise SourceError('fulltext_markup_missing')
+                        doc = parse_html(r.text)
+                    else:
+                        if not r.content.startswith(b'%PDF-'):
+                            raise SourceError('invalid_pdf')
+                        import pymupdf
+                        with pymupdf.open(stream=r.content, filetype='pdf') as pdf:
+                            if pdf.needs_pass or pdf.page_count > 250:
+                                raise SourceError('pdf_unreadable_or_too_large')
+                            sections = {f'PDF page {i + 1}': page.get_text(sort=True).strip()
+                                        for i, page in enumerate(pdf)}
+                        sections = {name: text for name, text in sections.items() if text}
+                        doc = {'sections': sections, 'section_refs': {}, 'extractionNote':
+                            'PDF text extraction; equations, tables and reading order may be incomplete.'}
+                    if not doc or not doc.get('sections'):
+                        raise SourceError('fulltext_body_missing')
+                    doc['_fulltext'] = {'source': 'arXiv', 'url': url,
+                        **({'extractionNote': doc['extractionNote']} if doc.get('extractionNote') else {})}
+                    self._fulltext_event(key, route)
+                if doc and doc.get('sections'):
+                    self.fulltext_cache[arxiv_id] = doc
+                    return doc
+            except (httpx.HTTPError, ValueError, AttributeError, TimeoutError, RuntimeError) as error:
+                self._fulltext_event(key, route, error=error, status='failed')
+        return None
 
     # ---------- PubMed ----------
     async def pubmed_search(self, query: str, n: int, year_from=None, year_to=None, boolean: bool = False) -> list[dict]:
@@ -341,12 +411,17 @@ class Sources:
 
     async def epmc_fulltext(self, pmcid: str) -> dict[str, str]:
         """JATS body and appendices, including tables, captions and one math representation."""
+        key = 'pmcid:' + str(pmcid)
+        if key in self.fulltext_denied:
+            return {}
         if not re.fullmatch(r'PMC\d+', pmcid or ''):
+            self._fulltext_event(key, 'europepmc_jats', error=SourceError('invalid_identifier'), status='failed')
             return {}
         try:
             r = await self.get(f'https://www.ebi.ac.uk/europepmc/webservices/rest/{pmcid}/fullTextXML')
             root = xml_root(r.content, 'article')
-        except (httpx.HTTPError, ValueError, ET.ParseError):
+        except (httpx.HTTPError, ValueError, ET.ParseError) as error:
+            self._fulltext_event(key, 'europepmc_jats', error=error, status='failed')
             return {}
         import bs4
         from pasa.ar5iv import extract_sections, flatten, generate_full_toc
@@ -385,6 +460,8 @@ class Sources:
                 if container is body:
                     name = name.removeprefix('Body ')
                 sections[name] = '\n\n'.join(filter(None, [sections.get(name), text]))
+        self._fulltext_event(key, 'europepmc_jats', status='ok' if sections else 'unavailable',
+            error=None if sections else SourceError('fulltext_body_missing'))
         return sections
 
 

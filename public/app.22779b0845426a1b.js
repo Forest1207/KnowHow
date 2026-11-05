@@ -1410,9 +1410,39 @@ function renderResearchSidebar(){
  if(!rows.length)list.append(el('p','research-history-empty',researchLoading?'正在读取…':'还没有对话'));panel.append(list);
 }
 function researchSourceText(value){return String(value||'').replace(/<\/?[a-z][^>]*>/gi,' ').replace(/&(?:amp|lt|gt|quot|apos|nbsp);/g,entity=>({'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&apos;':"'",'&nbsp;':' '})[entity]).replace(/\s+/g,' ').trim()}
-function researchAnswerBody(text,evidence){
- const body=el('div','research-answer-text');
- const inline=(host,value)=>String(value).split(/(\[\d+\]|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/g).forEach(part=>{const match=part.match(/^\[(\d+)\]$/),source=match&&evidence.get(match[1]);if(source){const button=btn(part,()=>{source.open=true;source.closest('.research-answer-sources')?.setAttribute('open','');source.scrollIntoView({behavior:'smooth',block:'nearest'});source.querySelector('summary')?.focus()},'research-citation');button.setAttribute('aria-label','查看引用 '+match[1]);host.append(button)}else if(part.startsWith('**')&&part.endsWith('**'))host.append(el('strong','',part.slice(2,-2)));else if(part.startsWith('*')&&part.endsWith('*'))host.append(el('em','',part.slice(1,-1)));else if(part.startsWith('`')&&part.endsWith('`'))host.append(el('code','',part.slice(1,-1)));else host.append(document.createTextNode(part))});
+function researchCitationTargets(source,mention){
+ if(!source||!mention||!Array.isArray(mention.contextIds)||!mention.contextIds.length)return [];
+ const targets=[...new Set(mention.contextIds)].map(id=>source.researchPassages?.get(id));
+ return targets.every(Boolean)?targets:[];
+}
+function researchCitationMentions(text,mentions){
+ const numbers=[...String(text||'').matchAll(/\[(\d+)\]/g)].map(match=>Number(match[1]));
+ if(!Array.isArray(mentions)||mentions.length!==numbers.length||mentions.some((mention,i)=>!mention||mention.number!==numbers[i]||!Array.isArray(mention.contextIds)||!mention.contextIds.length||mention.contextIds.some(id=>typeof id!=='string'||!/^pqac-[A-Za-z0-9_-]{1,120}$/.test(id))))return [];
+ return mentions;
+}
+function researchOpenCitation(source,mention,origin){
+ const scope=source.closest('.research-turn')||source;
+ scope.querySelectorAll('.research-evidence-passage.is-current').forEach(node=>node.classList.remove('is-current'));
+ scope.querySelectorAll('.research-evidence').forEach(node=>{if(node.researchMappingNote)node.researchMappingNote.textContent=node.researchDefaultMappingNote;if(node.researchReturnButton)node.researchReturnButton.hidden=true});
+ source.open=true;source.closest('.research-answer-sources')?.setAttribute('open','');
+ const targets=researchCitationTargets(source,mention);
+ targets.forEach(target=>{target.open=true;target.classList.add('is-current')});
+ source.researchMappingNote.textContent=targets.length?`已定位该处引用的 ${targets.length} 个原文片段。`:'该处引用未记录具体片段，以下信息仅供核对文献。';
+ source.researchCitationOrigin=origin;source.researchReturnButton.hidden=false;
+ const target=targets[0]||source,behavior=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
+ target.scrollIntoView({behavior,block:'center'});target.querySelector('summary')?.focus({preventScroll:true});
+}
+function researchAnswerBody(text,evidence,citationMentions=[]){
+ const body=el('div','research-answer-text'),mentions=researchCitationMentions(text,citationMentions);let occurrence=0;
+ for(const [number,source] of evidence){source.researchDefaultMappingNote=mentions.some(mention=>String(mention.number)===number&&researchCitationTargets(source,mention).length)?'点击正文中的引用编号，可定位该处使用的原文片段。':'本条回答未记录具体引用片段。';source.researchMappingNote.textContent=source.researchDefaultMappingNote}
+ const inline=(host,value)=>String(value).split(/(\[\d+\]|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/g).forEach(part=>{
+  const match=part.match(/^\[(\d+)\]$/),mention=match?mentions[occurrence++]:null,source=match&&evidence.get(match[1]);
+  if(source){const mapped=researchCitationTargets(source,mention).length>0,button=btn(part,()=>researchOpenCitation(source,mention,button),'research-citation');button.setAttribute('aria-label',(mapped?'定位引用 ':'查看引用 ')+match[1]+(mapped?' 的原文片段':''));button.title=mapped?'定位该处引用的原文片段':'查看文献来源，未记录具体片段';host.append(button)}
+  else if(part.startsWith('**')&&part.endsWith('**')){const node=el('strong');inline(node,part.slice(2,-2));host.append(node)}
+  else if(part.startsWith('*')&&part.endsWith('*')){const node=el('em');inline(node,part.slice(1,-1));host.append(node)}
+  else if(part.startsWith('`')&&part.endsWith('`')){occurrence+=[...part.matchAll(/\[\d+\]/g)].length;host.append(el('code','',part.slice(1,-1)))}
+  else host.append(document.createTextNode(part));
+ });
  for(const line of String(text||'本轮未生成回答。').split('\n')){if(!line.trim())continue;const heading=line.match(/^#{1,6}\s+(.+)$/),bullet=line.match(/^[-*]\s+(.+)$/);const node=el(heading?'h3':'p',bullet?'research-answer-bullet':'');inline(node,heading?heading[1]:bullet?bullet[1]:line);body.append(node)}return body;
 }
 function researchStep(label,open=false){const step=el('details','research-step');step.open=open;step.append(el('summary','',label));return step}
@@ -1438,15 +1468,25 @@ function researchProcessView(turn){
  if(process.error)row('未完成原因',process.error);
  body.append(steps);step.append(body);return step;
 }
-function researchCitation(citation){const detail=el('details','research-evidence'),label=el('summary','research-evidence-head');label.append(el('span','research-evidence-number',String(citation.number)),el('span','research-evidence-title',citation.title||'文献来源'));detail.append(label);
+function researchCitation(citation){const detail=el('details','research-evidence'),label=el('summary','research-evidence-head');label.append(el('span','research-evidence-number',String(citation.number)),el('span','research-evidence-title',citation.title||'文献来源'));detail.append(label);detail.researchPassages=new Map();
  const body=el('div','research-evidence-body'),authors=String(citation.authors||'').split('; ').filter(Boolean),meta=[authors.length>3?authors.slice(0,3).join(', ')+' 等':authors.join(', '),citation.journal,String(citation.year||'').slice(0,4)].filter(Boolean);if(meta.length)body.append(el('p','research-evidence-meta',meta.join(' · ')));
  const tags=el('div','research-tags'),level={fulltext_passages:'全文片段',abstract:'摘要',metadata:'仅书目信息'}[citation.evidenceLevel];if(citation.source)tags.append(el('span','research-tag',researchSourceNames[String(citation.source).toLowerCase()]||citation.source));if(level)tags.append(el('span','research-tag'+(citation.evidenceLevel==='metadata'?'':' is-good'),'证据：'+level));if(tags.childNodes.length)body.append(tags);
+ const mapping=el('p','research-evidence-mapping-note');mapping.setAttribute('aria-live','polite');detail.researchMappingNote=mapping;body.append(mapping);
+ const passages=Array.isArray(citation.passages)?citation.passages:[];
+ for(const passage of passages){if(!passage||typeof passage.excerpt!=='string'||!passage.excerpt.trim())continue;
+  const fragment=el('details','research-evidence-passage'),head=el('summary','research-evidence-passage-head'),kind=passage.evidenceLevel==='abstract'?'摘要片段':passage.evidenceLevel==='fulltext_passages'?'全文片段':'文献片段';
+  head.append(el('span','research-evidence-passage-kind',kind),el('span','research-evidence-passage-section',passage.section||'章节信息未提供'),el('span','research-evidence-passage-current','当前引用'));fragment.append(head);
+  if(passage.extractionNote==='PDF text extraction; equations, tables and reading order may be incomplete.')fragment.append(el('p','research-evidence-extraction-note','PDF 文字提取，公式、表格和阅读顺序可能不完整。'));
+  fragment.append(el('p','research-evidence-passage-text',passage.excerpt));
+  if(typeof passage.contextId==='string'&&/^pqac-[A-Za-z0-9_-]{1,120}$/.test(passage.contextId)){fragment.dataset.contextId=passage.contextId;detail.researchPassages.set(passage.contextId,detail.researchPassages.has(passage.contextId)?null:fragment)}
+  body.append(fragment);
+ }
  if(citation.quote){const quote=el('blockquote','research-evidence-quote');quote.append(el('span','research-evidence-quote-label','引用原文'),el('p','',citation.quote));body.append(quote)}
  if(citation.abstract){const abstract=el('details','research-evidence-abstract');abstract.append(el('summary','','摘要'),el('p','',researchSourceText(citation.abstract)));body.append(abstract)}
- const links=el('div','research-evidence-links');if(citation.doi)links.append(el('span','research-evidence-doi','DOI '+citation.doi));if(citation.url||citation.doi)links.append(webLink('查看来源 ↗',citation.url||'https://doi.org/'+citation.doi));if(links.childNodes.length)body.append(links);detail.append(body);return detail}
+ const links=el('div','research-evidence-links');if(citation.doi)links.append(el('span','research-evidence-doi','DOI '+citation.doi));if(citation.url||citation.doi)links.append(webLink('查看来源 ↗',citation.url||'https://doi.org/'+citation.doi));const back=btn('返回正文引用',()=>{const origin=detail.researchCitationOrigin;if(!origin?.isConnected)return;origin.scrollIntoView({behavior:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});origin.focus({preventScroll:true})},'research-evidence-return');back.hidden=true;detail.researchReturnButton=back;links.append(back);body.append(links);detail.append(body);return detail}
 function researchTurnView(turn){const box=el('article','research-turn');box.append(researchBubble(turn.question,turn.fileName));const reply=el('div','research-reply'),answer=turn.answer||{},citations=Array.isArray(answer.citations)?answer.citations:[],evidence=new Map();
  const byline=el('div','research-assistant-label');byline.append(el('span','research-assistant-avatar','知'),el('span','','知域'));reply.append(byline);const process=researchProcessView(turn);if(process)reply.append(process);
- citations.forEach(c=>evidence.set(String(c.number),researchCitation(c)));reply.append(researchAnswerBody(answer.text,evidence));
+ citations.forEach(c=>evidence.set(String(c.number),researchCitation(c)));reply.append(researchAnswerBody(answer.text,evidence,answer.citationMentions));
  if(citations.length){const sources=el('details','research-answer-sources');const head=el('summary','research-sources-toggle');head.append(el('span','',`参考文献 (${citations.length})`),el('span','research-sources-chevron','⌄'));sources.append(head);for(const source of evidence.values())sources.append(source);reply.append(sources)}
  if(turn.status==='complete'&&turn.id===researchConversation?.turns?.at(-1)?.id&&Array.isArray(answer.followUps)&&answer.followUps.length){const follow=el('div','research-followups'),list=el('div','research-followup-list'),toggle=el('button','research-followups-head');toggle.type='button';toggle.setAttribute('aria-expanded',String(researchFollowupsOpen));toggle.append(researchBulbIcon(),el('span','','后续问题'),el('span','research-followups-chevron',researchFollowupsOpen?'⌃':'⌄'));toggle.onclick=()=>{researchFollowupsOpen=!researchFollowupsOpen;researchRefresh()};list.hidden=!researchFollowupsOpen;[...new Set(answer.followUps.filter(text=>typeof text==='string'&&text.trim()&&!/[<>]|\[\d+\]/.test(text)).map(text=>text.trim().slice(0,180)))].slice(0,3).forEach(text=>{const button=btn(text,()=>{if(researchPending||researchLoading||researchUncertainId||researchConversation?.pending)return;if(researchQuestion.trim()&&researchQuestion.trim()!==text){notify('输入框中已有草稿，请先发送或清空');$('#researchQuestion')?.focus();return}researchQuestion=text;researchMode='auto';researchRefresh();$('#researchQuestion')?.focus({preventScroll:true})},'research-followup');button.prepend(el('span','research-followup-arrow','↳'));button.disabled=researchPending||researchLoading||Boolean(researchUncertainId||researchConversation?.pending);list.append(button)});if(list.childNodes.length){follow.append(toggle,list);reply.append(follow)}}
  box.append(reply);box.dataset.turnId=turn.id;box.querySelectorAll('details').forEach((node,index)=>node.dataset.researchKey=turn.id+':'+index);return box}

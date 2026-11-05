@@ -6434,6 +6434,23 @@ body[data-view=subscriptions] .sidebar-scroll{min-height:0;overflow-y:auto;flex:
 .research-evidence-abstract p{margin:6px 0 0;max-height:240px;overflow:auto;font-size:var(--text-sm);line-height:1.7;white-space:pre-wrap}
 .research-evidence-links{display:flex;flex-wrap:wrap;align-items:center;gap:12px;font-size:var(--text-sm)}
 .research-evidence-doi{color:var(--ink);overflow-wrap:anywhere}
+.research-evidence .research-evidence-mapping-note{margin:0;font-size:var(--text-xs);line-height:1.6;color:var(--muted)}
+.research-evidence-passage{min-width:0;border:1px solid var(--line);border-radius:var(--radius-sm);scroll-margin-block:24px}
+.research-evidence-passage>summary.research-evidence-passage-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 8px;padding:9px 10px;font-size:var(--text-sm);line-height:1.6;cursor:pointer;list-style:none}
+.research-evidence-passage-head::-webkit-details-marker{display:none}
+.research-evidence-passage-head::before{content:'›';flex:none;transition:transform .15s}
+.research-evidence-passage[open]>.research-evidence-passage-head::before{transform:rotate(90deg)}
+.research-evidence-passage-kind{font-size:var(--text-xs);color:var(--muted);white-space:nowrap}
+.research-evidence-passage-section{flex:1;min-width:80px;overflow-wrap:anywhere}
+.research-evidence-passage-current{display:none;font-size:var(--text-xs);font-weight:var(--weight-medium);white-space:nowrap}
+.research-evidence-passage.is-current{border-color:var(--ink);box-shadow:inset 3px 0 var(--ink);background:var(--soft)}
+.research-evidence-passage.is-current>.research-evidence-passage-head .research-evidence-passage-current{display:inline}
+.research-evidence .research-evidence-passage-text{margin:0;padding:0 12px 12px;max-height:320px;overflow:auto;font-size:var(--text-sm);line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
+.research-evidence .research-evidence-extraction-note{margin:0;padding:0 12px 8px;font-size:var(--text-xs);line-height:1.6;color:var(--muted)}
+.research-evidence-links .research-evidence-return{border:0;background:none;padding:3px 0;color:var(--ink);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.research-evidence-links .research-evidence-return[hidden]{display:none}
+.research-citation:focus-visible,.research-evidence-passage>summary:focus-visible,.research-evidence-return:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){.research-evidence-passage-head::before{transition:none}}
 @media(max-width:760px){.research-evidence-body{padding-left:14px}}
 
 /* Live progress while a dialogue request runs */

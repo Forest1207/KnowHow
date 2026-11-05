@@ -39,23 +39,33 @@ def settings_for(base_url: str, model: str, api_key: str, evidence_k: int, index
 
 
 async def full_text(sources: Sources, paper: dict, deadline: float | None = None) -> dict[str, str]:
-    # A failed repository must not prevent trying another verified identifier.
+    # Retry transient failures through fixed public routes; never bypass an access denial.
     routes = [kind for kind in ('pmcid', 'arxiv') if paper.get(kind)]
+    attempts = paper.setdefault('_fulltextAttempts', [])
     for index, kind in enumerate(routes):
+        key = kind + ':' + str(paper[kind])
+        diagnostics = getattr(sources, 'fulltext_diagnostics', {})
+        offset = len(diagnostics.get(key, []))
+        route_deadline = (time.monotonic() + max(0.001, (deadline - time.monotonic()) / (len(routes) - index))) if deadline else None
         try:
             if kind == 'pmcid':
                 work = sources.epmc_fulltext(paper[kind])
-                sections = await asyncio.wait_for(work, timeout=max(0.001, (deadline - time.monotonic()) / (len(routes) - index))) if deadline else await work
+                sections = await asyncio.wait_for(work, timeout=max(0.001, route_deadline - time.monotonic())) if route_deadline else await work
+                origin = {'source': 'EuropePMC', 'url': f"https://www.ebi.ac.uk/europepmc/webservices/rest/{paper[kind]}/fullTextXML"}
             else:
-                work = sources.ar5iv(paper[kind])
-                doc = await asyncio.wait_for(work, timeout=max(0.001, (deadline - time.monotonic()) / (len(routes) - index))) if deadline else await work
+                work = sources.arxiv_fulltext(paper[kind], route_deadline) if hasattr(sources, 'arxiv_fulltext') else sources.ar5iv(paper[kind])
+                doc = await asyncio.wait_for(work, timeout=max(0.001, route_deadline - time.monotonic())) if route_deadline else await work
                 sections = doc.get('sections', {}) if doc else {}
+                origin = (doc or {}).get('_fulltext') or {'source': 'ar5iv', 'url': f"https://ar5iv.labs.arxiv.org/html/{paper[kind]}"}
             if sections:
-                paper['_fulltext'] = {'source': 'EuropePMC' if kind == 'pmcid' else 'ar5iv',
-                    'url': f"https://www.ebi.ac.uk/europepmc/webservices/rest/{paper[kind]}/fullTextXML" if kind == 'pmcid' else f"https://ar5iv.labs.arxiv.org/html/{paper[kind]}"}
+                paper['_fulltext'] = origin
                 return sections
-        except Exception:
-            continue
+        except Exception as error:
+            attempts.append({'route': kind, 'status': 'failed', **safe_source_error(error)})
+        finally:
+            attempts.extend(diagnostics.get(key, [])[offset:])
+        if key in getattr(sources, 'fulltext_denied', set()):
+            break
     return {}
 
 

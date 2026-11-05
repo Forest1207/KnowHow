@@ -7,15 +7,16 @@
 - 官方 [PaperQA2](https://github.com/Future-House/paper-qa) `run_agent` / `ToolSelector` 负责循环决策，官方 `GatherEvidence` 做 RCS，官方 `GenerateAnswer` 生成带来源的回答，官方 `Reset` 和 `Complete` 管理重试取证和结束。固定依赖 `paper-qa==2026.8.12`、`fhlmi==0.45.0`、`fhaviary==0.37.0`、`litellm==1.84.1`；LMI 1.x 移除了该版需要的 router API，不能让它自动升级。
 - 公开版 PaperQA2 默认搜索本地文献索引。本服务通过官方环境扩展点，把此工具替换成现有联网多库检索；不替换官方证据/回答算法。工具包括 `paper_search`、`read_papers`、`citation_search`、`gather_evidence`、`gen_answer`、`reset`、`complete`。模型可按证据缺口多次搜索和取证。
 - 数据来源沿用 PubMed、Europe PMC、arXiv/ar5iv、OpenAlex，Crossref 结果由 Worker 种子带入。引用遍历复用现有 PaSa 适配器：OpenAlex / Europe PMC 可取参考文献和被引论文，ar5iv 可解析章节引用。未取得某来源数据不等于不存在相关文献。
-- 全文只读取现有允许域名上的开放获取内容。没有全文时可用摘要，但证据明确标记为 `abstract`，不会当作全文。RCS 失败时保留实际下载的原文，并标为部分完成，不伪造相关性分数。
-- 原生回答的 `pqac` 片段引用绑定到实际论文 ID，再由 Worker 映射到本次候选的 `[n]` 编号，并在会话存储后再次核对。有效原生答案直接展示，不再由 Worker 另写一遍。失败时保留检索结果并明确说明未完整运行。
+- 全文只读取固定允许域名上的公开内容。ar5iv 暂时不可用时可尝试官方 arXiv HTML / PDF；401/403 不重试、不改道，所有请求禁止自动重定向。PDF 保留真实页号并提示公式、表格及阅读顺序可能不完整。没有全文时证据标记为 `abstract`；暂时失败不永久缓存，补齐标识或重读成功后可原子升级索引，并移除旧摘要向量与上下文。RCS 失败时保留已下载原文，不伪造相关性分数。
+- 精确标识符目标先装载，默认取证限定在目标论文，相关论文不能替代目标自身参数；模型可显式选择其他已知论文作比较。相同取证问题与未改变的文献集合复用结果，新的问题方面仍执行官方 RCS。官方最终 QA 同时看到 RCS 摘要、原始片段、来源类型和提取限制。
+- 原生回答保留每次 `pqac` 引用所对应的原始片段 ID，Worker 将论文编号转为 `[n]`，逐次核对片段归属、原文、来源类型和存储后身份。点击正文引用可查看该次引用对应的真实原文；同一论文的不同引用可对应不同段落。旧会话或回退回答没有可靠对应关系时，只显示文献级引用，不猜测逐句支持。显式把摘要称作全文的常见表述会拒绝，但这不是全面语义核验。有效原生答案直接展示，失败时保留证据并标明状态。
 - 每次请求使用独立 `Docs` 和临时目录。使用 `run_agent` 而不是会自动保存答案索引的 `agent_query`，不持久化模型配置或 API Key。第三方配置/异常日志被禁用，输出只包含安全的状态、工具名和用量统计。
 
 ## 接口
 
 - `GET /healthz` 返回默认引擎、PaperQA 版本和工具清单，不含凭据。
 - `POST /v1/search`，请求头 `Authorization: Bearer $LITAGENT_TOKEN`。请求体见 `app/main.py` 的 `SearchRequest`。`engine` 默认为 `paperqa2`；`pasa` 保留旧流程用于兼容诊断。
-- 返回 `papers`、`steps`、`stats` 和 `answer`。原生 `answer` 包含 `text`、`status`、`model`、`citedPaperIds`、`toolHistory`。未核验的答案不返回可用正文。`stats.nativeModelCalls` 包括原生控制、RCS 和答案模型请求，不只统计控制循环。
+- 返回 `papers`、`steps`、`stats` 和 `answer`。原生 `answer` 包含 `text`、`status`、`model`、`citedPaperIds`、`citationMentions`、`toolHistory`。`citationMentions` 按文本 token 顺序提供 `{paperId, contextIds}`，对应 `papers[].passages[].contextId`。全文下载步骤提供有界、无敏感信息的逐路线诊断。未核验的答案不返回可用正文。`stats.nativeModelCalls` 包括原生控制、RCS 和答案模型请求，不只统计控制循环。
 
 全文下载最多 4 路并行，沿用来源间隔与 Retry-After。请求共用总时限并为最终回答保留时间；超时保留已完成结果并标记 `truncated`。这是单次资源预算，不是账号调用频率限制。Worker 传递原文总预算为 60 KB。
 
