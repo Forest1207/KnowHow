@@ -151,7 +151,7 @@ def excerpt_candidates(question: str, documents: list[tuple[dict, dict]], limit:
         for section, body in sections.items():
             for name, part in chunks(section, body):
                 matched = {word for word in terms if re.search(r'\b' + re.escape(word) + r'\b', (section + ' ' + part).lower())}
-                pool.append({'paper': paper['id'], 'section': name, 'excerpt': part.strip(), 'summary': '', 'score': None, **paper.get('_fulltext', {}),
+                pool.append({'paper': paper['id'], 'section': section, 'excerpt': part.strip(), 'summary': '', 'score': None, **paper.get('_fulltext', {}),
                              '_section': section, '_terms': matched, '_headings': {word for word in terms if re.search(r'\b' + re.escape(word) + r'\b', section.lower())}})
     chosen, seen_sections, seen_papers, covered, headings = [], set(), set(), set(), set()
     while pool and len(chosen) < limit:
@@ -272,7 +272,7 @@ async def gather_evidence(sources: Sources, question: str, papers: list[dict], b
         for index, (paper, sections) in enumerate(documents, 1):
             docname = 'Paper' + str(index)
             doc = Doc(docname=docname, citation=f"{paper['title']} ({paper.get('date', '')[:4]})", dockey=paper['id'])
-            texts = [Text(text=part, name=f'{docname} {name}', doc=doc) for section, body in sections.items() for name, part in chunks(section, body)]
+            texts = [Text(text=part, name=f'{docname} {name}', source_section=section, doc=doc) for section, body in sections.items() for name, part in chunks(section, body)]
             try:
                 await asyncio.wait_for(docs.aadd_texts(texts, doc, settings=settings), timeout=max(0.001, index_deadline - time.monotonic()))
                 names[docname] = paper['id']
@@ -295,7 +295,7 @@ async def gather_evidence(sources: Sources, question: str, papers: list[dict], b
         docname, _, section = c.text.name.partition(' ')
         pid = names.get(docname)
         if pid:
-            item = {'section': section, 'summary': c.context.strip(), 'excerpt': c.text.text.strip(), 'score': c.score, **origins.get(pid, {})}
+            item = {'section': getattr(c.text, 'source_section', section), 'summary': c.context.strip(), 'excerpt': c.text.text.strip(), 'score': c.score, **origins.get(pid, {})}
             existing = passages.setdefault(pid, [])
             match = next((p for p in existing if p['excerpt'] == item['excerpt']), None)
             if match is not None:

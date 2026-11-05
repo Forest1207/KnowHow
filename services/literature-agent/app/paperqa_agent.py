@@ -188,7 +188,7 @@ class Corpus:
                     return
                 docname = 'Paper' + pid[1:]
                 doc = Doc(docname=docname, citation=f"{p['title']} ({str(p.get('date') or '')[:4]}; {level})", dockey=pid)
-                texts = [Text(text=part, name=f'{docname} {name}', doc=doc)
+                texts = [Text(text=part, name=f'{docname} {name}', source_section=section, doc=doc)
                     for section, body in sections.items() for name, part in chunks(section, body) if part.strip()][:350]
                 try:
                     async with self.index_lock:
@@ -499,7 +499,9 @@ class Corpus:
                 c.id = self.context_key(identity)
                 c.original_excerpt = original
                 c.evidence_level = self.levels.get(pid, 'abstract')
-                c.source_section = c.text.name.partition(' ')[2]
+                # Keep the exact source heading separate from the internal chunk
+                # name. Never infer a source heading by deleting text from it.
+                c.source_section = getattr(c.text, 'source_section', c.text.name.partition(' ')[2])
                 c.extraction_note = self.origins.get(pid, {}).get('extractionNote', '')
                 self.contexts[c.id] = {'contextId': c.id, 'paper': pid, 'section': c.source_section,
                     'excerpt': original, 'summary': c.context, 'score': c.score,
@@ -692,6 +694,9 @@ async def run_paperqa(req, sources, llm, started, public_paper):
             'text. Answer directly in natural language. Do not add routine retrieval reports, defensive '
             'disclaimers or boilerplate. Mention only a specific evidence gap essential to answering, '
             'and retain accurate citations. '
+            'Synthesize a coherent answer across excerpts. Keep the retrieval system\'s chunk boundaries, '
+            'part labels, context IDs and RCS terminology out of the prose; refer to the actual source '
+            'sections, figures or pages when useful. This does not restrict normal paragraph formatting. '
             'Use the specified pqac citation syntax exactly. No separate bibliography or numbered [n] citations.')
         settings.answer.answer_length = 'as detailed as needed to answer every requested part, at most 1500 words'
         settings.answer.answer_max_sources = 12
