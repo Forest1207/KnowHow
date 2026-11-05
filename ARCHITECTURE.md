@@ -41,7 +41,7 @@
 
 **订阅式 Crossref 检索（`/api/search`、`/api/discovery/*`）**：
 - `crossref.mjs`：固定时间窗口 + cursor 分页，每次点击最多 3 页 × 100 条。每页结果和检查点在同一次 CAS 写入中提交；只有窗口完成才推进水位，下一次与上次重叠 2 天。
-- `crossref-gate.mjs`：D1 上的全局闸门，所有 isolate 共享，最多 1 个在途请求、间隔 ≥ 1 秒，遵守 Retry-After。Europe PMC / PubMed 补充证据也走这个闸门。
+- `crossref-gate.mjs`：D1 上的 Crossref 全局闸门，所有 isolate 共享，最多 1 个在途请求、间隔 ≥ 1 秒，遵守 Retry-After。Europe PMC / PubMed / arXiv 使用 `identifier_gate` 按来源隔离，并与同来源标识符查询共享排队和退避；不同来源不互相阻塞。
 - 候选区：最多 500 条 / 2 MiB，满额时中止当前页并报错。
 - `POST /api/discovery/import`、`/dismiss`：1–100 个候选 ID；已有 DOI 或规范化标题跳过；服务器从已存候选生成条目。
 - `POST /api/discovery/enrich`：每次 1–5 篇，按 DOI 查 Europe PMC / PubMed，只补空缺摘要并记录 `abstractSource`。

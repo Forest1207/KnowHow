@@ -2,8 +2,10 @@
 # Changes: JSON outputs for general models; field-neutral wording (biomedicine and computer science);
 # the source-specific query syntax hint is supplied by the caller.
 
-GENERATE_QUERY = """Please generate some mutually exclusive queries in a list to search the relevant papers according to the User Query. Searching for survey papers would be better.
-Each query is a short English keyword query (3-8 words) for a scholarly search engine; cover different aspects, synonyms and sub-problems instead of rephrasing the same query.
+GENERATE_QUERY = """Generate short English keyword queries for scholarly papers that preserve the User Query's scope.
+Include a broad query for the central topic first. For a single gene, protein, acronym, or other single topic, use that term alone and its established synonyms as separate queries; one-word queries are allowed.
+Do not add a disease, mechanism, application, study type (including surveys/reviews), date, or year constraint unless the user explicitly requested it. Do not turn synonyms into multiple required concepts. Broader topic coverage is preferable to invented sub-problems.
+Use concise queries, usually 1-8 words, and remove duplicates.
 Reply with JSON only: {{"queries": ["...", "..."]}} with at most {n} queries.
 User Query: {user_query}"""
 

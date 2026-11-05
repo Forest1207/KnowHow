@@ -50,6 +50,13 @@
       "when": 1793708129119,
       "tag": "0006_identifier_provider_gates",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1793855302452,
+      "tag": "0007_evidence_provider_gate",
+      "breakpoints": true
     }
   ]
 }

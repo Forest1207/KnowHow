@@ -49,4 +49,4 @@ export const identifierGate = sqliteTable('identifier_gate', {
  leaseUntil:integer('lease_until').notNull().default(0),
  nextAt:integer('next_at').notNull().default(0),
  spacing:integer('spacing').notNull().default(1000),
-}, table=>[check('identifier_gate_provider', sql`${table.provider} IN ('arxiv','pmid','isbn')`)]);
+}, table=>[check('identifier_gate_provider', sql`${table.provider} IN ('arxiv','pmid','isbn','europepmc')`)]);

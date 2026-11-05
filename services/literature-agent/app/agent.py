@@ -12,7 +12,7 @@ import time
 
 from pasa.prompts import GENERATE_QUERY, SELECT_SECTION, GET_SELECTED
 from .llm import ChatModel, json_object, LLMError
-from .sources import Sources, title_key
+from .sources import Sources, title_key, safe_source_error
 
 FIELD_NAMES = {'biomedicine': 'biomedicine', 'computer_science': 'computer science', 'interdisciplinary': 'science'}
 FIELD_SOURCES = {'biomedicine': ['pubmed', 'europepmc'], 'computer_science': ['arxiv'], 'interdisciplinary': ['pubmed', 'europepmc', 'arxiv']}
@@ -80,10 +80,23 @@ class LiteratureAgent:
         await asyncio.gather(*(one(p) for p in todo[:budget]))
 
     async def search(self):
-        out = await self.llm.chat(GENERATE_QUERY.format(user_query=self.question, n=self.search_queries), max_tokens=400)
-        queries = [q.strip() for q in json_object(out['text']).get('queries', []) if isinstance(q, str) and q.strip()][:self.search_queries]
-        if not queries:
-            queries = re.findall(r'Search\](.*?)\[', out['text'], flags=re.S)[:self.search_queries] or [self.question]
+        # Built-in candidates (including Crossref) remain usable when query generation or sources fail.
+        new = []
+        for seed in self.seeds:
+            k = self.add(seed, {'kind': 'seed', 'depth': 0})
+            if k:
+                new.append(k)
+        query_error = None
+        try:
+            out = await asyncio.wait_for(self.llm.chat(GENERATE_QUERY.format(user_query=self.question, n=self.search_queries), max_tokens=400),
+                                         timeout=max(0.1, min(30, self.deadline * 0.2)))
+            generated = json_object(out['text']).get('queries', [])
+            queries = [q.strip() for q in generated if isinstance(q, str) and q.strip()][:self.search_queries] if isinstance(generated, list) else []
+            if not queries:
+                queries = re.findall(r'Search\](.*?)\[', out['text'], flags=re.S)[:self.search_queries] or [self.question]
+        except (LLMError, TimeoutError):
+            queries = [] if self.plan_queries else [self.question]
+            query_error = 'query_generation_failed'
         jobs = []
         for source in FIELD_SOURCES[self.field]:
             fn = {'pubmed': self.sources.pubmed_search, 'europepmc': self.sources.epmc_search, 'arxiv': self.sources.arxiv_search}[source]
@@ -91,21 +104,32 @@ class LiteratureAgent:
                 jobs.append((source, q, fn(q, self.search_papers, self.year_from, self.year_to)))
             if source in self.plan_queries:  # Boolean strategy from the dialogue model
                 jobs.append((source, self.plan_queries[source], fn(self.plan_queries[source], self.search_papers, self.year_from, self.year_to, boolean=True)))
-        results = await asyncio.gather(*(j[2] for j in jobs), return_exceptions=True)
-        new = []
+        tasks = [asyncio.create_task(j[2]) for j in jobs]
+        try:
+            if tasks:
+                # Reserve the remaining budget for judging seeds and completed search results.
+                await asyncio.wait(tasks, timeout=max(0, self.deadline * 0.6 - self.elapsed()))
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            results = await asyncio.gather(*tasks, return_exceptions=True)
         for (source, q, _), result in zip(jobs, results):
+            if isinstance(result, asyncio.CancelledError):
+                result = TimeoutError()
             ok = not isinstance(result, BaseException)
-            self.log.append({'step': 'search', 'source': source, 'query': q, 'status': 'ok' if ok else 'failed', 'found': len(result) if ok else 0})
+            self.log.append({'step': 'search', 'source': source, 'query': q, 'status': 'ok' if ok else 'failed',
+                             'found': len(result) if ok else 0, 'total': getattr(result, 'total', None) if ok else None,
+                             **({} if ok else safe_source_error(result))})
             for rank, paper in enumerate(result if ok else []):
                 k = self.add(paper, {'kind': 'search', 'source': source, 'query': q, 'rank': rank + 1, 'depth': 0})
                 if k:
                     new.append(k)
-        for seed in self.seeds:
-            k = self.add(seed, {'kind': 'seed', 'depth': 0})
-            if k:
-                new.append(k)
-        self.log.append({'step': 'queries', 'queries': queries})
-        await self.judge(new)
+        self.log.append({'step': 'queries', 'queries': queries, **({'status': 'fallback', 'error': query_error} if query_error else {})})
+        try:
+            await asyncio.wait_for(self.judge(new), timeout=max(0.1, self.deadline - self.elapsed()))
+        except TimeoutError:
+            pass  # Keep any completed judgements instead of discarding the seed pool.
         self.log.append({'step': 'select', 'layer': 0, 'judged': len(new), 'selected': sum(1 for k in new if (self.papers[k]['score'] or 0) > 0.5)})
 
     async def expand_one(self, p: dict, depth: int) -> list[str]:

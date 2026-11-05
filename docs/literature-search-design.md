@@ -22,7 +22,7 @@
 
 1. **Cloudflare Workers，无 GPU。** 不能在本地跑 SPECTER2、MedCPT 等编码器。语义检索只能依赖外部服务（Workers AI 或带向量能力的学术 API）。
 2. **每轮最多两次模型调用**，由 `lib/api.ts` 强制，并且需要用户确认计费。PaSa、PaperQA2 那种由模型多轮决定「何时搜索、何时读」的循环会成倍增加费用，所以循环中的判断改由服务端确定性规则完成，模型只负责第一次的策略和第二次的综合。
-3. **外部请求共用全局闸门。** Europe PMC、PubMed、arXiv 走 `evidenceFetch`，所有请求串行，间隔不少于 1 秒；Crossref 走另一个闸门。每多一次请求，至少多 1 秒耗时，所以扩展步骤必须有请求数和时间预算。
+3. **外部请求按来源隔离闸门。** Europe PMC、PubMed、arXiv 走 `evidenceFetch`，分别使用 `identifier_gate` 的 `europepmc`、`pmid`、`arxiv` 行，与同来源的标识符查询共享排队和退避；Crossref 保留独立闸门。各来源可并行，同来源请求仍串行，PubMed / Europe PMC 间隔至少 1 秒，arXiv 至少 3 秒；扩展步骤仍受请求数和时间预算约束。部署此版本前应用 `0007_evidence_provider_gate.sql`。
 4. **会话容量：** 单个检索会话 1 MiB，候选最多 300 条，结果按 7 天过期。
 5. **来源可用性（2026-11-04 实测）：**
    - PubMed E-utilities、Europe PMC search / references / citations：匿名可用。

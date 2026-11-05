@@ -16,6 +16,52 @@ MAX_BYTES = 8 * 1024 * 1024
 STOP = set('a an and are as at be by for from how in into is of on or the to using via what which with within without'.split())
 
 
+class SourceError(ValueError):
+    """A public error code, never an upstream response or request URL."""
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+class SearchResults(list):
+    def __init__(self, papers, total: int | None = None):
+        super().__init__(papers)
+        self.total = total
+
+
+def safe_source_error(error: BaseException) -> dict:
+    if isinstance(error, httpx.HTTPStatusError):
+        status = error.response.status_code
+        return {'error': 'rate_limited' if status == 429 else 'http_error', 'httpStatus': status}
+    if isinstance(error, (httpx.TimeoutException, TimeoutError)):
+        return {'error': 'request_timeout'}
+    if isinstance(error, httpx.HTTPError):
+        return {'error': 'request_failed'}
+    if isinstance(error, SourceError):
+        return {'error': error.code}
+    if isinstance(error, (ValueError, TypeError, KeyError, AttributeError, ET.ParseError)):
+        return {'error': 'invalid_response'}
+    return {'error': 'source_failed'}
+
+
+def result_count(value) -> int:
+    if isinstance(value, bool) or not re.fullmatch(r'\d+', str(value)):
+        raise SourceError('invalid_response')
+    return int(value)
+
+
+def xml_root(body: str | bytes, expected: str):
+    text = body.decode('utf-8', errors='replace') if isinstance(body, bytes) else body
+    if re.search(r'<!ENTITY|<!DOCTYPE[^>]*\[', text, re.I):
+        raise SourceError('invalid_response')
+    root = ET.fromstring(body)
+    if root.tag != expected:
+        raise SourceError('invalid_response')
+    if any(e.tag.rsplit('}', 1)[-1].lower() == 'error' for e in root.iter()):
+        raise SourceError('source_error')
+    return root
+
+
 def title_key(title: str) -> str:
     return re.sub(r'[^a-z0-9]', '', (title or '').lower())
 
@@ -47,7 +93,7 @@ class Sources:
     async def get(self, url: str, params: dict | None = None) -> httpx.Response:
         host = urlparse(url).hostname
         if urlparse(url).scheme != 'https' or host not in ALLOWED_HOSTS:
-            raise ValueError('host not allowed')
+            raise SourceError('host_not_allowed')
         for attempt in range(3):
             async with self.locks[host]:
                 wait = self.last[host] + SPACING[host] - time.monotonic()
@@ -61,30 +107,38 @@ class Sources:
                 continue
             r.raise_for_status()
             if len(r.content) > MAX_BYTES:
-                raise ValueError('response too large')
+                raise SourceError('response_too_large')
             return r
         r.raise_for_status()
         return r
 
     # ---------- arXiv ----------
     def _atom(self, text: str) -> list[dict]:
-        root = ET.fromstring(text)
+        root = xml_root(text, '{http://www.w3.org/2005/Atom}feed')
+        total = result_count(root.findtext('os:totalResults', None, ATOM))
         out = []
         for e in root.findall('a:entry', ATOM):
-            m = re.search(r'arxiv\.org/abs/([\w./-]+?)(?:v\d+)?$', e.findtext('a:id', '', ATOM).strip())
+            paper_id = e.findtext('a:id', '', ATOM).strip()
+            if '/api/errors' in paper_id:
+                raise SourceError('source_error')
+            m = re.search(r'arxiv\.org/abs/([\w./-]+?)(?:v\d+)?$', paper_id)
             if not m:
-                continue
+                raise SourceError('invalid_response')
             doi = e.findtext('arxiv:doi', '', ATOM)
+            if not plain(e.findtext('a:title', '', ATOM)):
+                raise SourceError('invalid_response')
             out.append({'title': plain(e.findtext('a:title', '', ATOM)), 'abstract': plain(e.findtext('a:summary', '', ATOM)),
                         'authors': [plain(a.findtext('a:name', '', ATOM)) for a in e.findall('a:author', ATOM)][:19],
                         'date': e.findtext('a:published', '', ATOM)[:10], 'journal': plain(e.findtext('arxiv:journal_ref', '', ATOM)) or 'arXiv',
                         'doi': doi.lower() or None, 'pmid': None, 'arxiv': m.group(1), 'source': 'arXiv'})
-        return out
+        if bool(total) != bool(out) or total < len(out):
+            raise SourceError('invalid_response')
+        return SearchResults(out, total)
 
     async def arxiv_search(self, query: str, n: int, year_from=None, year_to=None, boolean: bool = False) -> list[dict]:
         q = query if boolean else ' AND '.join('all:' + w for w in words(query))
         if not q:
-            return []
+            raise SourceError('invalid_query')
         if year_from or year_to:
             q = f'({q}) AND submittedDate:[{year_from or 1990}01010000 TO {year_to or 2100}12312359]'
         r = await self.get('https://export.arxiv.org/api/query', {'search_query': q, 'start': 0, 'max_results': n, 'sortBy': 'relevance'})
@@ -126,19 +180,42 @@ class Sources:
     async def pubmed_search(self, query: str, n: int, year_from=None, year_to=None, boolean: bool = False) -> list[dict]:
         term = query if boolean else ' AND '.join(words(query))
         if not term:
-            return []
+            raise SourceError('invalid_query')
         if year_from or year_to:
             term = f'({term}) AND ({year_from or 1800}:{year_to or 2100}[Date - Publication])'
         r = await self.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi', {'db': 'pubmed', 'term': term, 'retmode': 'json', 'retmax': n, 'sort': 'relevance', 'tool': 'KnowHow'})
-        ids = [i for i in r.json().get('esearchresult', {}).get('idlist', []) if str(i).isdigit()][:n]
-        return await self.pubmed_fetch(ids)
+        data = r.json()
+        if not isinstance(data, dict) or data.get('error'):
+            raise SourceError('source_error' if isinstance(data, dict) and data.get('error') else 'invalid_response')
+        result = data.get('esearchresult')
+        if not isinstance(result, dict) or not isinstance(result.get('idlist'), list):
+            raise SourceError('invalid_response')
+        if result.get('ERROR') or result.get('error'):
+            raise SourceError('source_error')
+        errors = result.get('errorlist', {})
+        if not isinstance(errors, dict) or any(not isinstance(items, list) or any(not isinstance(item, str) for item in items) for items in errors.values()):
+            raise SourceError('invalid_response')
+        for kind, items in errors.items():
+            if not items:
+                continue
+            if kind.lower() in ('fieldnotfound', 'fieldsnotfound'):
+                raise SourceError('invalid_query')
+            # Unmatched phrases are normal translation feedback, including valid zero-hit searches.
+            if kind.lower() not in ('phrasenotfound', 'phrasesnotfound'):
+                raise SourceError('source_error')
+        total = result_count(result.get('count'))
+        ids = result['idlist'][:n]
+        if any(not isinstance(i, str) or not i.isdigit() for i in ids) or bool(total) != bool(ids) or total < len(ids):
+            raise SourceError('invalid_response')
+        return SearchResults(await self.pubmed_fetch(ids), total)
 
     async def pubmed_fetch(self, ids: list[str]) -> list[dict]:
         if not ids:
             return []
         r = await self.get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi', {'db': 'pubmed', 'id': ','.join(ids), 'retmode': 'xml', 'tool': 'KnowHow'})
         out = {}
-        for art in ET.fromstring(r.content).iter('PubmedArticle'):
+        root = xml_root(r.content, 'PubmedArticleSet')
+        for art in root.iter('PubmedArticle'):
             pmid = art.findtext('MedlineCitation/PMID') or ''
             a = art.find('MedlineCitation/Article')
             if a is None or not pmid.isdigit():
@@ -152,7 +229,10 @@ class Sources:
                          'authors': [x for x in authors if x][:19], 'date': year or '', 'journal': plain(a.findtext('Journal/Title')), 'doi': doi.lower() if doi else None,
                          'pmid': pmid, 'pmcid': pmc, 'arxiv': None, 'source': 'PubMed',
                          'publicationTypes': [plain(x.text) for x in a.findall('PublicationTypeList/PublicationType')]}
-        return [out[i] for i in ids if i in out]
+        papers = [out[i] for i in ids if i in out and out[i]['title']]
+        if not papers:
+            raise SourceError('invalid_response')
+        return papers
 
     # ---------- Europe PMC ----------
     @staticmethod
@@ -164,14 +244,29 @@ class Sources:
                 'pmcid': r.get('pmcid'), 'arxiv': None, 'source': 'EuropePMC', 'citedBy': r.get('citedByCount'),
                 'openAccess': r.get('isOpenAccess') == 'Y', 'publicationTypes': (r.get('pubTypeList') or {}).get('pubType', [])}
 
+    def _epmc_results(self, data) -> SearchResults:
+        if not isinstance(data, dict):
+            raise SourceError('invalid_response')
+        if data.get('error') or data.get('errMsg') or data.get('errorMessage'):
+            raise SourceError('source_error')
+        total = result_count(data.get('hitCount'))
+        results = data.get('resultList')
+        if not isinstance(results, dict) or not isinstance(results.get('result'), list):
+            raise SourceError('invalid_response')
+        items = results['result']
+        if bool(total) != bool(items) or total < len(items) or any(not isinstance(x, dict) or not isinstance(x.get('title'), str) or not x['title'].strip() for x in items):
+            raise SourceError('invalid_response')
+        return SearchResults([self._epmc(x) for x in items], total)
+
     async def epmc_search(self, query: str, n: int, year_from=None, year_to=None, boolean: bool = False) -> list[dict]:
         q = query if boolean else ' AND '.join(words(query))
         if not q:
-            return []
+            raise SourceError('invalid_query')
         if year_from or year_to:
             q = f'({q}) AND FIRST_PDATE:[{year_from or 1800}-01-01 TO {year_to or 2100}-12-31]'
         r = await self.get('https://www.ebi.ac.uk/europepmc/webservices/rest/search', {'query': q, 'format': 'json', 'resultType': 'core', 'pageSize': n})
-        return [self._epmc(x) for x in r.json().get('resultList', {}).get('result', [])][:n]
+        results = self._epmc_results(r.json())
+        return SearchResults(results[:n], results.total)
 
     async def epmc_links(self, pmid: str, kind: str, n: int) -> list[str]:
         r = await self.get(f'https://www.ebi.ac.uk/europepmc/webservices/rest/MED/{pmid}/{kind}', {'format': 'json', 'pageSize': n, 'page': 1})
@@ -184,7 +279,7 @@ class Sources:
         for i in range(0, len(pmids), 40):
             batch = pmids[i:i + 40]
             r = await self.get('https://www.ebi.ac.uk/europepmc/webservices/rest/search', {'query': '(' + ' OR '.join('EXT_ID:' + p for p in batch) + ') AND SRC:MED', 'format': 'json', 'resultType': 'core', 'pageSize': len(batch)})
-            out += [self._epmc(x) for x in r.json().get('resultList', {}).get('result', [])]
+            out += self._epmc_results(r.json())
         return out
 
     async def epmc_fulltext(self, pmcid: str) -> dict[str, str]:
