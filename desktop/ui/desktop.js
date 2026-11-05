@@ -6,6 +6,7 @@
   document.body.classList.add('knowhow-desktop');
   let status = null;
   let loading = false;
+  let recovering = false;
   const create = (tag, className, text) => {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -33,9 +34,30 @@
   const close = create('button', '', '关闭');
   close.type = 'button';
   close.addEventListener('click', () => dialog.close());
-  actions.append(refresh, settings, close);
-  dialog.append(title, summary, details, actions);
+  const recover = create('button', '', '恢复 API 密钥存储');
+  recover.id = 'desktopRecoverKeys'; recover.type = 'button'; recover.hidden = true;
+  const recoveryMessage = create('p', 'desktop-key-recovery-message');
+  recoveryMessage.setAttribute('role', 'status');
+  recover.addEventListener('click', async () => {
+    if (recovering || status?.keyStorageStatus !== 'recovery_required') return;
+    recovering = true; recover.disabled = true; recoveryMessage.textContent = '请在系统确认窗口核对备份和重新输入 API Key 的说明。';
+    try {
+      const response = await fetch('/api/desktop/key-recovery', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({confirmed: true})});
+      if (!response.ok) throw Error('recovery unavailable');
+      const result = await response.json();
+      recoveryMessage.textContent = result.recovered === true ? '旧密文已保留备份。请打开 AI 服务设置，逐个编辑服务并重新输入 API Key。' : result.reason === 'cancelled' ? '已取消。旧密钥和本地资料保持原状。' : '未完成恢复。没有继续使用旧密钥，请检查本机安全存储后重试。';
+      await readStatus();
+    } catch { recoveryMessage.textContent = '无法确认恢复结果，请刷新运行状态后核实；本地资料仍可读取。'; }
+    finally { recovering = false; recover.disabled = false; }
+  });
+  actions.append(refresh, settings, recover, close);
+  dialog.append(title, summary, details, recoveryMessage, actions);
   document.body.append(dialog);
+  const keyBanner = create('div', 'desktop-key-warning'); keyBanner.hidden = true; keyBanner.setAttribute('role', 'alert');
+  const keyBannerText = create('span'), keyBannerAction = create('button', '', '查看密钥恢复'); keyBannerAction.type = 'button';
+  keyBannerAction.addEventListener('click', () => { renderStatus(); dialog.showModal(); void readStatus(); });
+  keyBanner.append(keyBannerText, keyBannerAction);
+  document.querySelector('main header')?.after(keyBanner);
 
   function localReady() { return status?.mode === 'local' && status?.storage === 'sqlite'; }
   function renderStatus() {
@@ -43,6 +65,9 @@
     summary.textContent = loading ? '正在检查本机服务…' : localReady() ? '本机运行 · SQLite 存储' : '暂时无法确认本机存储状态。请刷新状态后再核实。';
     refresh.disabled = loading;
     settings.hidden = typeof window.openSettingsPanel !== 'function';
+    recover.hidden = status?.keyStorageStatus !== 'recovery_required'; recover.disabled = recovering;
+    keyBanner.hidden = !(status?.keyStorageStatus === 'recovery_required' || status?.providersNeedingKeys > 0);
+    keyBannerText.textContent = status?.keyStorageStatus === 'recovery_required' ? '旧 API 密钥无法解密。本地资料仍可读取，请先恢复密钥存储再使用 AI。' : `${status?.providersNeedingKeys || 0} 个 AI 服务需要重新填写 API Key，旧密文备份已保留。`;
     details.replaceChildren();
     const lines = [
       localReady() ? '资料与聊天记录保存在本机应用数据目录。' : '存储状态未确认；此处不代表数据已经保存。',
@@ -52,9 +77,12 @@
       status?.literatureAgent?.enabled === true ? '已启用文献 Agent；可用性取决于服务配置。' : status?.literatureAgent?.enabled === false ? '未启用文献 Agent；文献检索能力以实际配置为准。' : '文献 Agent 状态未确认。',
       status?.arbitraryCodeExecution === false ? '不提供任意代码执行环境；不等同于完整科研计算平台。' : '代码执行能力未确认。'
     ];
+    if (status?.keyStorageStatus === 'recovery_required') lines.push('当前系统无法解密旧 API 密钥。本地资料和聊天仍可打开；请选择恢复密钥存储，确认保留旧密文备份后再重新填写 API Key。');
+    else if (status?.keyStorageStatus === 'unavailable') lines.push('系统安全密钥存储不可用，AI 密钥保存已停用；本地资料仍可使用。');
+    if (status?.providersNeedingKeys > 0) lines.push(`${status.providersNeedingKeys} 个 AI 服务需要重新填写 API Key；旧加密配置已保留备份。`);
     for (const line of lines) details.append(create('li', '', line));
     for (const button of document.querySelectorAll('.desktop-status-button')) {
-      const label = localReady() ? '本机存储' : '运行状态';
+      const label = status?.keyStorageStatus === 'recovery_required' ? '密钥待恢复' : localReady() ? '本机存储' : '运行状态';
       if (button.textContent !== label) button.textContent = label;
       button.dataset.ready = String(localReady());
     }
@@ -90,6 +118,11 @@
     const menu = document.querySelector('#accountMenu');
     if (menu && !menu.querySelector('.desktop-account-note')) {
       menu.append(create('p', 'desktop-account-note', '当前使用本机数据，无云端登录、邀请或自动同步。AI 服务仍可单独配置。'));
+    }
+    if (menu && !menu.querySelector('.desktop-account-status')) {
+      const button = create('button', 'desktop-account-status', '本机运行状态 / 密钥恢复'); button.type = 'button';
+      button.addEventListener('click', () => { menu.hidden = true; renderStatus(); dialog.showModal(); void readStatus(); });
+      menu.append(button);
     }
     if (status?.persistentConversations === true) {
       for (const node of document.querySelectorAll('.research-history-retention')) {

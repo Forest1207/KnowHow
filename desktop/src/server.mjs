@@ -6,12 +6,13 @@ import {pathToFileURL} from 'node:url';
 import {openLocalStorage} from './storage.mjs';
 import {publicFetch} from './network.mjs';
 import {createLiteratureBridge} from './literature.mjs';
+import {externalURL} from './window-security.mjs';
 
 const MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png'};
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-src https:; worker-src 'self'";
 const tokenMatches = (received, expected) => typeof received === 'string' && received.length === expected.length && timingSafeEqual(Buffer.from(received), Buffer.from(expected));
 let active = false;
-export async function startLocalServer({dataDir, buildDir, encryptionKey = '', python, serviceDir, fetchImpl = publicFetch} = {}) {
+export async function startLocalServer({dataDir, buildDir, encryptionKey = '', python, serviceDir, fetchImpl = publicFetch, openExternal, keyStorage} = {}) {
   if (active) throw Error('Only one local workspace may run in this process');
   active = true;
   let storage, literature, server, previousFetch, environment;
@@ -30,6 +31,8 @@ export async function startLocalServer({dataDir, buildDir, encryptionKey = '', p
     };
     const {handle} = await import(pathToFileURL(join(buildDir, 'api.mjs')).href + '?instance=' + randomBytes(8).toString('hex'));
     const ui = await realpath(join(buildDir, 'ui'));
+    const resetIds = async () => new Set((await storage.DB.prepare('SELECT id FROM desktop_provider_key_resets WHERE owner=?').bind('local-device').all()).results.map(row => row.id));
+    const keyState = () => keyStorage?.getState?.()?.status || (environment.PKM_PROVIDER_ENCRYPTION_KEY ? 'available' : 'unavailable');
     let origin = '';
     server = createServer(async (incoming, outgoing) => {
       try {
@@ -51,7 +54,26 @@ export async function startLocalServer({dataDir, buildDir, encryptionKey = '', p
           for await (const chunk of incoming) { size += chunk.length; if (size > max) return finish(new Response(null, {status: 413})); chunks.push(chunk); }
           body = Buffer.concat(chunks);
         }
-        if (url.pathname === '/api/desktop/status' && incoming.method === 'GET') return finish(Response.json({mode: 'local', storage: 'sqlite', cloudSync: false, arbitraryCodeExecution: false, literatureAgent: {enabled: Boolean(literature?.enabled)}, persistentConversations: true, secureKeyStorage: Boolean(encryptionKey), offline: ['library', 'notes', 'attachments'], modelTraffic: 'configured_https_provider'}));
+        if (url.pathname === '/api/desktop/status' && incoming.method === 'GET') return finish(Response.json({mode: 'local', storage: 'sqlite', cloudSync: false, arbitraryCodeExecution: false, literatureAgent: {enabled: Boolean(literature?.enabled)}, persistentConversations: true, secureKeyStorage: Boolean(environment.PKM_PROVIDER_ENCRYPTION_KEY), keyStorageStatus: keyState(), providersNeedingKeys: (await resetIds()).size, offline: ['library', 'notes', 'attachments'], modelTraffic: 'configured_https_provider'}));
+        if (url.pathname === '/api/desktop/key-recovery') {
+          if (incoming.method !== 'POST' || body.length > 1024) return finish(new Response(null, {status: 400}));
+          let input; try { input = JSON.parse(body.toString('utf8')); } catch {}
+          if (input?.confirmed !== true || typeof keyStorage?.recover !== 'function') return finish(Response.json({recovered: false, reason: 'unavailable'}, {status: 400}));
+          const recovered = await keyStorage.recover({prepare: () => storage.prepareKeyRecovery()});
+          if (recovered.recovered && /^[a-f0-9]{64}$/.test(recovered.key || '')) environment.PKM_PROVIDER_ENCRYPTION_KEY = recovered.key;
+          return finish(Response.json({recovered: recovered.recovered === true, reason: ['cancelled', 'unavailable', 'failed'].includes(recovered.reason) ? recovered.reason : undefined, providersNeedingKeys: (await resetIds()).size}));
+        }
+        if (url.pathname === '/api/desktop/open-external') {
+          if (incoming.method !== 'POST') return finish(new Response(null, {status: 405}));
+          if (body.length > 8192) return finish(new Response(null, {status: 400}));
+          let target; try { target = externalURL(JSON.parse(body.toString('utf8'))?.url); } catch {}
+          if (!target) return finish(Response.json({opened: false, reason: 'invalid_url'}, {status: 400}));
+          if (typeof openExternal !== 'function') return finish(Response.json({opened: false, reason: 'unavailable'}, {status: 503}));
+          try {
+            const result = await openExternal(target);
+            return finish(Response.json({opened: result?.opened === true, reason: ['opened', 'cancelled', 'busy', 'failed'].includes(result?.reason) ? result.reason : 'failed'}));
+          } catch { return finish(Response.json({opened: false, reason: 'failed'}, {status: 502})); }
+        }
         if (url.pathname === '/api/desktop/preferences') {
           if (incoming.method === 'GET') {
             const rows = await storage.DB.prepare('SELECT key,value FROM desktop_preferences').all();
@@ -65,8 +87,21 @@ export async function startLocalServer({dataDir, buildDir, encryptionKey = '', p
           return finish(Response.json({saved: true}));
         }
         if (url.pathname.startsWith('/api/')) {
+          const reset = await resetIds();
+          let input; if (body) { try { input = JSON.parse(body.toString('utf8')); } catch {} }
+          if (url.pathname === '/api/providers' && incoming.method === 'POST' && reset.has(input?.id) && !(typeof input.apiKey === 'string' && input.apiKey.length >= 8)) return finish(Response.json({error: '此服务的旧密钥已保留备份，请重新填写 API Key 后保存'}, {status: 409}));
+          if (incoming.method === 'POST' && ['/api/ai', '/api/ai/prepare', '/api/providers/test', '/api/providers/diagnose', '/api/research/chat', '/api/research/ai-plan'].includes(url.pathname)) {
+            const active = input?.expectedProviderId || input?.id || (await storage.DB.prepare('SELECT id FROM ai_providers WHERE owner=? AND active=1').bind('local-device').first())?.id;
+            if (keyState() === 'recovery_required' || reset.has(active)) return finish(Response.json({error: '本地资料仍可读取。请先恢复密钥存储，并在 AI 服务设置中重新填写此服务的 API Key', code: 'provider_key_recovery_required'}, {status: 409}));
+          }
           // The local-only auth module cannot accept platform/user headers.
           const response = await handle(new Request(url, {method: incoming.method, headers, body}));
+          if (url.pathname === '/api/providers' && response.ok) {
+            if (incoming.method === 'POST' && input?.id && typeof input.apiKey === 'string' && input.apiKey.length >= 8) { await storage.DB.prepare('DELETE FROM desktop_provider_key_resets WHERE id=? AND owner=?').bind(input.id, 'local-device').run(); reset.delete(input.id); }
+            const result = await response.json();
+            if (Array.isArray(result.providers)) result.providers = result.providers.map(provider => reset.has(provider.id) || keyState() === 'recovery_required' ? {...provider, hasKey: false, keyRecoveryRequired: true} : provider);
+            return finish(Response.json(result));
+          }
           return finish(response);
         }
         if (!['GET', 'HEAD'].includes(incoming.method)) return finish(new Response(null, {status: 405}));

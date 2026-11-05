@@ -5,11 +5,15 @@ import {readFileSync, mkdtempSync, rmSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {webcrypto} from 'node:crypto';
+import {Script} from 'node:vm';
 import {startLocalServer} from '../src/server.mjs';
 const nativeFetch = globalThis.fetch;
 test('desktop UI keeps real composer and other views, repeated navigation/status/settings work', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'knowhow-ui-')), buildDir = resolve(import.meta.dirname, '../build');
-  const server = await startLocalServer({dataDir: directory, buildDir, fetchImpl: async () => { throw Error('unexpected external request'); }});
+  const externalCalls = [], externalPending = [];
+  let uiKeyState = 'available', uiConsent = false;
+  const keyStorage = {getState: () => ({status: uiKeyState}), recover: async ({prepare}) => { if (!uiConsent) return {recovered: false, reason: 'cancelled'}; await prepare(); uiKeyState = 'available'; return {recovered: true, key: 'a'.repeat(64)}; }};
+  const server = await startLocalServer({dataDir: directory, buildDir, keyStorage, fetchImpl: async () => { throw Error('offline probe fixture'); }, openExternal: url => { externalCalls.push(url); return new Promise(resolve => externalPending.push(resolve)); }});
   const errors = [], log = new VirtualConsole(); log.on('jsdomError', e => { if (!/window.scrollTo|Not implemented: navigation/.test(e.message)) errors.push(e.message); });
   const html = readFileSync(join(buildDir, 'ui/index.html'), 'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '');
   const dom = new JSDOM(html, {url: server.origin + '/#subscriptions', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: log});
@@ -22,7 +26,7 @@ test('desktop UI keeps real composer and other views, repeated navigation/status
   w.fetch = (url, options = {}) => { requests.push(String(url)); return nativeFetch(new URL(url, server.origin), {...options, headers: {...options.headers, 'x-knowhow-desktop': server.token, origin: server.origin}}); };
   async function until(predicate) { for (let i = 0; i < 100; i++) { if (predicate()) return; await new Promise(r => setTimeout(r, 10)); } assert.ok(predicate(), 'DOM state did not settle'); }
   try {
-    for (const name of ['app.js', 'appearance.js', 'desktop.js']) w.eval(readFileSync(join(buildDir, 'ui', name), 'utf8'));
+    for (const name of ['app.js', 'appearance.js', 'desktop-browser.js', 'desktop.js']) new Script(readFileSync(join(buildDir, 'ui', name), 'utf8'), {filename: name}).runInContext(dom.getInternalVMContext());
     await until(() => w.document.querySelector('.desktop-status-button')?.textContent === '本机存储');
     const composer = w.document.querySelector('#researchQuestion'); assert.ok(composer); composer.value = '保留未发送问题';
     w.document.querySelector('.desktop-status-button').click();
@@ -43,6 +47,39 @@ test('desktop UI keeps real composer and other views, repeated navigation/status
     assert.equal(w.document.querySelector('.desktop-status-button'), null);
     w.location.hash = '#subscriptions'; await until(() => w.document.body.dataset.view === 'subscriptions' && w.document.querySelector('.desktop-status-button'));
     assert.equal(w.document.querySelectorAll('.desktop-status-button').length, 1);
+    w.open = () => { throw Error('desktop must not create about:blank popup'); };
+    w.openWebAddress('https://example.com/one', true);
+    await until(() => externalCalls.length === 1);
+    assert.equal(externalCalls[0], 'https://example.com/one');
+    w.showWebPage('https://example.com/one'); w.showWebPage('https://example.com/one');
+    assert.equal(externalCalls.length, 1);
+    externalPending.shift()({opened: false, reason: 'cancelled'});
+    await until(() => w.document.querySelector('#webPopupStatus')?.textContent.includes('已取消'));
+    w.popoutWebAddress(); await until(() => externalCalls.length === 2);
+    externalPending.shift()({opened: true, reason: 'opened'});
+    await until(() => w.document.querySelector('#webPopupStatus')?.textContent.includes('已交给系统浏览器'));
+    assert.equal(w.webWindowOpen(), false);
+    // An unavailable/denied embed probe must send the actual final URL too.
+    w.openWebAddress('https://example.com/cannot-embed');
+    await until(() => externalCalls.length === 3);
+    assert.equal(externalCalls[2], 'https://example.com/cannot-embed');
+    externalPending.shift()({opened: false, reason: 'cancelled'});
+    await until(() => w.document.querySelector('#webPopupStatus')?.textContent.includes('已取消'));
+    w.stepWebAddress(-1); await until(() => externalCalls.length === 4);
+    assert.equal(externalCalls[3], 'https://example.com/one');
+    externalPending.shift()({opened: true, reason: 'opened'});
+    await until(() => w.document.querySelector('#webPopupStatus')?.textContent.includes('已交给系统浏览器'));
+    uiKeyState = 'recovery_required';
+    w.document.querySelector('.desktop-account-status').click();
+    await until(() => !w.document.querySelector('#desktopRecoverKeys').hidden);
+    assert.equal(w.document.querySelector('.desktop-key-warning').hidden, false);
+    w.document.querySelector('#desktopRecoverKeys').click();
+    await until(() => w.document.querySelector('.desktop-key-recovery-message').textContent.includes('已取消'));
+    assert.equal(uiKeyState, 'recovery_required');
+    uiConsent = true; w.document.querySelector('#desktopRecoverKeys').click();
+    await until(() => w.document.querySelector('.desktop-key-recovery-message').textContent.includes('旧密文已保留备份'));
+    await until(() => w.document.querySelector('#desktopRecoverKeys').hidden);
+    assert.equal(w.document.querySelector('.desktop-key-warning').hidden, true);
     assert.deepEqual(errors, []);
   } finally { dom.window.close(); await server.close(); rmSync(directory, {recursive: true, force: true}); }
 });

@@ -1,10 +1,10 @@
 import {app, BrowserWindow, session, safeStorage, dialog, shell} from 'electron';
-import {randomBytes} from 'node:crypto';
-import {readFileSync, writeFileSync, existsSync, mkdirSync} from 'node:fs';
+import {existsSync, mkdirSync} from 'node:fs';
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {startLocalServer} from './server.mjs';
-import {secureSession} from './window-security.mjs';
+import {secureSession, externalURL} from './window-security.mjs';
+import {createKeyVault} from './key-vault.mjs';
 const here = dirname(fileURLToPath(import.meta.url)), desktop = join(here, '..');
 let service, window, quitting = false;
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -13,32 +13,32 @@ else {
   await app.whenReady();
   const dataDir = join(app.getPath('userData'), 'workspace');
   mkdirSync(dataDir, {recursive: true, mode: 0o700});
-  function encryptionKey() {
-    if (!safeStorage.isEncryptionAvailable() || (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')) return '';
-    const path = join(dataDir, 'provider-key.os-protected');
-    if (existsSync(path)) {
-      const key = safeStorage.decryptString(readFileSync(path));
-      if (!/^[a-f0-9]{64}$/.test(key)) throw Error('Invalid protected key');
-      return key;
-    }
-    const key = randomBytes(32).toString('hex');
-    writeFileSync(path, safeStorage.encryptString(key), {mode: 0o600, flag: 'wx'});
-    return key;
-  }
+  const keyVault = createKeyVault({directory: dataDir, safeStorage, confirmRecovery: async () => {
+    const answer = await dialog.showMessageBox(window, {type: 'warning', message: '重新建立本机 API 密钥存储？', detail: '当前系统无法解密旧密钥。本地资料和聊天仍可使用。继续会先保留旧受保护密钥及加密服务配置的备份，再生成新的密钥存储；你需要在 AI 服务设置中逐个重新输入 API Key。不会删除资料或上传备份。', buttons: ['取消，保留现状', '备份并重新建立'], defaultId: 0, cancelId: 0});
+    return answer.response === 1;
+  }});
   try {
     // Optional Python is bundled at this fixed location, never discovered from PATH
     // and never auto-installed. A missing engine keeps built-in research available.
     const python = join(app.isPackaged ? process.resourcesPath : join(desktop, 'vendor'), 'literature-runtime', process.platform === 'win32' ? 'python.exe' : 'bin/python');
     const serviceDir = app.isPackaged ? join(process.resourcesPath, 'literature-agent') : join(desktop, '../services/literature-agent');
-    service = await startLocalServer({dataDir, buildDir: join(desktop, 'build'), encryptionKey: encryptionKey(), ...(existsSync(python) && existsSync(serviceDir) ? {python, serviceDir} : {})});
+    service = await startLocalServer({dataDir, buildDir: join(desktop, 'build'), encryptionKey: keyVault.load().key, keyStorage: keyVault, openExternal: external, ...(existsSync(python) && existsSync(serviceDir) ? {python, serviceDir} : {})});
     const partition = session.fromPartition('knowhow-desktop');
     window = new BrowserWindow({title: '知域 · 本地研究工作台', width: 1380, height: 920, minWidth: 900, minHeight: 640, backgroundColor: '#f7f6f1', webPreferences: {session: partition, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, allowRunningInsecureContent: false, spellcheck: false}});
     secureSession(partition, window, service);
+    let externalPending = false;
     async function external(url) {
-      let target; try { target = new URL(url); } catch { return; }
-      if (target.protocol !== 'https:' || target.username || target.password) return;
-      const answer = await dialog.showMessageBox(window, {type: 'question', message: '在系统浏览器打开这个链接？', detail: target.href.slice(0, 2000), buttons: ['取消', '打开'], defaultId: 0, cancelId: 0});
-      if (answer.response === 1) await shell.openExternal(target.href);
+      const target = externalURL(url);
+      if (!target) return {opened: false, reason: 'failed'};
+      if (externalPending) return {opened: false, reason: 'busy'};
+      externalPending = true;
+      try {
+        const answer = await dialog.showMessageBox(window, {type: 'question', message: '在系统浏览器打开这个链接？', detail: target, buttons: ['取消', '打开'], defaultId: 0, cancelId: 0});
+        if (answer.response !== 1) return {opened: false, reason: 'cancelled'};
+        await shell.openExternal(target);
+        return {opened: true, reason: 'opened'};
+      } catch { return {opened: false, reason: 'failed'}; }
+      finally { externalPending = false; }
     }
     window.webContents.setWindowOpenHandler(({url}) => { void external(url); return {action: 'deny'}; });
     window.webContents.on('will-navigate', (event, url) => { if (new URL(url).origin !== service.origin) { event.preventDefault(); void external(url); } });

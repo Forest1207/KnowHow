@@ -1,6 +1,6 @@
 import {DatabaseSync} from 'node:sqlite';
 import {createHash, randomUUID} from 'node:crypto';
-import {mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, chmodSync, existsSync} from 'node:fs';
+import {mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, chmodSync, existsSync, openSync, closeSync, fsyncSync} from 'node:fs';
 import {join} from 'node:path';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -11,6 +11,7 @@ export function openLocalStorage(directory, migrations) {
   sqlite.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
   sqlite.exec('CREATE TABLE IF NOT EXISTS desktop_migrations(name TEXT PRIMARY KEY, sha256 TEXT NOT NULL);');
   sqlite.exec('CREATE TABLE IF NOT EXISTS desktop_preferences(key TEXT PRIMARY KEY, value TEXT NOT NULL);');
+  sqlite.exec('CREATE TABLE IF NOT EXISTS desktop_provider_key_resets(id TEXT PRIMARY KEY, owner TEXT NOT NULL, marked_at TEXT NOT NULL);');
   for (const name of readdirSync(migrations).filter(x => /^\d+_.+\.sql$/.test(x)).sort()) {
     const sql = readFileSync(join(migrations, name), 'utf8'), hash = digest(sql);
     const old = sqlite.prepare('SELECT sha256 FROM desktop_migrations WHERE name=?').get(name);
@@ -61,5 +62,16 @@ export function openLocalStorage(directory, migrations) {
     async delete(key) { for (const k of Array.isArray(key) ? key : [key]) { try { unlinkSync(objectPath(k)); } catch (error) { if (error.code !== 'ENOENT') throw error; } } },
     async head(key) { const object = await this.get(key); return object ? {size: object.size} : null; },
   };
-  return {DB, BUCKET, close: () => sqlite.close()};
+  async function prepareKeyRecovery() {
+    // Existing ciphertext is retained in both the live row and a private backup.
+    // Reset markers prevent it being advertised or used as a working credential.
+    const rows = (await DB.prepare('SELECT * FROM ai_providers WHERE owner=?').bind('local-device').all()).results;
+    const backups = join(directory, 'key-recovery-backups');
+    mkdirSync(backups, {recursive: true, mode: 0o700});
+    const fd = openSync(join(backups, 'provider-configs-' + randomUUID() + '.json'), 'wx', 0o600);
+    try { writeFileSync(fd, JSON.stringify({version: 1, encryptedProviders: rows}, null, 2)); fsyncSync(fd); } finally { closeSync(fd); }
+    await DB.batch(rows.map(row => DB.prepare('INSERT INTO desktop_provider_key_resets VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET marked_at=excluded.marked_at').bind(row.id, row.owner, new Date().toISOString())));
+    return rows.length;
+  }
+  return {DB, BUCKET, prepareKeyRecovery, close: () => sqlite.close()};
 }

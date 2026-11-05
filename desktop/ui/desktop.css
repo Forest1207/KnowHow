@@ -63,3 +63,6 @@ body.knowhow-desktop[data-view="subscriptions"] .research-history-panel,
 .knowhow-desktop #settings [data-panel="account"],
 .knowhow-desktop #accountMenu a[href="/home"] { display:none !important; }
 .knowhow-desktop .desktop-account-note { margin:8px 12px; font-size:11px; color:var(--muted); line-height:1.7; }
+.knowhow-desktop .desktop-key-warning { margin: 8px 20px; padding: 10px 14px; border: 1px solid #b48a38; border-radius: 8px; background: #fff3d4; color: #5b431d; font-size: 13px; }
+.knowhow-desktop .desktop-key-warning[hidden] { display: none; }
+.knowhow-desktop .desktop-key-warning button { margin-left: 12px; }

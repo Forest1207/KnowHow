@@ -19,7 +19,7 @@ await cp(join(root, 'ui'), join(out, 'ui'), {recursive: true});
 // PDF.js reader modules are generated into public/ by the existing upstream build.
 await cp(join(root, 'public/pdfjs'), join(out, 'ui/pdfjs'), {recursive: true});
 await cp(join(root, 'public/fonts'), join(out, 'ui/fonts'), {recursive: true});
-for (const name of ['desktop.css', 'desktop.js', 'desktop-loader.js']) await cp(join(here, 'ui', name), join(out, 'ui', name));
+for (const name of ['desktop.css', 'desktop.js', 'desktop-loader.js', 'desktop-browser.js']) await cp(join(here, 'ui', name), join(out, 'ui', name));
 let html = await readFile(join(out, 'ui/index.html'), 'utf8');
 html = html.replace('</head>', '<link rel="stylesheet" href="desktop.css"></head>').replace(/<script src="(?:app|appearance)\.js"><\/script>/g, '').replace('</body>', '<script src="desktop-loader.js"></script></body>');
 await writeFile(join(out, 'ui/index.html'), html);

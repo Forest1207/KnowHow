@@ -11,6 +11,7 @@ test('real local app: identity, CSRF, files, encrypted credentials, chat replay 
   const directory = mkdtempSync(join(tmpdir(), 'knowhow-api-'));
   const key = randomBytes(32).toString('hex'), modelKey = 'sk-test-never-network-' + randomBytes(8).toString('hex');
   let calls = 0;
+  const externalCalls = [];
   const mockFetch = async (input, init) => {
     const url = new URL(String(input));
     if (['cloudflare-dns.com', 'dns.google'].includes(url.hostname)) return Response.json({Status: 0, Question: [{name: 'api.example.com', type: url.searchParams.get('type') === 'A' ? 1 : 28}], Answer: url.searchParams.get('type') === 'A' ? [{name: 'api.example.com', type: 1, TTL: 60, data: '93.184.216.34'}] : []});
@@ -18,7 +19,7 @@ test('real local app: identity, CSRF, files, encrypted credentials, chat replay 
     assert.equal(init.headers.authorization, 'Bearer ' + modelKey); calls++;
     return Response.json({choices: [{finish_reason: 'stop', message: {role: 'assistant', content: '可以。先明确问题，再用资料核查结论。'}}], usage: {prompt_tokens: 20, completion_tokens: 15, total_tokens: 35}});
   };
-  let server = await startLocalServer({dataDir: directory, buildDir: resolve(import.meta.dirname, '../build'), encryptionKey: key, fetchImpl: mockFetch});
+  let server = await startLocalServer({dataDir: directory, buildDir: resolve(import.meta.dirname, '../build'), encryptionKey: key, fetchImpl: mockFetch, openExternal: async url => { externalCalls.push(url); return {opened: false, reason: 'cancelled'}; }});
   async function call(path, body, method = body === undefined ? 'GET' : 'POST', extra = {}) {
     const response = await nativeFetch(server.origin + path, {method, headers: {'x-knowhow-desktop': server.token, origin: server.origin, ...(body !== undefined ? {'content-type': 'application/json'} : {}), ...extra}, ...(body === undefined ? {} : {body: typeof body === 'string' ? body : JSON.stringify(body)})});
     return {status: response.status, response, data: await response.clone().json().catch(() => null)};
@@ -32,6 +33,11 @@ test('real local app: identity, CSRF, files, encrypted credentials, chat replay 
     const session = await call('/api/session', undefined, 'GET', {'oai-authenticated-user-id': 'attacker'});
     assert.equal(session.data.user.id, 'local-device');
     assert.equal((await call('/api/auth/sign-in/email', {})).status, 404);
+    assert.equal((await call('/api/desktop/open-external', {url: 'about:blank'})).status, 400);
+    assert.equal((await call('/api/desktop/open-external', {url: 'https://user:secret@example.com'})).status, 400);
+    assert.equal((await call('/api/desktop/open-external', {url: 'https://example.com'}, 'POST', {origin: 'https://evil.example'})).status, 403);
+    assert.deepEqual((await call('/api/desktop/open-external', {url: 'https://example.com/paper'})).data, {opened: false, reason: 'cancelled'});
+    assert.deepEqual(externalCalls, ['https://example.com/paper']);
     assert.equal((await call('/api/desktop/preferences', {key: 'api_key', value: 'not-allowed'}, 'PUT')).status, 400);
     assert.equal((await call('/api/desktop/preferences', {key: 'zhiyu-chat-appearance-v1', value: 'dark'}, 'PUT')).status, 200);
     const home = await call('/'); assert.equal(home.status, 200); assert.match(await home.response.text(), /desktop\.css/);

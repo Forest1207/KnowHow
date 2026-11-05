@@ -17,7 +17,7 @@
     } catch { /* Workspace loading remains available when preferences fail. */ }
     Storage.prototype.setItem = function (key, value) { originalSet.call(this, key, value); if (this === localStorage) save(String(key), String(value)); };
     Storage.prototype.removeItem = function (key) { originalRemove.call(this, key); if (this === localStorage) save(String(key), null); };
-    for (const path of ['app.js', 'appearance.js', 'desktop.js']) await new Promise((resolve, reject) => {
+    for (const path of ['app.js', 'appearance.js', 'desktop-browser.js', 'desktop.js']) await new Promise((resolve, reject) => {
       const script = document.createElement('script'); script.src = path; script.onload = resolve; script.onerror = reject; document.body.append(script);
     });
   }
