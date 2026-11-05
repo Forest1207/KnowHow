@@ -6385,3 +6385,31 @@ body[data-view=subscriptions] .sidebar-scroll{min-height:0;overflow-y:auto;flex:
 .research-focus-chip{display:inline-flex;align-items:center;gap:2px;height:26px;padding:0 4px 0 10px;border-radius:13px;background:var(--bg);border:1px solid var(--line);font-size:var(--text-xs);color:var(--ink)}
 .research-focus-chip .icon-button{width:20px;height:20px;min-width:0;padding:0;font-size:15px;line-height:1;color:var(--muted);border-radius:50%}
 .research-focus-chip .icon-button:hover{background:var(--soft);color:var(--ink)}
+
+/* Follow-up questions: collapsible list under the answer */
+.research-followups{display:block;margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
+.research-followups-head{display:flex;align-items:center;gap:8px;width:100%;padding:8px 2px;border:0;background:none;color:var(--muted);font-size:var(--text-sm);cursor:pointer;text-align:left}
+.research-followups-head:hover{color:var(--ink)}
+.research-followups-icon{width:16px;height:16px;flex:0 0 16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.research-followups-chevron{margin-left:auto;font-size:14px;line-height:1}
+.research-followup-list{display:flex;flex-direction:column}
+.research-followup{display:flex;align-items:baseline;gap:10px;width:100%;padding:9px 4px;border:0;border-top:1px solid var(--line);border-radius:0;background:none;color:var(--ink);font-size:var(--text-sm);line-height:1.6;text-align:left;cursor:pointer}
+.research-followup:hover:not(:disabled){background:var(--soft)}
+.research-followup:disabled{color:var(--muted);cursor:default}
+.research-followup-arrow{flex:0 0 auto;color:var(--muted)}
+
+/* Readable sizes in the literature panel and answer footer: body text uses ink, at least 13px */
+.research-notes{font-size:var(--text-sm);color:var(--ink)}
+.research-notes .research-source-error{font-size:var(--text-sm);color:var(--ink)}
+.research-papers-head{font-size:var(--text-md)}
+.research-papers .research-candidate .review-choice strong{font-size:var(--text-base)}
+.research-papers .research-candidate .review-metadata{font-size:var(--text-sm);color:var(--ink)}
+.research-papers .review-authors{font-size:var(--text-sm);color:var(--ink)}
+.research-tag{height:24px;padding:0 9px;font-size:var(--text-xs);color:var(--ink)}
+.research-papers .research-candidate-snippet{font-size:var(--text-sm);color:var(--ink)}
+.research-papers .research-abstract summary,.research-papers .research-abstract p{font-size:var(--text-sm);color:var(--ink)}
+.research-papers .research-paper-actions button{font-size:var(--text-sm);padding:6px 12px}
+.research-focus-chip{height:28px;font-size:var(--text-sm)}
+.research-answer-sources>summary{font-size:var(--text-sm);color:var(--ink)}
+.research-followups-head{font-size:var(--text-base);color:var(--ink);font-weight:var(--weight-medium)}
+.research-followup{font-size:var(--text-base)}
