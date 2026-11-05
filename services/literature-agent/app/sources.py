@@ -129,7 +129,7 @@ class Sources:
         self.requests = 0
         self.openalex_api_key = os.environ.get('OPENALEX_API_KEY', '').strip()
         self.openalex_cache = {}
-        self.openalex_blocked_until = 0.0
+        self.blocked_until = {h: 0.0 for h in ALLOWED_HOSTS}
         self.ar5iv_cache: dict[str, dict | None] = {}
 
     async def close(self):
@@ -141,22 +141,22 @@ class Sources:
             raise SourceError('host_not_allowed')
         for attempt in range(3):
             async with self.locks[host]:
-                wait = self.last[host] + SPACING[host] - time.monotonic()
-                if host == 'api.openalex.org':
-                    wait = max(wait, self.openalex_blocked_until - time.monotonic())
-                    if wait > 12:
-                        raise SourceError('rate_limited')
+                wait = max(self.last[host] + SPACING[host], self.blocked_until[host]) - time.monotonic()
+                # Respect upstream cooldown without holding every other source hostage.
+                if wait > 12:
+                    raise SourceError('rate_limited')
                 if wait > 0:
                     await asyncio.sleep(wait)
                 self.last[host] = time.monotonic()
                 self.requests += 1
-                r = await self.client.get(url, params=params, headers=headers)
+            # The lock serializes request starts, not slow downloads. Parallel full
+            # texts can progress while retaining each provider's existing spacing.
+            r = await self.client.get(url, params=params, headers=headers)
             delay = 4 * (attempt + 1)
-            if host == 'api.openalex.org' and r.status_code in (429, 503):
-                delay = retry_after(r.headers.get('Retry-After'))
-                delay = delay if delay is not None else 4 * (attempt + 1)
-                self.openalex_blocked_until = time.monotonic() + delay
-                # Do not retry early when the server asks for a long cooldown.
+            if r.status_code in (429, 503):
+                requested = retry_after(r.headers.get('Retry-After'))
+                delay = requested if requested is not None else delay
+                self.blocked_until[host] = max(self.blocked_until[host], time.monotonic() + delay)
                 if delay > 12:
                     raise SourceError('rate_limited')
             if r.status_code in (429, 500, 502, 503, 504) and attempt < 2:
@@ -340,26 +340,51 @@ class Sources:
         return out
 
     async def epmc_fulltext(self, pmcid: str) -> dict[str, str]:
-        """JATS full text from Europe PMC (open-access subset) as {section title: text}."""
+        """JATS body and appendices, including tables, captions and one math representation."""
         if not re.fullmatch(r'PMC\d+', pmcid or ''):
             return {}
         try:
             r = await self.get(f'https://www.ebi.ac.uk/europepmc/webservices/rest/{pmcid}/fullTextXML')
-            root = ET.fromstring(r.content)
+            root = xml_root(r.content, 'article')
         except (httpx.HTTPError, ValueError, ET.ParseError):
             return {}
+        import bs4
+        from pasa.ar5iv import extract_sections, flatten, generate_full_toc
+
+        # Reuse the evidence-preserving renderer after normalizing JATS containers.
+        # Parse sanitized XML, not the upstream DTD or external entities.
+        soup = bs4.BeautifulSoup(ET.tostring(root, encoding='unicode'), 'xml')
+        body = soup.find('body')
+        appendices = [app for app in soup.find_all('app') if app.find_parent('app') is None
+                      and app.find_parent('body') is None]
+        containers = ([body] if body is not None else []) + appendices
+        for formula in soup.find_all(['alternatives', 'inline-formula', 'disp-formula']):
+            preferred = formula.find('tex-math', recursive=False)
+            if preferred is None:
+                preferred = formula.find('math', recursive=False)
+            if preferred is not None:
+                for alternative in formula.find_all(['tex-math', 'math', 'graphic'], recursive=False):
+                    if alternative is not preferred:
+                        alternative.decompose()
+        for sec in soup.find_all(['body', 'sec', 'app']):
+            default_title = 'Body' if sec.name == 'body' else 'Appendix' if sec.name == 'app' else 'Section'
+            sec.name = 'section'
+            heading = sec.find('title', recursive=False)
+            if heading is None:
+                heading = soup.new_tag('h2')
+                heading.string = sec.get('sec-type') or default_title
+                sec.insert(0, heading)
+            else:
+                heading.name = 'h2'
+        for tag in soup.find_all(['break', 'list-item', 'boxed-text', 'disp-formula', 'fig', 'table-wrap']):
+            tag.name = {'break': 'br', 'list-item': 'li', 'boxed-text': 'div', 'disp-formula': 'div',
+                        'fig': 'figure', 'table-wrap': 'div'}[tag.name]
         sections = {}
-        def walk(sec, prefix):
-            name = ' '.join(filter(None, [prefix, plain(sec.findtext('title'))])) or 'Body'
-            text = ' '.join(plain(''.join(p.itertext())) for p in sec.findall('p'))
-            if len(text) > 80:
-                sections[name] = text
-            for child in sec.findall('sec'):
-                walk(child, name)
-        body = root.find('body')
-        if body is not None:
-            for sec in body.findall('sec') or [body]:
-                walk(sec, '')
+        for container in containers:
+            for name, text in flatten(extract_sections(generate_full_toc(container), soup)).items():
+                if container is body:
+                    name = name.removeprefix('Body ')
+                sections[name] = '\n\n'.join(filter(None, [sections.get(name), text]))
         return sections
 
 

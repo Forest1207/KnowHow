@@ -37,71 +37,170 @@ def create_dict_for_citation(ul_element):
     return out
 
 
+HEADING_TAGS = {'h1', 'h2', 'h3', 'h4', 'h5', 'h6'}
+STOP_SECTIONS = {'references', 'bibliography', 'acknowledgments', 'acknowledgements', 'about this document'}
+
+
 def generate_full_toc(soup):
-    toc, stack = [], []
-    stack = [(0, toc)]
-    heading_tags = {'h1': 1, 'h2': 2, 'h3': 3, 'h4': 4, 'h5': 5}
-    for tag in soup.find_all(heading_tags.keys()):
-        level = heading_tags[tag.name]
-        while stack and stack[-1][0] >= level:
-            stack.pop()
-        section = tag.find_parent('section', id=True)
-        entry = {'title': tag.get_text(), 'id': section.get('id') if section else None, 'subsections': []}
-        stack[-1][1].append(entry)
-        stack.append((level, entry['subsections']))
+    # Use section ownership, not heading levels: LaTeXML can jump from h3 to h5.
+    toc, entries = [], {}
+    for tag in soup.find_all(list(HEADING_TAGS)):
+        section = tag.find_parent('section')
+        if section is None or id(section) in entries or tag.find_parent(['figure', 'table', 'nav']):
+            continue
+        entry = {'title': tag.get_text(' ', strip=True), 'id': section.get('id'),
+                 'subsections': [], '_section': section}
+        parent = next((entries[id(p)] for p in section.parents if id(p) in entries), None)
+        (parent['subsections'] if parent else toc).append(entry)
+        entries[id(section)] = entry
     return toc
 
 
-def parse_text(local_text, tag):
-    ignore_tags = ['a', 'figure', 'center', 'caption', 'td', 'h1', 'h2', 'h3', 'h4', 'sup']
+def math_text(tag):
+    """Select one math representation; itertext duplicates MathML plus its TeX annotation."""
+    if tag.get('alttext'):
+        return tag['alttext']
+    if tag.name == 'img' and tag.get('alt'):
+        return tag['alt']
+    annotation = tag.find('annotation', attrs={'encoding': re.compile(r'(?:x-)?tex$', re.I)})
+    if annotation is not None:
+        return annotation.get_text()
+    if tag.name in ('msup', 'msub', 'msubsup', 'mfrac', 'msqrt', 'mroot', 'mfenced',
+                    'munder', 'mover', 'munderover', 'mtable', 'mtr'):
+        parts = [math_text(child) for child in tag.children if isinstance(child, bs4.element.Tag)]
+        if len(parts) == 2 and tag.name in ('msup', 'msub', 'munder', 'mover'):
+            return parts[0] + ('^' if tag.name in ('msup', 'mover') else '_') + '{' + parts[1] + '}'
+        if len(parts) == 3 and tag.name in ('msubsup', 'munderover'):
+            return parts[0] + '_{' + parts[1] + '}^{' + parts[2] + '}'
+        if len(parts) == 2 and tag.name == 'mfrac':
+            return '(' + parts[0] + ')/(' + parts[1] + ')'
+        if tag.name == 'msqrt':
+            return 'sqrt(' + ''.join(parts) + ')'
+        if tag.name == 'mroot' and len(parts) == 2:
+            return 'root[' + parts[1] + '](' + parts[0] + ')'
+        if tag.name == 'mfenced':
+            separators = ''.join(tag.get('separators', ',').split())
+            middle = ''.join(value + (separators[min(i, len(separators) - 1)]
+                                     if separators and i < len(parts) - 1 else '')
+                             for i, value in enumerate(parts))
+            return tag.get('open', '(') + middle + tag.get('close', ')')
+        if tag.name in ('mtable', 'mtr'):
+            return ('; ' if tag.name == 'mtable' else ', ').join(parts)
+    return ''.join(math_text(child) if isinstance(child, bs4.element.Tag) else str(child)
+                   for child in tag.children
+                   if not isinstance(child, bs4.element.Comment)
+                   and not (isinstance(child, bs4.element.Tag) and child.name in ('annotation', 'annotation-xml')))
+
+
+def table_text(table, section_ids):
+    """Keep cell boundaries and spanning headers so adjacent numbers never concatenate."""
+    rows, spans = [], {}
+    caption = table.find('caption', recursive=False)
+    if caption is not None:
+        local = []
+        parse_text(local, caption, section_ids)
+        rows.append(' '.join(''.join(local).split()))
+    for row in table.find_all('tr'):
+        if row.find_parent('table') is not table:
+            continue
+        values = {col: value for col, (remaining, value) in spans.items()}
+        next_spans = {col: (remaining - 1, value) for col, (remaining, value) in spans.items() if remaining > 1}
+        col = 0
+        for cell in row.find_all(['td', 'th'], recursive=False):
+            while col in values:
+                col += 1
+            local = []
+            parse_text(local, cell, section_ids)
+            value = ' '.join(''.join(local).split())
+            def span_count(attribute):
+                try:
+                    return min(100, max(1, int(cell.get(attribute, 1))))
+                except (TypeError, ValueError):
+                    return 1
+            width, height = span_count('colspan'), span_count('rowspan')
+            for offset in range(width):
+                cell_value = value if offset == 0 else ''
+                values[col + offset] = cell_value
+                if height > 1:
+                    next_spans[col + offset] = (height - 1, cell_value)
+            col += width
+        if values:
+            rows.append(' | '.join(values.get(i, '') for i in range(max(values) + 1)))
+        spans = next_spans
+    return '\n'.join(rows)
+
+
+def parse_text(local_text, tag, section_ids=None):
     for child in tag.children:
         if isinstance(child, bs4.element.Comment):
             continue
         if isinstance(child, bs4.element.NavigableString):
-            local_text.append(child.get_text())
+            local_text.append(str(child))
         elif isinstance(child, bs4.element.Tag):
-            classes = child.get('class') or ['']
-            if child.name in ignore_tags or classes[0] == 'navigation':
+            classes = child.get('class') or []
+            classes = set(classes.split() if isinstance(classes, str) else classes)
+            if (child.name in HEADING_TAGS | {'script', 'style', 'nav', 'footer', 'annotation', 'annotation-xml'}
+                    or classes.intersection({'navigation', 'ltx_note_mark', 'ltx_page_footer', 'ltx_biblist'})):
+                continue
+            # Child sections have their own evidence. Keep reading siblings after them.
+            if child.name == 'section' and (section_ids is None or id(child) in section_ids):
                 continue
             if child.name == 'cite':
-                hrefs = [a.get('href', '').strip('#') for a in child.find_all('a', class_='ltx_ref')]
-                local_text.append('~\\cite{' + ', '.join(hrefs) + '}')
+                hrefs = [a.get('href', '').removeprefix('#') for a in child.find_all('a', class_='ltx_ref')]
+                if hrefs:
+                    local_text.append('~\\cite{' + ', '.join(hrefs) + '}')
+                else:
+                    parse_text(local_text, child, section_ids)
             elif child.name == 'img' and child.has_attr('alt'):
                 if len(child['alt']) < 300000:
-                    local_text.append(child['alt'])
-            elif classes[0] in ('ltx_Math', 'ltx_equation'):
-                local_text.append(child.get_text())
-            elif child.name == 'section':
-                return
+                    local_text.extend([' ', child['alt'], ' '])
+            elif child.name == 'math' or 'ltx_Math' in classes:
+                local_text.append(math_text(child))
+            elif child.name == 'table' and not classes.intersection({'ltx_equation', 'ltx_equationgroup', 'ltx_eqn_table'}):
+                local_text.extend(['\n', table_text(child, section_ids), '\n'])
+            elif child.name in ('sup', 'sub'):
+                local = []
+                parse_text(local, child, section_ids)
+                local_text.append(('^' if child.name == 'sup' else '_') + '{' + ''.join(local) + '}')
             else:
-                parse_text(local_text, child)
+                block = child.name in {'p', 'div', 'figure', 'figcaption', 'caption', 'li', 'tr', 'section', 'br'}
+                if block or child.name in ('td', 'th'):
+                    local_text.append('\n' if block else ' ')
+                parse_text(local_text, child, section_ids)
+                if block or child.name in ('td', 'th'):
+                    local_text.append('\n' if block else ' ')
 
 
 def clean_text(text):
-    for item in ['=-1', '\t', '\xa0', '[]', '()', 'mathbb', 'mathcal', 'bm', 'mathrm', 'mathit', 'mathbf', 'mathbfcal', 'textbf', 'textsc', 'langle', 'rangle', 'mathbin']:
-        text = text.replace(item, '')
-    text = re.sub(' +', ' ', text)
-    text = re.sub(r'\[[,]+\]', '', text)
-    text = re.sub(r'\.(?!\d)', '. ', text)
-    return re.sub('bib. bib', 'bib.bib', text)
-
-
-STOP_SECTIONS = ['references', 'acknowledgments', 'acknowledgements', 'about this document', 'appendix']
+    # Normalize layout only. Removing =-1, TeX commands or periods changes evidence.
+    text = text.replace('\xa0', ' ').replace('\u200b', '')
+    text = '\n'.join(' '.join(line.split()) for line in text.splitlines())
+    return re.sub(r'\n{3,}', '\n\n', text).strip()
 
 
 def extract_sections(toc, soup):
+    section_ids = set()
+    def collect(entries):
+        for entry in entries:
+            section = entry.get('_section')
+            if section is not None:
+                section_ids.add(id(section))
+            collect(entry['subsections'])
+    collect(toc)
+
     def walk(entries):
         kept = []
         for entry in entries:
-            if any(w in entry['title'].lower() for w in STOP_SECTIONS):
+            heading = re.sub(r'^\d+(?:\.\d+)*\.?\s*', '', entry['title'].lower()).strip(' :')
+            if heading in STOP_SECTIONS:
                 continue
-            if entry['id']:
+            section = entry.get('_section')
+            if section is None and entry['id']:
                 section = soup.find(id=entry['id'])
-                if section is not None:
-                    local = []
-                    parse_text(local, section)
-                    if local:
-                        entry['text'] = clean_text(''.join(local))
+            if section is not None:
+                local = []
+                parse_text(local, section, section_ids)
+                entry['text'] = clean_text(''.join(local))
             entry['subsections'] = walk(entry['subsections'])
             kept.append(entry)
         return kept
@@ -114,8 +213,9 @@ def flatten(sections, prefix=''):
     for s in sections:
         title = ' '.join((prefix + ' ' + s['title']).split())
         if s.get('text', '').strip():
-            out[title] = s['text'].strip()
-        out.update(flatten(s['subsections'], title))
+            out[title] = '\n\n'.join(filter(None, [out.get(title), s['text'].strip()]))
+        for name, value in flatten(s['subsections'], title).items():
+            out[name] = '\n\n'.join(filter(None, [out.get(name), value]))
     return out
 
 
@@ -142,8 +242,8 @@ def parse_html(html):
                     titles.append(ref['title'])
         if titles:
             cited[name] = titles
-        plain = ' '.join(re.sub(CITE, '', value).split())
-        if len(plain) > 80:
+        plain = clean_text(re.sub(CITE, ' ', value))
+        if plain:
             text[name] = plain
     return {'title': doc_title, 'abstract': ' '.join(abstract.get_text().split()).removeprefix('Abstract') .strip() if abstract else '',
             'sections': text, 'section_refs': cited}

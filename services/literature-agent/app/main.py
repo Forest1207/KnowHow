@@ -92,22 +92,16 @@ async def search(req: SearchRequest):
     sources = Sources()
     try:
         agent = LiteratureAgent(llm, sources, req.question, req.field, req.queries, [s.model_dump() for s in req.seeds], req.yearFrom, req.yearTo,
-                                expand_layers=req.expandLayers, deadline=req.budgetSeconds)
+                                expand_layers=req.expandLayers, deadline=req.budgetSeconds * (0.65 if req.evidence and req.evidencePapers else 1))
         ranked = await agent.run()
         papers = [public_paper(p, i + 1) for i, p in enumerate(ranked)]
         steps = agent.log
         selected = [dict(r, id=p['id']) for r, p in zip(ranked, papers) if (r['score'] or 0) > 0.5]
         evidence = {}
-        if req.evidence and selected and req.evidencePapers and time.monotonic() - started < req.budgetSeconds * 0.8:
+        if req.evidence and selected and req.evidencePapers and time.monotonic() - started < req.budgetSeconds:
             try:
-                # Full text needs a PMC ID (Europe PMC open access) or an arXiv ID; look up missing PMC IDs once.
-                missing = [p['pmid'] for p in selected[:30] if p.get('pmid') and not p.get('pmcid')]
-                if missing:
-                    found = {x['pmid']: x.get('pmcid') for x in await sources.epmc_by_pmids(missing) if x.get('pmid')}
-                    for p in selected:
-                        p['pmcid'] = p.get('pmcid') or found.get(p.get('pmid'))
-                selected.sort(key=lambda p: (not p.get('exactMatch', False), not (p.get('pmcid') or p.get('arxiv'))))
-                evidence, ev_log = await gather_evidence(sources, req.question, selected, llm.base_url, req.llm.model, req.llm.api_key, max_papers=req.evidencePapers)
+                evidence, ev_log = await gather_evidence(sources, req.question, selected, llm.base_url, req.llm.model, req.llm.api_key,
+                    max_papers=req.evidencePapers, deadline=started + req.budgetSeconds, query_model=llm)
                 steps += ev_log
             except Exception as error:  # never echo provider errors, which may include request details
                 code = 'storage_permission_denied' if isinstance(error, PermissionError) else 'evidence_failed'
@@ -117,7 +111,7 @@ async def search(req: SearchRequest):
             steps.append({'step': 'evidence', 'status': 'skipped', 'reason': 'no_selected_paper' if not selected else 'time_budget'})
         for p in papers:
             if p['id'] in evidence:
-                p['passages'] = evidence[p['id']][:4]
+                p['passages'] = evidence[p['id']][:12]
         return {'papers': papers, 'steps': steps, 'stats': {'seconds': round(time.monotonic() - started, 1), 'modelCalls': llm.calls, 'sourceRequests': sources.requests,
                 'judged': sum(1 for p in papers if p['relevance']['judged']), 'selected': len(selected)}, 'method': 'pasa_agent+paperqa2_evidence'}
     except LLMError as e:

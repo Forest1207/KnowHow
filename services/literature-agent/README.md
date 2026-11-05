@@ -5,12 +5,14 @@
 - **PaSa**（[bytedance/pasa](https://github.com/bytedance/pasa)，Apache-2.0）：沿用它的智能体流程和提示词。流程为：生成多组互斥查询 → 检索 → 逐篇判断是否满足问题 → 从相关论文的章节里挑选引文继续扩展 → 再判断。`pasa/` 目录保留了它的 ar5iv 章节与引文解析代码和许可证，改动写在 `pasa/__init__.py`。
   - PaSa 自带的 7B 模型需要 GPU，这里改由用户配置的 OpenAI 兼容模型同时担任爬取者和判断者。判断分数取「True」的概率：模型返回 logprobs 时按概率计算，否则按输出的 True/False 记 1 或 0。
   - Google 检索换成 arXiv、PubMed、Europe PMC、OpenAlex。生物医学论文经 Europe PMC 的参考文献和被引列表扩展，arXiv 论文按 PaSa 原方式从 ar5iv 章节解析引文。OpenAlex 覆盖所有领域，并按预算批量扩展参考文献与被引论文。
-- **PaperQA2**（[Future-House/paper-qa](https://github.com/Future-House/paper-qa)，Apache-2.0）：读取开放获取全文（Europe PMC JATS、arXiv 经 ar5iv），按章节分块，再用 `Docs.aget_evidence` 做检索、逐块摘要与 0–10 打分（RCS），返回证据段落。最终回答仍由 Worker 生成，并逐条核对引用。
+- **PaperQA2**（[Future-House/paper-qa](https://github.com/Future-House/paper-qa)，Apache-2.0）：读取开放获取全文（Europe PMC JATS、arXiv 经 ar5iv），按章节分块，再用 `Docs.aget_evidence` 做检索、逐块摘要与 0–10 打分（RCS），返回证据段落。按问题覆盖不同章节，并将最多 12 段原文交给 Worker；最终回答仍由 Worker 生成，并逐条核对引用。PMCID 补全、各篇下载和模型证据提取分别处理失败；模型步骤失败时保留已读取的原文，标记为部分完成，不伪造摘要或分数。
 
 ## 接口
 
 - `GET /healthz`
 - `POST /v1/search`，请求头 `Authorization: Bearer $LITAGENT_TOKEN`。请求体见 `app/main.py` 的 `SearchRequest`，包含问题、领域、检索式、候选、年份、模型（地址、模型名、Key）和预算。返回所有论文的判断分数与理由、发现路径、证据段落和每步日志。
+
+全文下载最多 4 路并行，沿用来源间隔并遵守 Retry-After。检索和证据阶段共用请求的总时间预算，为全文保留时间；超时保留已完成结果。非英文问题可增加一次短英文证据查询，与下载并行，以覆盖所问的参数和比较；不增加用户调用次数或频率限制。Worker 传递原文的总预算为 60 KB。
 
 ## 运行
 
