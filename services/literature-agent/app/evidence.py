@@ -12,7 +12,7 @@ import re
 from paperqa import Docs, Settings
 from paperqa.types import Doc, Text
 
-from .sources import Sources, safe_source_error
+from .sources import Sources, safe_source_error, apply_biomedical_identity
 
 CHUNK = 3000
 OVERLAP = 200
@@ -49,7 +49,7 @@ async def full_text(sources: Sources, paper: dict, deadline: float | None = None
         route_deadline = (time.monotonic() + max(0.001, (deadline - time.monotonic()) / (len(routes) - index))) if deadline else None
         try:
             if kind == 'pmcid':
-                work = sources.epmc_fulltext(paper[kind])
+                work = sources.epmc_fulltext(paper[kind], expected=paper)
                 sections = await asyncio.wait_for(work, timeout=max(0.001, route_deadline - time.monotonic())) if route_deadline else await work
                 origin = {'source': 'EuropePMC', 'url': f"https://www.ebi.ac.uk/europepmc/webservices/rest/{paper[kind]}/fullTextXML"}
             else:
@@ -105,7 +105,7 @@ async def gather_evidence(sources: Sources, question: str, papers: list[dict], b
     deadline = deadline if deadline is not None else time.monotonic() + 75
     remaining = lambda: max(0.0, deadline - time.monotonic())
     log, documents = [], []
-    if not max_papers or not any(p.get('pmcid') or p.get('arxiv') or p.get('pmid') for p in papers):
+    if not max_papers or not any(p.get('pmcid') or p.get('arxiv') or p.get('pmid') or p.get('doi') for p in papers):
         return {}, [{'step': 'evidence', 'status': 'unavailable', 'documents': 0, 'contexts': 0}]
     # Downloads and ID enrichment overlap, with time reserved for indexing and RCS.
     fetch_deadline = time.monotonic() + remaining() * 0.45
@@ -117,7 +117,7 @@ async def gather_evidence(sources: Sources, question: str, papers: list[dict], b
         try:
             found = await sources.epmc_by_pmids(missing)
             log.append({'step': 'fulltext_ids', 'source': 'europepmc', 'status': 'ok', 'found': sum(bool(p.get('pmcid')) for p in found)})
-            return {p['pmid']: p['pmcid'] for p in found if p.get('pmid') and p.get('pmcid')}
+            return {p['pmid']: p for p in found if p.get('pmid') and p.get('pmcid')}
         except Exception as error:
             log.append({'step': 'fulltext_ids', 'source': 'europepmc', 'status': 'failed', **safe_source_error(error)})
             return {}
@@ -145,7 +145,12 @@ async def gather_evidence(sources: Sources, question: str, papers: list[dict], b
             try:
                 if not (paper.get('pmcid') or paper.get('arxiv')) and paper.get('pmid'):
                     # Shield the shared lookup from one cancelled download worker.
-                    paper['pmcid'] = (await asyncio.shield(enrichment)).get(paper['pmid'])
+                    matched = (await asyncio.shield(enrichment)).get(paper['pmid'])
+                    apply_biomedical_identity(paper, matched)
+                if not (paper.get('pmcid') or paper.get('arxiv')) and paper.get('doi'):
+                    matched = await asyncio.wait_for(sources.resolve_biomedical_identity(paper),
+                        timeout=max(0.001, min(6, fetch_deadline - time.monotonic())))
+                    apply_biomedical_identity(paper, matched)
                 if not (paper.get('pmcid') or paper.get('arxiv')):
                     continue
                 sections = await asyncio.wait_for(full_text(sources, paper, fetch_deadline), timeout=max(0.001, fetch_deadline - time.monotonic()))

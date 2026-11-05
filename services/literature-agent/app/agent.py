@@ -19,7 +19,7 @@ FIELD_SOURCES = {'biomedicine': ['pubmed', 'europepmc', 'openalex'], 'computer_s
 
 
 def key_of(p: dict) -> str:
-    return 'doi:' + p['doi'] if p.get('doi') else 'pmid:' + p['pmid'] if p.get('pmid') else 'arxiv:' + p['arxiv'] if p.get('arxiv') else 't:' + title_key(p['title'])
+    return 'doi:' + p['doi'] if p.get('doi') else 'pmid:' + p['pmid'] if p.get('pmid') else 'pmcid:' + p['pmcid'] if p.get('pmcid') else 'arxiv:' + p['arxiv'] if p.get('arxiv') else 't:' + title_key(p['title'])
 
 
 def year_of(p: dict) -> int | None:
@@ -84,19 +84,39 @@ class LiteratureAgent:
         paper = dict(paper, doi=normalize_doi(paper.get('doi')))
         if paper.get('openalex'):
             paper['openalex'] = openalex_id(paper['openalex'])
+        if paper.get('pmcid'):
+            paper['pmcid'] = str(paper['pmcid']).upper()
+        if paper.get('arxiv'):
+            paper['arxiv'] = re.sub(r'v\d+$', '', str(paper['arxiv']), flags=re.I).lower()
+        if paper.get('source') == 'OpenAlex' and paper.get('doi'):
+            # Old saved seeds may still carry OpenAlex's preprint PMID/PMCID.
+            verified = [r for r in paper.get('sourceRecords', [])
+                        if r.get('source') in ('PubMed', 'EuropePMC') and r.get('status') == 'matched'
+                        and normalize_doi(r.get('doi')) == paper['doi']]
+            coherent = all(len({r[field] for r in verified if r.get(field)}) <= 1 for field in ('pmid', 'pmcid'))
+            for field in ('pmid', 'pmcid'):
+                values = {r[field] for r in verified if r.get(field)}
+                paper[field] = next(iter(values)) if coherent and len(values) == 1 else None
         def aliases(p):
-            return [f'{name}:{p[name]}' for name in ('doi', 'pmid', 'arxiv', 'openalex') if p.get(name)] + ['t:' + title_key(p['title'])]
+            return [f'{name}:{p[name]}' for name in ('doi', 'pmid', 'pmcid', 'arxiv', 'openalex') if p.get(name)] + ['t:' + title_key(p['title'])]
         keys = aliases(paper)
-        identifiers = ('doi', 'pmid', 'arxiv', 'openalex')
+        identifiers = ('doi', 'pmid', 'pmcid', 'arxiv', 'openalex')
         def compatible(a, b):
-            return not any(a.get(f) and b.get(f) and a[f] != b[f] for f in identifiers)
+            return not any(a.get(f) and b.get(f) and a[f] != b[f] for f in identifiers if f != 'openalex')
+        def shares_identity(a, b):
+            return any(a.get(f) and a[f] == b.get(f) for f in identifiers)
         candidates = [self.papers[k] for k in self.order if compatible(paper, self.papers[k])]
-        matches = [p for p in candidates if any(paper.get(f) and paper[f] == p.get(f) for f in identifiers)]
+        matches = [p for p in candidates if shares_identity(paper, p)]
         if not matches:
-            matches = [p for p in candidates if title_key(p['title']) == title_key(paper['title'])
-                       and year_of(p) == year_of(paper)][:1]
-        if matches:
-            matches = [matches[0]] + [p for p in matches[1:] if compatible(matches[0], p)]
+            matches = [p for p in candidates if title_key(p['title']) and title_key(p['title']) == title_key(paper['title'])
+                       and year_of(p) == year_of(paper)
+                       and not (any(p.get(f) for f in identifiers[:-1]) and any(paper.get(f) for f in identifiers[:-1]))
+                       and not (p.get('_dedupAmbiguous') or paper.get('_dedupAmbiguous'))]
+        if any(not compatible(a, b) or (not shares_identity(a, b)
+               and any(a.get(f) for f in identifiers[:-1]) and any(b.get(f) for f in identifiers[:-1]))
+               for i, a in enumerate(matches) for b in matches[i + 1:]):
+            matches = []
+            paper['_dedupAmbiguous'] = True
         def merge(existing, incoming):
             for field in ('doi', 'pmid', 'pmcid', 'arxiv', 'openalex', 'abstract', 'journal', 'date', 'url', 'oaUrl', 'pdfUrl', 'referencedWorks'):
                 if not existing.get(field) and incoming.get(field):
@@ -114,7 +134,7 @@ class LiteratureAgent:
                     existing['foundBy'].append(found)
         if not paper.get('sourceRecords') and paper.get('source'):
             paper['sourceRecords'] = [{'source': paper['source'], 'id': paper.get('openalex') or paper.get('pmid') or paper.get('arxiv') or paper.get('doi'),
-                                       'doi': paper.get('doi'), 'pmid': paper.get('pmid'), 'openalex': paper.get('openalex'),
+                                       'doi': paper.get('doi'), 'pmid': paper.get('pmid'), 'pmcid': paper.get('pmcid'), 'openalex': paper.get('openalex'),
                                        'abstract': paper.get('abstract') or None, 'status': 'matched',
                                        'abstractStatus': 'available' if paper.get('abstract') else 'missing',
                                        'evidenceFamily': 'PubMed' if paper['source'] == 'EuropePMC' and paper.get('pmid') else paper['source'],

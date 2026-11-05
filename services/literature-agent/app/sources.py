@@ -89,6 +89,43 @@ def normalize_doi(value) -> str | None:
     return value if re.fullmatch(r'10\.\d{4,9}/\S+', value) else None
 
 
+def publication_identity(paper: dict) -> dict:
+    """Identifiers from one publication version, normalized for comparison."""
+    pmid, pmcid = str(paper.get('pmid') or ''), str(paper.get('pmcid') or '').upper()
+    return {'doi': normalize_doi(paper.get('doi')),
+            'pmid': pmid if re.fullmatch(r'\d{1,12}', pmid) else None,
+            'pmcid': pmcid if re.fullmatch(r'PMC\d+', pmcid) else None}
+
+
+def publication_identity_matches(expected: dict, actual: dict, required=()) -> bool:
+    left, right = publication_identity(expected), publication_identity(actual)
+    return (not any(left[k] and right[k] and left[k] != right[k] for k in left)
+            and all(left.get(k) and left[k] == right.get(k) for k in required))
+
+
+def apply_biomedical_identity(paper: dict, matched: dict | None) -> bool:
+    """Adopt one corroborated source identity atomically, retaining its provenance."""
+    if not matched:
+        return False
+    expected, actual = publication_identity(paper), publication_identity(matched)
+    anchor = next((k for k in ('doi', 'pmid', 'pmcid') if expected[k]), None)
+    if not anchor or expected[anchor] != actual[anchor] or matched.get('source') not in ('PubMed', 'EuropePMC'):
+        return False
+    paper.update(actual)
+    if matched.get('abstract'):
+        paper['abstract'] = matched['abstract']
+    source = matched['source']
+    record = {'source': source, 'id': actual['pmid'] or actual['pmcid'] or actual['doi'],
+              **actual, 'status': 'matched', 'publicationTypes': matched.get('publicationTypes') or [],
+              'abstract': matched.get('abstract') or None,
+              'abstractStatus': 'available' if matched.get('abstract') else 'missing',
+              'evidenceFamily': 'PubMed' if actual['pmid'] else source}
+    if record not in paper.setdefault('sourceRecords', []):
+        paper['sourceRecords'].append(record)
+    paper['sources'] = list(dict.fromkeys((paper.get('sources') or []) + [source]))
+    return True
+
+
 def retry_after(value: str | None) -> float | None:
     if not value:
         return None
@@ -129,6 +166,7 @@ class Sources:
         self.requests = 0
         self.openalex_api_key = os.environ.get('OPENALEX_API_KEY', '').strip()
         self.openalex_cache = {}
+        self.identity_cache = {}
         self.blocked_until = {h: 0.0 for h in ALLOWED_HOSTS}
         self.ar5iv_cache: dict[str, dict] = {}
         self.fulltext_cache: dict[str, dict] = {}
@@ -409,7 +447,35 @@ class Sources:
             out += self._epmc_results(r.json())
         return out
 
-    async def epmc_fulltext(self, pmcid: str) -> dict[str, str]:
+    async def resolve_biomedical_identity(self, paper: dict) -> dict | None:
+        """Resolve the publication's DOI first, never a possibly mixed OpenAlex PMID."""
+        identity = publication_identity(paper)
+        kind = next((k for k in ('doi', 'pmid', 'pmcid') if identity[k]), None)
+        if kind is None:
+            return None
+        key = (kind, identity[kind])
+        if key in self.identity_cache:
+            return dict(self.identity_cache[key])
+        if kind == 'doi':
+            query = 'DOI:"' + identity[kind].replace('"', '') + '"'
+        elif kind == 'pmid':
+            query = 'EXT_ID:' + identity[kind] + ' AND SRC:MED'
+        else:
+            query = 'PMCID:' + identity[kind]
+        candidates = [p for p in await self.epmc_search(query, 6, boolean=True)
+                      if publication_identity(p)[kind] == identity[kind]]
+        if not candidates or any(not publication_identity_matches(a, b)
+                                 for i, a in enumerate(candidates) for b in candidates[i + 1:]):
+            return None
+        matched = dict(max(candidates, key=lambda p: sum(bool(p.get(k)) for k in ('doi', 'pmid', 'pmcid'))))
+        for candidate in candidates:
+            for field in ('doi', 'pmid', 'pmcid'):
+                if not matched.get(field) and candidate.get(field):
+                    matched[field] = candidate[field]
+        self.identity_cache[key] = matched
+        return dict(matched)
+
+    async def epmc_fulltext(self, pmcid: str, expected: dict | None = None) -> dict[str, str]:
         """JATS body and appendices, including tables, captions and one math representation."""
         key = 'pmcid:' + str(pmcid)
         if key in self.fulltext_denied:
@@ -418,8 +484,27 @@ class Sources:
             self._fulltext_event(key, 'europepmc_jats', error=SourceError('invalid_identifier'), status='failed')
             return {}
         try:
+            if expected and publication_identity(expected)['pmcid'] not in (None, pmcid):
+                raise SourceError('publication_identity_mismatch')
             r = await self.get(f'https://www.ebi.ac.uk/europepmc/webservices/rest/{pmcid}/fullTextXML')
             root = xml_root(r.content, 'article')
+            # Reference-list identifiers and related-article links do not identify this text.
+            identity = {}
+            for item in root.findall('front/article-meta/article-id'):
+                kind = {'doi': 'doi', 'pmid': 'pmid', 'pmc': 'pmcid', 'pmcid': 'pmcid'}.get(item.get('pub-id-type'))
+                if kind:
+                    value = plain(''.join(item.itertext()))
+                    if kind == 'pmcid' and value.isdigit():
+                        value = 'PMC' + value
+                    normalized = publication_identity({kind: value})[kind]
+                    if normalized:
+                        if identity.get(kind) and identity[kind] != normalized:
+                            raise SourceError('publication_identity_mismatch')
+                        identity[kind] = normalized
+            requested = dict(expected or {}, pmcid=pmcid)
+            required = ('doi',) if requested.get('doi') else ('pmid',) if requested.get('pmid') else ('pmcid',)
+            if not publication_identity_matches(requested, identity, required):
+                raise SourceError('publication_identity_mismatch')
         except (httpx.HTTPError, ValueError, ET.ParseError) as error:
             self._fulltext_event(key, 'europepmc_jats', error=error, status='failed')
             return {}
@@ -473,7 +558,6 @@ class Sources:
             raise SourceError('invalid_response')
         ids = work.get('ids') or {}
         pmid_match = re.search(r'/(\d+)/?$', str(ids.get('pmid') or ''))
-        pmc_match = re.search(r'(PMC\d+)', str(ids.get('pmcid') or ''), re.I)
         locations = [work.get('best_oa_location'), work.get('primary_location'), *(work.get('locations') or [])]
         locations = [x for x in locations if isinstance(x, dict)]
         arxiv = None
@@ -484,10 +568,9 @@ class Sources:
                     match = re.fullmatch(r'/(?:abs|pdf)/(\d{4}\.\d{4,5}|[a-z-]+/\d{7})(?:v\d+)?(?:\.pdf)?', parsed.path)
                     if match:
                         arxiv = match.group(1)
-                if parsed.hostname in ('pmc.ncbi.nlm.nih.gov', 'europepmc.org', 'www.ncbi.nlm.nih.gov'):
-                    match = re.search(r'(PMC\d+)', parsed.path, re.I)
-                    if match:
-                        pmc_match = match
+        # Biomedical crosslinks can point to another version. Resolve them by DOI
+        # before exposing them as identifiers or using them for full text.
+        doi = normalize_doi(work.get('doi') or ids.get('doi'))
         oa = work.get('open_access') or {}
         primary = work.get('primary_location') or {}
         oa_location = work.get('best_oa_location') or {}
@@ -496,9 +579,9 @@ class Sources:
                 'authors': [plain((a.get('author') or {}).get('display_name')) for a in work.get('authorships', [])][:19],
                 'date': work.get('publication_date') or str(work.get('publication_year') or ''),
                 'journal': plain((primary.get('source') or {}).get('display_name')),
-                'doi': normalize_doi(work.get('doi') or ids.get('doi')),
-                'pmid': pmid_match.group(1) if pmid_match else None,
-                'pmcid': pmc_match.group(1).upper() if pmc_match else None, 'arxiv': arxiv,
+                'doi': doi,
+                'pmid': pmid_match.group(1) if pmid_match and not doi else None,
+                'pmcid': None, 'arxiv': arxiv,
                 'openalex': wid, 'url': 'https://openalex.org/' + wid, 'source': 'OpenAlex',
                 'sources': ['OpenAlex'], 'citedBy': work.get('cited_by_count'),
                 'publicationTypes': ([work['type']] if work.get('type') else []) + (['retracted publication'] if work.get('is_retracted') is True else []),
@@ -575,12 +658,13 @@ class Sources:
             return [p for p in await self.epmc_search('PMCID:' + identifier, 3, boolean=True) if p.get('pmcid') == identifier]
         if kind == 'doi' and normalize_doi(identifier):
             from urllib.parse import quote
+            identifier = normalize_doi(identifier)
             try:
-                work = self._openalex(await self._openalex_get('/https://doi.org/' + quote(identifier, safe='')))
-                if work.get('doi') == identifier:
-                    return [work]
+                matched = await self.resolve_biomedical_identity({'doi': identifier})
+                if matched:
+                    return [matched]
             except (httpx.HTTPError, ValueError):
                 pass
-            return [p for p in await self.epmc_search('DOI:"' + identifier + '"', 3, boolean=True)
-                    if normalize_doi(p.get('doi')) == identifier]
+            work = self._openalex(await self._openalex_get('/https://doi.org/' + quote(identifier, safe='')))
+            return [work] if work.get('doi') == identifier else []
         return []

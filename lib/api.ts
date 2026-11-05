@@ -11,7 +11,7 @@ import {describeTemplate,changeTemplate} from './ai-template.mjs';
 import { discoveryState, stageCandidates } from './discovery.mjs';
 import { admitCandidates, dismissCandidates } from './library-admission.mjs';
 import { listProviders, saveProvider, activateProvider, invoke, secureStorage, diagnoseProvider, activeProviderForPreview, providerCredentials } from './providers.mjs';
-import {agentConfigured,agentSearch} from './literature-agent.mjs';
+import {agentConfigured,agentSearch,agentJobKey,readAgentJob,mergeAgentResult} from './literature-agent.mjs';
 import { env } from 'cloudflare:workers';
 import { prepareAnalysis, publicPreparation, extractPDF } from './ai-attachments.mjs';
 import { reconcileManualItem, reviewPrompt, saveReview, invalidateAI } from './ai-result.mjs';
@@ -57,10 +57,20 @@ export async function handle(request:Request){let operation:any=null;try{
  if(path.startsWith('/api/research/')){
   const researchSearch=async(plan:Parameters<typeof planResearch>[0],input?:any,onStage?:(stage:string,result:any)=>Promise<void>,context?:{previousSession?:{candidates?:NonNullable<Parameters<typeof agentSearch>[3]>['priorCandidates']}})=>{await assertWorkspaceOperation(E.DB,operation);let result:any=await runResearchSearch(plan,{fetchText:async(url,options)=>new Response(await evidenceFetch(E.DB,new URL(url instanceof Request?url.url:String(url)),fetch,15000,options?.signal)),crossrefFetch:(url,options)=>sharedCrossrefFetch(E.DB,url,options),openAlexKey:E.OPENALEX_API_KEY||'',openAlexFetch:(url,options)=>fetch(url,{...options,redirect:'manual',headers:{Accept:'application/json','User-Agent':'KnowledgeAtlas/3.0 (literature search)'}})});await assertWorkspaceOperation(E.DB,operation);
    // Dialogue searches go through the literature agent when the operator deployed one; the built-in results seed it and remain the fallback.
-   if(input&&agentConfigured(E)){await onStage?.('agent',result);const llm=await providerCredentials(E,owner,input);result=await agentSearch(E,result,llm,{priorCandidates:context?.previousSession?.candidates||[]});await assertWorkspaceOperation(E.DB,operation)}
+   if(input&&agentConfigured(E)){await onStage?.('agent',result);const llm=await providerCredentials(E,owner,input);const jobId=await agentJobKey(E.LITERATURE_AGENT_TOKEN,owner,input.requestId);result=await agentSearch(E,result,llm,{priorCandidates:context?.previousSession?.candidates||[],jobId,guard:()=>assertWorkspaceOperation(E.DB,operation),onJob:async(agentJob:any)=>{await onStage?.('agent',{...result,agentJob})}});await assertWorkspaceOperation(E.DB,operation)}
    return result};
+  const recoverSearchJob=async({requestId,jobId,plan}:{requestId:string,jobId:string,plan:any})=>{
+   await assertWorkspaceOperation(E.DB,operation);
+   if(!agentConfigured(E)||jobId!==await agentJobKey(E.LITERATURE_AGENT_TOKEN,owner,requestId))return {status:'not_found'};
+   const job=await readAgentJob(E,jobId);
+   await assertWorkspaceOperation(E.DB,operation);
+   if(job.status!=='completed')return job;
+   // Recovery only reads this account's existing job; it never decrypts a model
+   // key, submits another job, or generates another paid answer.
+   return {...job,result:mergeAgentResult({plan,candidates:[],sources:[],steps:[]},job.result)};
+  };
   let dialogueModelCalls=0;
-  const dialogue=await handleDialogueRequest({request,path,owner,db:E.DB,body,guard:()=>assertWorkspaceOperation(E.DB,operation),runSearch:researchSearch,callModel:async(messages:any,input:any,{synthesis=false,dialogue=false,tools,toolChoice}:any={})=>{if(dialogueModelCalls>=2||synthesis!==(dialogueModelCalls===1))error('本轮模型调用顺序无效，未继续调用',409);await assertWorkspaceOperation(E.DB,operation);const provider=await activeProviderForPreview(E,owner);if(provider.id!==input.expectedProviderId||provider.base_url!==input.expectedBaseUrl||provider.model!==input.expectedModel)error('AI 服务已变化，请重新选择模型后发送',409);dialogueModelCalls++;return invoke(E,owner,{id:provider.id,prompt:'',confirmed:input.confirmed,expectedProviderId:input.expectedProviderId,expectedBaseUrl:input.expectedBaseUrl,expectedModel:input.expectedModel,messages,throttle:false,dialogue,tools,toolChoice})}});
+  const dialogue=await handleDialogueRequest({request,path,owner,db:E.DB,body,guard:()=>assertWorkspaceOperation(E.DB,operation),runSearch:researchSearch,recoverSearchJob,callModel:async(messages:any,input:any,{synthesis=false,dialogue=false,tools,toolChoice}:any={})=>{if(dialogueModelCalls>=2||synthesis!==(dialogueModelCalls===1))error('本轮模型调用顺序无效，未继续调用',409);await assertWorkspaceOperation(E.DB,operation);const provider=await activeProviderForPreview(E,owner);if(provider.id!==input.expectedProviderId||provider.base_url!==input.expectedBaseUrl||provider.model!==input.expectedModel)error('AI 服务已变化，请重新选择模型后发送',409);dialogueModelCalls++;return invoke(E,owner,{id:provider.id,prompt:'',confirmed:input.confirmed,expectedProviderId:input.expectedProviderId,expectedBaseUrl:input.expectedBaseUrl,expectedModel:input.expectedModel,messages,throttle:false,dialogue,tools,toolChoice})}});
   if(dialogue)return dialogue;
   return await handleResearchRequest({request,path,owner,db:E.DB,read,write,planResearch,runResearchSearch:researchSearch});
  }

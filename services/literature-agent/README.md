@@ -6,6 +6,7 @@
 
 - 官方 [PaperQA2](https://github.com/Future-House/paper-qa) `run_agent` / `ToolSelector` 负责循环决策，官方 `GatherEvidence` 做 RCS，官方 `GenerateAnswer` 生成带来源的回答，官方 `Reset` 和 `Complete` 管理重试取证和结束。固定依赖 `paper-qa==2026.8.12`、`fhlmi==0.45.0`、`fhaviary==0.37.0`、`litellm==1.84.1`；LMI 1.x 移除了该版需要的 router API，不能让它自动升级。
 - 公开版 PaperQA2 默认搜索本地文献索引。本服务通过官方环境扩展点，把此工具替换成现有联网多库检索；不替换官方证据/回答算法。工具包括 `paper_search`、`read_papers`、`citation_search`、`gather_evidence`、`gen_answer`、`reset`、`complete`。模型可按证据缺口多次搜索和取证。
+- 文献身份按 DOI / PMID / PMCID / arXiv 标识核对。正式发表版与预印本的冲突标识不合并；OpenAlex 生医交叉标识须由同 DOI 的 PubMed/Europe PMC 记录佐证，PMC 正文在使用前核对 JATS 文献自身标识。
 - 数据来源沿用 PubMed、Europe PMC、arXiv/ar5iv、OpenAlex，Crossref 结果由 Worker 种子带入。引用遍历复用现有 PaSa 适配器：OpenAlex / Europe PMC 可取参考文献和被引论文，ar5iv 可解析章节引用。未取得某来源数据不等于不存在相关文献。
 - 全文只读取固定允许域名上的公开内容。ar5iv 暂时不可用时可尝试官方 arXiv HTML / PDF；401/403 不重试、不改道，所有请求禁止自动重定向。PDF 保留真实页号并提示公式、表格及阅读顺序可能不完整。没有全文时证据标记为 `abstract`；暂时失败不永久缓存，补齐标识或重读成功后可原子升级索引，并移除旧摘要向量与上下文。RCS 失败时保留已下载原文，不伪造相关性分数。
 - 精确标识符目标先装载，默认取证限定在目标论文，相关论文不能替代目标自身参数；模型可显式选择其他已知论文作比较。相同取证问题与未改变的文献集合复用结果，新的问题方面仍执行官方 RCS。官方最终 QA 同时看到 RCS 摘要、原始片段、来源类型和提取限制。
@@ -15,10 +16,13 @@
 ## 接口
 
 - `GET /healthz` 返回默认引擎、PaperQA 版本和工具清单，不含凭据。
+- `POST /v1/jobs`：现有 Bearer 鉴权，加 `X-KnowHow-Job-Key`（Worker 对账号及 requestId 的 HMAC），返回 202。相同 key 和请求只创建一次任务；不同请求返回 409。
+- `GET /v1/jobs/{key}`：短连接查询运行状态或完整结果。`DELETE` 取消并等待客户端与凭据引用清理。终态结果保留 10 分钟。任务在现有单实例内存运行，不写入持久索引；服务重启后结果可能丢失，必须显示未确认，不能自动重提。
+- Worker 先保存任务句柄，再仅提交一次，之后只读轮询。连接中断后可恢复已完成任务，不再付费生成答案；账号或状态变化会停止后续操作。每条连接短于代理上限，不增加总运行预算，也不设置账号频率限制。
 - `POST /v1/search`，请求头 `Authorization: Bearer $LITAGENT_TOKEN`。请求体见 `app/main.py` 的 `SearchRequest`。`engine` 默认为 `paperqa2`；`pasa` 保留旧流程用于兼容诊断。
 - 返回 `papers`、`steps`、`stats` 和 `answer`。原生 `answer` 包含 `text`、`status`、`model`、`citedPaperIds`、`citationMentions`、`toolHistory`。`citationMentions` 按文本 token 顺序提供 `{paperId, contextIds}`，对应 `papers[].passages[].contextId`。全文下载步骤提供有界、无敏感信息的逐路线诊断。未核验的答案不返回可用正文。`stats.nativeModelCalls` 包括原生控制、RCS 和答案模型请求，不只统计控制循环。
 
-全文下载最多 4 路并行，沿用来源间隔与 Retry-After。请求共用总时限并为最终回答保留时间；超时保留已完成结果并标记 `truncated`。这是单次资源预算，不是账号调用频率限制。Worker 传递原文总预算为 60 KB。
+全文下载最多 4 路并行，沿用来源间隔与 Retry-After。同步接口保留用于兼容，Worker 默认使用异步任务，避免长连接被代理截断。请求共用总时限并为最终回答保留时间；超时保留已完成结果并标记 `truncated`。这是单次资源预算，不是账号调用频率限制。Worker 传递原文总预算为 60 KB。
 
 ## 与原论文的区别
 

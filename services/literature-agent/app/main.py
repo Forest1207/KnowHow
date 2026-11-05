@@ -2,11 +2,15 @@
 import hmac
 import logging
 import os
+import re
 import time
+from contextlib import asynccontextmanager
 from importlib.metadata import version
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from .agent import LiteratureAgent
@@ -14,10 +18,58 @@ from .evidence import gather_evidence
 from .llm import ChatModel, LLMError
 from .sources import Sources
 from .paperqa_agent import run_paperqa
+from .jobs import JobConflict, JobNotFound, JobStore
 
 TOKEN = os.environ.get('LITAGENT_TOKEN', '')
 log = logging.getLogger('literature-agent')
-app = FastAPI(title='KnowHow literature agent', docs_url=None, redoc_url=None, openapi_url=None)
+
+
+class PrivateJobAccessLog(logging.Filter):
+    def filter(self, record):
+        # Uvicorn otherwise logs the entire opaque job identifier in URL paths.
+        args = record.args
+        return not (isinstance(args, tuple) and len(args) >= 3
+                    and isinstance(args[2], str) and args[2].startswith('/v1/jobs'))
+
+
+logging.getLogger('uvicorn.access').addFilter(PrivateJobAccessLog())
+jobs = JobStore()
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    await jobs.start()
+    try:
+        yield
+    finally:
+        await jobs.close()
+
+
+app = FastAPI(title='KnowHow literature agent', docs_url=None, redoc_url=None,
+              openapi_url=None, lifespan=lifespan)
+
+
+@app.middleware('http')
+async def private_responses(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith('/v1/jobs'):
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(_request, error):
+    # FastAPI's default validation response can echo an invalid API key value.
+    # Even loc can include user-controlled dictionary keys, so expose no details.
+    return JSONResponse(status_code=422, content={'error': 'invalid_request'})
+
+
+def job_key(value: str) -> str:
+    if not re.fullmatch(r'[0-9a-fA-F]{64}', value):
+        raise HTTPException(400, 'invalid_job_key')
+    return value.lower()
+
 
 
 def authorized(authorization: str = Header(default='')):
@@ -72,6 +124,7 @@ class SearchRequest(BaseModel):
 @app.get('/healthz')
 def health():
     return {'ok': True, 'engine': 'paperqa2_agent', 'paperqaVersion': version('paper-qa'),
+            'asyncJobs': True, 'jobStorage': 'single_process_ephemeral', 'jobResultTtlSeconds': 600,
             'tools': ['paper_search', 'read_papers', 'citation_search', 'gather_evidence', 'gen_answer', 'reset', 'complete']}
 
 
@@ -123,5 +176,34 @@ async def search(req: SearchRequest):
     except LLMError as e:
         raise HTTPException(502, str(e))
     finally:
-        await llm.close()
-        await sources.close()
+        try:
+            await llm.close()
+        finally:
+            await sources.close()
+
+
+@app.post('/v1/jobs', dependencies=[Depends(authorized)], status_code=202)
+async def create_job(req: SearchRequest, x_knowhow_job_key: str = Header(default='')):
+    key = job_key(x_knowhow_job_key)
+    try:
+        return jobs.submit(key, req, search)
+    except JobConflict:
+        return JSONResponse(status_code=409, content={'error': 'job_payload_conflict'})
+    except RuntimeError:
+        return JSONResponse(status_code=503, content={'error': 'job_service_unavailable'})
+
+
+@app.get('/v1/jobs/{key}', dependencies=[Depends(authorized)])
+async def get_job(key: str):
+    try:
+        return jobs.view(job_key(key))
+    except JobNotFound:
+        return JSONResponse(status_code=404, content={'error': 'job_not_found'})
+
+
+@app.delete('/v1/jobs/{key}', dependencies=[Depends(authorized)])
+async def cancel_job(key: str):
+    try:
+        return await jobs.cancel(job_key(key))
+    except JobNotFound:
+        return JSONResponse(status_code=404, content={'error': 'job_not_found'})

@@ -26,7 +26,7 @@ from paperqa.types import Doc, Text
 
 from .agent import FIELD_SOURCES, LiteratureAgent
 from .evidence import chunks, excerpt_candidates, full_text, settings_for
-from .sources import safe_source_error
+from .sources import safe_source_error, apply_biomedical_identity
 
 # Upstream's INFO startup record contains Settings, including per-request keys.
 # Never allow third-party request/config/exception logging to expose credentials.
@@ -153,12 +153,16 @@ class Corpus:
                 per_paper_deadline = time.monotonic() + min(30 if p.get('exactMatch') else 22,
                     max(1, self.remaining() - 20))
                 if self.req.evidence and self.req.evidencePapers:
-                    if p.get('pmid') and not p.get('pmcid'):
+                    direct_arxiv = p.get('arxiv') and not p.get('pmid') and (
+                        p.get('source') == 'arXiv' or p.get('doi') == '10.48550/arxiv.' + p['arxiv']
+                        or any(r.get('source') == 'arXiv'
+                            and (r.get('arxiv') or r.get('id')) == p['arxiv']
+                            and r.get('doi') == p.get('doi') for r in p.get('sourceRecords', [])))
+                    if not p.get('pmcid') and not direct_arxiv and (p.get('doi') or p.get('pmid')):
                         try:
-                            found = await asyncio.wait_for(self.sources.epmc_by_pmids([p['pmid']]),
+                            matched = await asyncio.wait_for(self.sources.resolve_biomedical_identity(p),
                                 timeout=min(6, max(0.1, per_paper_deadline - time.monotonic())))
-                            match = next((x for x in found if x.get('pmid') == p['pmid']), {})
-                            p['pmcid'] = match.get('pmcid') or p.get('pmcid')
+                            apply_biomedical_identity(p, matched)
                         except Exception:
                             pass
                     sections = await full_text(self.sources, p, per_paper_deadline)
@@ -511,7 +515,9 @@ async def run_paperqa(req, sources, llm, started, public_paper):
             'only retrieval aids and may be inaccurate. Do not fill missing source-bound facts from '
             'memory. An abstract-only context is not full text. Do not describe source availability '
             'in narrative claims: the application separately labels each citation as abstract or full '
-            'text. If the requested detail is missing, state the limitation without claiming full-text access. '
+            'text. Answer directly in natural language. Do not add routine retrieval reports, defensive '
+            'disclaimers or boilerplate. Mention only a specific evidence gap essential to answering, '
+            'and retain accurate citations. '
             'Use the specified pqac citation syntax exactly. No separate bibliography or numbered [n] citations.')
         settings.answer.answer_length = 'as detailed as needed to answer every requested part, at most 1500 words'
         settings.answer.answer_max_sources = 12
