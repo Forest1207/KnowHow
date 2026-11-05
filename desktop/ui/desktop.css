@@ -1,0 +1,65 @@
+/* Desktop-only research surface. Intentionally does not restyle the global rail,
+   shared dialogs, library, notes, or other views. Loaded after appearance.css. */
+body.knowhow-desktop[data-view="subscriptions"] .research-page,
+body.knowhow-desktop[data-view="subscriptions"] .research-history-panel,
+.knowhow-desktop .desktop-status-dialog {
+  --bg: #f8f7f2;
+  --soft: #f0efe7;
+  --line: #d6d5cb;
+  --muted: #696b60;
+  --desktop-ink: #292c26;
+  --desktop-accent: #e7eea5;
+  --desktop-outline: #8d9080;
+  color: var(--desktop-ink);
+}
+:root[data-theme="dark"] body.knowhow-desktop[data-view="subscriptions"] .research-page,
+:root[data-theme="dark"] body.knowhow-desktop[data-view="subscriptions"] .research-history-panel,
+:root[data-theme="dark"] .knowhow-desktop .desktop-status-dialog {
+  --bg: #21231e; --soft: #2c2f26; --line: #454a3b; --muted: #b0b5a5;
+  --desktop-ink: #eceee3; --desktop-accent: #535e2d; --desktop-outline: #899471;
+}
+.knowhow-desktop[data-view="subscriptions"] .research-page { background:var(--bg); }
+.knowhow-desktop[data-view="subscriptions"] .research-page .research-toolbar { min-height:64px; border-bottom-color:var(--line); }
+.knowhow-desktop[data-view="subscriptions"] .research-toolbar h2 { font-size:14px; letter-spacing:.02em; }
+.knowhow-desktop[data-view="subscriptions"] .research-workspace .research-thread { max-width:860px; }
+.knowhow-desktop[data-view="subscriptions"] .research-workspace .research-hero { text-align:left; padding:48px 0; }
+.knowhow-desktop[data-view="subscriptions"] .research-hero h2 { font-family:Georgia,"Songti SC","Noto Serif CJK SC",serif; font-size:32px; font-weight:500; line-height:1.5; }
+.knowhow-desktop .desktop-research-intro { color:var(--muted); font-size:14px; line-height:1.9; margin:14px 0 0; max-width:570px; }
+.knowhow-desktop[data-view="subscriptions"] .research-dock .research-composer { max-width:860px; border:1px solid var(--desktop-outline); border-radius:18px; background:var(--bg); padding:16px 16px 10px; box-shadow:0 5px 16px #20251b08; }
+.knowhow-desktop[data-view="subscriptions"] .research-dock .research-composer:focus-within { border-color:var(--desktop-ink); box-shadow:0 0 0 2px var(--desktop-accent); }
+.knowhow-desktop[data-view="subscriptions"] .research-query { min-height:68px; color:var(--desktop-ink); background:transparent; }
+.knowhow-desktop[data-view="subscriptions"] .research-bar>.send-button { background:var(--desktop-accent); color:var(--desktop-ink); border:1px solid var(--desktop-outline); }
+.knowhow-desktop[data-view="subscriptions"] .research-bar>.send-button:disabled { opacity:.45; }
+.knowhow-desktop[data-view="subscriptions"] .research-bubble { background:var(--soft); color:var(--desktop-ink); border:1px solid var(--line); border-radius:18px 18px 5px 18px; }
+.knowhow-desktop[data-view="subscriptions"] .research-reply { background:transparent; border-radius:0; padding:10px 0 20px; }
+.knowhow-desktop[data-view="subscriptions"] .research-assistant-avatar { background:var(--desktop-accent); color:var(--desktop-ink); }
+.knowhow-desktop[data-view="subscriptions"] .research-answer-text { line-height:1.95; }
+.knowhow-desktop[data-view="subscriptions"] .research-citation { color:var(--desktop-ink); background:var(--desktop-accent); }
+.knowhow-desktop[data-view="subscriptions"] .research-history-item.active { background:var(--desktop-accent); color:var(--desktop-ink); }
+.knowhow-desktop[data-view="subscriptions"] .research-new-chat { border:1px solid var(--line); border-radius:8px; }
+.knowhow-desktop .desktop-status-button { flex:none; display:inline-flex; align-items:center; gap:7px; border:1px solid var(--line); border-radius:99px; padding:6px 10px; background:var(--bg); color:var(--muted); font-size:11px; white-space:nowrap; cursor:pointer; }
+.knowhow-desktop .desktop-status-button::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--muted); }
+.knowhow-desktop .desktop-status-button[data-ready="true"]::before { background:#78833d; }
+.knowhow-desktop .desktop-status-button:focus-visible { outline:2px solid var(--desktop-outline); outline-offset:3px; }
+.knowhow-desktop .desktop-status-dialog { max-width:500px; width:calc(100vw - 40px); padding:26px; border:1px solid var(--line); border-radius:16px; background:var(--bg); }
+.knowhow-desktop .desktop-status-dialog::backdrop { background:#171d1755; }
+.knowhow-desktop .desktop-status-dialog h2 { margin:0; font-size:19px; }
+.knowhow-desktop .desktop-status-dialog p,.knowhow-desktop .desktop-status-dialog li { font-size:13px; line-height:1.85; }
+.knowhow-desktop .desktop-status-dialog ul { padding-left:20px; }
+.knowhow-desktop .desktop-status-dialog .desktop-status-actions { display:flex; gap:10px; justify-content:flex-end; margin-top:24px; }
+.knowhow-desktop .desktop-status-dialog button { border:1px solid var(--line); background:var(--soft); color:var(--desktop-ink); border-radius:7px; padding:8px 12px; cursor:pointer; }
+.knowhow-desktop .desktop-runtime-note { max-width:860px; margin:9px auto 0; font-size:11px; line-height:1.65; color:var(--muted); }
+@media(max-width:760px) {
+  .knowhow-desktop[data-view="subscriptions"] .research-hero h2 { font-size:26px; }
+  .knowhow-desktop[data-view="subscriptions"] .research-workspace .research-hero { padding:24px 0; }
+  .knowhow-desktop[data-view="subscriptions"] .research-query { min-height:52px; }
+  .knowhow-desktop .desktop-status-button { padding:5px 8px; font-size:10px; }
+}
+/* Desktop adapter has no cloud identity routes. Keep general/AI/data settings. */
+.knowhow-desktop #signOut,
+.knowhow-desktop #openInvitations,
+.knowhow-desktop #ownerInvitationRow,
+.knowhow-desktop #settings [data-setting="account"],
+.knowhow-desktop #settings [data-panel="account"],
+.knowhow-desktop #accountMenu a[href="/home"] { display:none !important; }
+.knowhow-desktop .desktop-account-note { margin:8px 12px; font-size:11px; color:var(--muted); line-height:1.7; }

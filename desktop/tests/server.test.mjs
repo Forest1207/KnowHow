@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {join, resolve} from 'node:path';
+import {tmpdir} from 'node:os';
+import {randomBytes} from 'node:crypto';
+import {request as httpRequest} from 'node:http';
+import {startLocalServer} from '../src/server.mjs';
+const nativeFetch = globalThis.fetch;
+test('real local app: identity, CSRF, files, encrypted credentials, chat replay and restart durability', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'knowhow-api-'));
+  const key = randomBytes(32).toString('hex'), modelKey = 'sk-test-never-network-' + randomBytes(8).toString('hex');
+  let calls = 0;
+  const mockFetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (['cloudflare-dns.com', 'dns.google'].includes(url.hostname)) return Response.json({Status: 0, Question: [{name: 'api.example.com', type: url.searchParams.get('type') === 'A' ? 1 : 28}], Answer: url.searchParams.get('type') === 'A' ? [{name: 'api.example.com', type: 1, TTL: 60, data: '93.184.216.34'}] : []});
+    assert.equal(url.href, 'https://api.example.com/v1/chat/completions');
+    assert.equal(init.headers.authorization, 'Bearer ' + modelKey); calls++;
+    return Response.json({choices: [{finish_reason: 'stop', message: {role: 'assistant', content: '可以。先明确问题，再用资料核查结论。'}}], usage: {prompt_tokens: 20, completion_tokens: 15, total_tokens: 35}});
+  };
+  let server = await startLocalServer({dataDir: directory, buildDir: resolve(import.meta.dirname, '../build'), encryptionKey: key, fetchImpl: mockFetch});
+  async function call(path, body, method = body === undefined ? 'GET' : 'POST', extra = {}) {
+    const response = await nativeFetch(server.origin + path, {method, headers: {'x-knowhow-desktop': server.token, origin: server.origin, ...(body !== undefined ? {'content-type': 'application/json'} : {}), ...extra}, ...(body === undefined ? {} : {body: typeof body === 'string' ? body : JSON.stringify(body)})});
+    return {status: response.status, response, data: await response.clone().json().catch(() => null)};
+  }
+  try {
+    assert.equal((await nativeFetch(server.origin + '/api/state')).status, 401);
+    assert.equal((await call('/api/state', undefined, 'GET', {origin: 'https://attacker.example'})).status, 403);
+    assert.equal((await call('/api/state', {}, 'PUT', {origin: ''})).status, 403);
+    const wrongHost = await new Promise(resolve => { const r = httpRequest(server.origin + '/api/state', {headers: {Host: 'attacker.example', 'x-knowhow-desktop': server.token}}, response => { response.resume(); resolve(response.statusCode); }); r.end(); });
+    assert.equal(wrongHost, 401);
+    const session = await call('/api/session', undefined, 'GET', {'oai-authenticated-user-id': 'attacker'});
+    assert.equal(session.data.user.id, 'local-device');
+    assert.equal((await call('/api/auth/sign-in/email', {})).status, 404);
+    assert.equal((await call('/api/desktop/preferences', {key: 'api_key', value: 'not-allowed'}, 'PUT')).status, 400);
+    assert.equal((await call('/api/desktop/preferences', {key: 'zhiyu-chat-appearance-v1', value: 'dark'}, 'PUT')).status, 200);
+    const home = await call('/'); assert.equal(home.status, 200); assert.match(await home.response.text(), /desktop\.css/);
+    assert.match(home.response.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+    const state = (await call('/api/state')).data;
+    state.state.notes = [{id: 'note-1', body: '本地笔记', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()}];
+    const saved = await call('/api/state', {state: state.state, revision: state.revision}, 'PUT'); assert.equal(saved.status, 200, JSON.stringify(saved.data));
+    assert.equal((await call('/api/state', {state: state.state, revision: state.revision}, 'PUT')).status, 409);
+    const file = await call('/api/files', 'My local paper excerpt', 'POST', {'x-filename': 'paper.txt', 'content-type': 'application/octet-stream'});
+    assert.equal(file.status, 200, JSON.stringify(file.data));
+    const downloaded = await call('/api/attachments/' + file.data.attachment.id);
+    assert.equal(await downloaded.response.text(), 'My local paper excerpt');
+    const provider = await call('/api/providers', {name: 'Offline mock', model: 'test-model', protocol: 'openai', baseUrl: 'https://api.example.com/v1', apiKey: modelKey});
+    assert.equal(provider.status, 200, JSON.stringify(provider.data));
+    assert.ok(!JSON.stringify(provider.data).includes(modelKey));
+    const providerId = provider.data.providers[0].id;
+    assert.equal((await call('/api/providers/activate', {id: providerId})).status, 200);
+    const input = {confirmed: true, requestId: 'desktop-test-' + randomBytes(8).toString('hex'), question: '你好，帮我梳理研究思路。', mode: 'chat', expectedProviderId: providerId, expectedBaseUrl: 'https://api.example.com/v1', expectedModel: 'test-model'};
+    const chat = await call('/api/research/chat', input);
+    assert.equal(chat.status, 200, JSON.stringify(chat.data));
+    assert.equal(chat.data.turn.status, 'complete', JSON.stringify(chat.data));
+    assert.match(chat.data.turn.answer.text, /核查结论/); assert.equal(calls, 1);
+    assert.equal(chat.data.conversation.temporary, false);
+    assert.ok(Date.parse(chat.data.conversation.expiresAt) > Date.UTC(9998, 0, 1));
+    const replay = await call('/api/research/chat', input); assert.equal(replay.data.turn.id, chat.data.turn.id); assert.equal(calls, 1);
+    const firstToken = server.token;
+    await server.close();
+    const database = readFileSync(join(directory, 'knowhow.sqlite'));
+    assert.equal(database.includes(Buffer.from(modelKey)), false);
+    server = await startLocalServer({dataDir: directory, buildDir: resolve(import.meta.dirname, '../build'), encryptionKey: key, fetchImpl: mockFetch});
+    assert.notEqual(server.token, firstToken);
+    assert.equal((await nativeFetch(server.origin + '/api/state', {headers: {'x-knowhow-desktop': firstToken}})).status, 401);
+    const recovered = await call('/api/research/conversations/' + chat.data.conversation.id);
+    assert.equal(recovered.data.conversation.turns[0].answer.text, chat.data.turn.answer.text);
+    assert.equal(calls, 1); assert.equal((await call('/api/state')).data.state.notes[0].body, '本地笔记');
+    assert.equal((await call('/api/desktop/preferences')).data.values['zhiyu-chat-appearance-v1'], 'dark');
+    const persistentFile = await call('/api/attachments/' + file.data.attachment.id);
+    assert.equal(await persistentFile.response.text(), 'My local paper excerpt');
+  } finally { await server.close(); rmSync(directory, {recursive: true, force: true}); }
+});

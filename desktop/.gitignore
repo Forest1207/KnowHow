@@ -1,0 +1,8 @@
+node_modules/
+build/
+release/
+*.sqlite*
+*.os-protected
+.data/
+__pycache__/
+vendor/

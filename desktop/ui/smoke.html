@@ -1,0 +1,40 @@
+<!doctype html><html lang="zh-CN" data-theme="light"><meta charset="utf-8"><title>Desktop UI smoke test</title><link rel="stylesheet" href="../../ui/style.css"><link rel="stylesheet" href="../../ui/appearance.css"><link rel="stylesheet" href="desktop.css"><body data-view="subscriptions"><nav class="rail"><div class="rail-modes">知</div></nav><aside class="sidebar"><div class="side-top"><a class="brand">知域</a></div><div class="sidebar-scroll"><section class="research-history-panel"><button class="research-new-chat">＋ 新对话</button><div class="research-history-head">最近对话</div><button class="research-history-item active">本地研究工作区</button></section></div></aside><main><section id="content" class="research-page"><div class="research-toolbar"><div><h2>新对话</h2></div></div><div class="research-workspace"><div class="research-scroll"><div class="research-thread"><div class="research-hero"><h2>有什么想聊的？</h2></div></div></div></div><div class="research-dock"><section class="composer research-composer"><textarea class="research-query" id="researchQuestion" placeholder="发送消息" aria-label="研究问题"></textarea><div class="composer-actions research-bar"><button class="icon-button">＋</button><div class="research-model-wrap"><button class="research-model">选择模型</button></div><button class="send-button" disabled>↑</button></div></section></div></section></main><script>
+// Isolated fixture: no production application requests or external services.
+let calls=0;
+window.fetch=async()=>{calls++;return {ok:true,json:async()=>({mode:'local',storage:'sqlite',cloudSync:false,arbitraryCodeExecution:false,literatureAgent:{enabled:false},persistentConversations:true})}};
+window.openSettingsPanel=()=>{window.settingsOpened=true};
+</script><script src="desktop.js"></script><script>
+(async()=>{
+const pause=()=>new Promise(r=>setTimeout(r,60));
+const assert=(v,m)=>{if(!v)throw Error(m)};
+try{
+await pause();
+assert(document.querySelectorAll('.desktop-status-button').length===1,'one status button');
+assert(document.querySelector('.desktop-status-button').textContent==='本机存储','local status');
+assert(document.querySelector('#researchQuestion').value==='','input untouched');
+const original=document.querySelector('#content').innerHTML;
+document.querySelector('#content').innerHTML=original;
+await pause();
+assert(document.querySelectorAll('.desktop-status-button').length===1,'no duplicate controls');
+// Simulate actual app render, which has no desktop decorations.
+for(const n of document.querySelectorAll('.desktop-status-button,.desktop-runtime-note,.desktop-research-intro'))n.remove();
+await pause();
+document.querySelector('.desktop-status-button').click();
+await pause();
+assert(document.querySelector('#desktopStatusDialog').open,'dialog opens');
+assert(document.querySelector('#desktopStatusDialog').textContent.includes('已有云端资料不会自动导入'),'cloud disclosure');
+document.querySelector('#desktopStatusDialog').close();
+window.fetch=async()=>{throw Error('offline')};
+document.querySelector('.desktop-status-button').click();
+await pause();
+assert(document.querySelector('.desktop-status-button').textContent==='运行状态','offline fail closed');
+assert(document.querySelector('#desktopStatusDialog').textContent.includes('存储状态未确认'),'offline disclaimer');
+document.querySelector('#desktopStatusDialog').close();
+document.body.dataset.view='library';
+const page=document.querySelector('#content');page.classList.remove('research-page');page.replaceChildren(document.createElement('h2'));await pause();
+assert(!page.querySelector('.desktop-status-button'),'no other view decoration');
+document.body.dataset.view='subscriptions';page.classList.add('research-page');page.innerHTML=original;
+document.title='PASS: desktop UI smoke test';
+}catch(e){document.title='FAIL: '+e.message}
+})();
+</script></body></html>

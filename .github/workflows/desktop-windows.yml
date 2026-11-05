@@ -1,0 +1,68 @@
+name: Build Windows desktop preview
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-preview:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      LITELLM_LOCAL_MODEL_COST_MAP: 'True'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.10'
+          architecture: x64
+      - name: Install application dependencies
+        shell: pwsh
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix desktop
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build shared UI and local backend
+        shell: pwsh
+        run: |
+          npm --prefix desktop run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Prepare and verify native Python runtime
+        shell: pwsh
+        run: ./desktop/scripts/prepare-windows-runtime.ps1
+      - name: Test desktop and native research engine (mock HTTP, no API keys)
+        shell: pwsh
+        run: |
+          $env:KNOWHOW_TEST_PYTHON = (Resolve-Path desktop/vendor/literature-runtime/python.exe).Path
+          node --test desktop/tests/*.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Smoke-test Electron window, OS key storage and PDF worker
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          npx --no-install electron tests/electron-smoke.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build unsigned x64 installer (never publish)
+        working-directory: desktop
+        shell: pwsh
+        run: npx --no-install electron-builder --config scripts/windows-builder.cjs --win nsis --x64 --publish never
+      - name: Verify packaged native runtime paths (no model requests)
+        shell: pwsh
+        run: node desktop/scripts/verify-windows-package.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KnowHow-Windows-x64-preview
+          path: |
+            desktop/release/KnowHow-*-setup.exe
+            desktop/vendor/literature-runtime/runtime-manifest.json
+            desktop/vendor/literature-runtime/installed-packages.json
+          if-no-files-found: error
+          retention-days: 14
