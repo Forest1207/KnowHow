@@ -1,16 +1,19 @@
 """Scholarly sources: arXiv, PubMed, Europe PMC search; references/citations; open-access full text."""
 import asyncio
+import os
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import re
 import time
 import xml.etree.ElementTree as ET
-from urllib.parse import urlparse
+from urllib.parse import urlparse, unquote
 
 import httpx
 
 from pasa.ar5iv import parse_html
 
-ALLOWED_HOSTS = {'export.arxiv.org', 'ar5iv.labs.arxiv.org', 'eutils.ncbi.nlm.nih.gov', 'www.ebi.ac.uk'}
-SPACING = {'export.arxiv.org': 3.0, 'ar5iv.labs.arxiv.org': 0.5, 'eutils.ncbi.nlm.nih.gov': 0.4, 'www.ebi.ac.uk': 0.2}
+ALLOWED_HOSTS = {'export.arxiv.org', 'ar5iv.labs.arxiv.org', 'eutils.ncbi.nlm.nih.gov', 'www.ebi.ac.uk', 'api.openalex.org'}
+SPACING = {'export.arxiv.org': 3.0, 'ar5iv.labs.arxiv.org': 0.5, 'eutils.ncbi.nlm.nih.gov': 0.4, 'www.ebi.ac.uk': 0.2, 'api.openalex.org': 0.2}
 ATOM = {'a': 'http://www.w3.org/2005/Atom', 'arxiv': 'http://arxiv.org/schemas/atom', 'os': 'http://a9.com/-/spec/opensearch/1.1/'}
 MAX_BYTES = 8 * 1024 * 1024
 STOP = set('a an and are as at be by for from how in into is of on or the to using via what which with within without'.split())
@@ -79,31 +82,85 @@ def words(query: str, n: int = 8) -> list[str]:
     return out[:n]
 
 
+
+def normalize_doi(value) -> str | None:
+    value = unquote(plain(value)).lower()
+    value = re.sub(r'^(?:doi:\s*|https?://(?:dx\.)?doi\.org/)', '', value)
+    return value if re.fullmatch(r'10\.\d{4,9}/\S+', value) else None
+
+
+def retry_after(value: str | None) -> float | None:
+    if not value:
+        return None
+    try:
+        return max(0.0, float(value))
+    except ValueError:
+        try:
+            date = parsedate_to_datetime(value)
+            if date.tzinfo is None:
+                date = date.replace(tzinfo=timezone.utc)
+            return max(0.0, (date - datetime.now(timezone.utc)).total_seconds())
+        except (ValueError, TypeError, OverflowError):
+            return None
+
+
+def openalex_id(value) -> str | None:
+    match = re.fullmatch(r'(?:https://openalex.org/)?(W\d+)', str(value or ''), re.I)
+    return match.group(1).upper() if match else None
+
+
+def reconstruct_abstract(index) -> str:
+    if not isinstance(index, dict):
+        return ''
+    positions = {}
+    for word, offsets in index.items():
+        if isinstance(word, str) and isinstance(offsets, list):
+            for offset in offsets:
+                if isinstance(offset, int) and not isinstance(offset, bool) and 0 <= offset < 20000:
+                    positions.setdefault(offset, word)
+    return ' '.join(positions[i] for i in sorted(positions))
+
+
 class Sources:
     def __init__(self, timeout: float = 30):
         self.client = httpx.AsyncClient(timeout=timeout, follow_redirects=False, headers={'User-Agent': 'KnowHow-literature-agent/1.0 (scholarly search)'})
         self.locks = {h: asyncio.Lock() for h in ALLOWED_HOSTS}
         self.last = {h: 0.0 for h in ALLOWED_HOSTS}
         self.requests = 0
+        self.openalex_api_key = os.environ.get('OPENALEX_API_KEY', '').strip()
+        self.openalex_cache = {}
+        self.openalex_blocked_until = 0.0
         self.ar5iv_cache: dict[str, dict | None] = {}
 
     async def close(self):
         await self.client.aclose()
 
-    async def get(self, url: str, params: dict | None = None) -> httpx.Response:
+    async def get(self, url: str, params: dict | None = None, headers: dict | None = None) -> httpx.Response:
         host = urlparse(url).hostname
         if urlparse(url).scheme != 'https' or host not in ALLOWED_HOSTS:
             raise SourceError('host_not_allowed')
         for attempt in range(3):
             async with self.locks[host]:
                 wait = self.last[host] + SPACING[host] - time.monotonic()
+                if host == 'api.openalex.org':
+                    wait = max(wait, self.openalex_blocked_until - time.monotonic())
+                    if wait > 12:
+                        raise SourceError('rate_limited')
                 if wait > 0:
                     await asyncio.sleep(wait)
                 self.last[host] = time.monotonic()
                 self.requests += 1
-                r = await self.client.get(url, params=params)
+                r = await self.client.get(url, params=params, headers=headers)
+            delay = 4 * (attempt + 1)
+            if host == 'api.openalex.org' and r.status_code in (429, 503):
+                delay = retry_after(r.headers.get('Retry-After'))
+                delay = delay if delay is not None else 4 * (attempt + 1)
+                self.openalex_blocked_until = time.monotonic() + delay
+                # Do not retry early when the server asks for a long cooldown.
+                if delay > 12:
+                    raise SourceError('rate_limited')
             if r.status_code in (429, 500, 502, 503, 504) and attempt < 2:
-                await asyncio.sleep(4 * (attempt + 1))
+                await asyncio.sleep(delay)
                 continue
             r.raise_for_status()
             if len(r.content) > MAX_BYTES:
@@ -304,3 +361,124 @@ class Sources:
             for sec in body.findall('sec') or [body]:
                 walk(sec, '')
         return sections
+
+
+    # ---------- OpenAlex ----------
+    @staticmethod
+    def _openalex(work: dict) -> dict:
+        wid = openalex_id(work.get('id'))
+        if not wid or not plain(work.get('display_name') or work.get('title')):
+            raise SourceError('invalid_response')
+        ids = work.get('ids') or {}
+        pmid_match = re.search(r'/(\d+)/?$', str(ids.get('pmid') or ''))
+        pmc_match = re.search(r'(PMC\d+)', str(ids.get('pmcid') or ''), re.I)
+        locations = [work.get('best_oa_location'), work.get('primary_location'), *(work.get('locations') or [])]
+        locations = [x for x in locations if isinstance(x, dict)]
+        arxiv = None
+        for location in locations:
+            for url in (location.get('landing_page_url'), location.get('pdf_url')):
+                parsed = urlparse(str(url or ''))
+                if parsed.hostname in ('arxiv.org', 'www.arxiv.org', 'export.arxiv.org'):
+                    match = re.fullmatch(r'/(?:abs|pdf)/(\d{4}\.\d{4,5}|[a-z-]+/\d{7})(?:v\d+)?(?:\.pdf)?', parsed.path)
+                    if match:
+                        arxiv = match.group(1)
+                if parsed.hostname in ('pmc.ncbi.nlm.nih.gov', 'europepmc.org', 'www.ncbi.nlm.nih.gov'):
+                    match = re.search(r'(PMC\d+)', parsed.path, re.I)
+                    if match:
+                        pmc_match = match
+        oa = work.get('open_access') or {}
+        primary = work.get('primary_location') or {}
+        oa_location = work.get('best_oa_location') or {}
+        return {'title': plain(work.get('display_name') or work.get('title')),
+                'abstract': reconstruct_abstract(work.get('abstract_inverted_index')),
+                'authors': [plain((a.get('author') or {}).get('display_name')) for a in work.get('authorships', [])][:19],
+                'date': work.get('publication_date') or str(work.get('publication_year') or ''),
+                'journal': plain((primary.get('source') or {}).get('display_name')),
+                'doi': normalize_doi(work.get('doi') or ids.get('doi')),
+                'pmid': pmid_match.group(1) if pmid_match else None,
+                'pmcid': pmc_match.group(1).upper() if pmc_match else None, 'arxiv': arxiv,
+                'openalex': wid, 'url': 'https://openalex.org/' + wid, 'source': 'OpenAlex',
+                'sources': ['OpenAlex'], 'citedBy': work.get('cited_by_count'),
+                'publicationTypes': ([work['type']] if work.get('type') else []) + (['retracted publication'] if work.get('is_retracted') is True else []),
+                'openAccess': bool(oa.get('is_oa')), 'oaUrl': oa.get('oa_url'),
+                'pdfUrl': oa_location.get('pdf_url'),
+                'referencedWorks': list(dict.fromkeys(i for i in (openalex_id(x) for x in work.get('referenced_works', [])) if i))[:100]}
+
+    async def _openalex_get(self, path: str = '', params: dict | None = None):
+        params = dict(params or {})
+        key = (path, tuple(sorted(params.items())))
+        if key not in self.openalex_cache:
+            response = await self.get('https://api.openalex.org/works' + path, params, headers={'Authorization': 'Bearer ' + self.openalex_api_key} if self.openalex_api_key else None)
+            data = response.json()
+            if not isinstance(data, dict) or data.get('error'):
+                raise SourceError('invalid_response')
+            self.openalex_cache[key] = data
+        return self.openalex_cache[key]
+
+    def _openalex_results(self, data) -> SearchResults:
+        if not isinstance(data.get('results'), list) or not isinstance(data.get('meta'), dict):
+            raise SourceError('invalid_response')
+        total = result_count(data['meta'].get('count'))
+        items = data['results']
+        if bool(total) != bool(items) or total < len(items):
+            raise SourceError('invalid_response')
+        return SearchResults([self._openalex(w) for w in items if w.get('type') not in ('dataset', 'paratext', 'erratum', 'peer-review')], total)
+
+    async def openalex_search(self, query: str, n: int, year_from=None, year_to=None, boolean: bool = False) -> list[dict]:
+        if not query.strip():
+            raise SourceError('invalid_query')
+        search_field = 'search.title_and_abstract.exact' if '*' in query or '?' in query else 'search.title_and_abstract'
+        params = {search_field: query.strip(), 'per-page': max(1, min(n, 50))}
+        if year_from or year_to:
+            params['filter'] = f'publication_year:{year_from or 1600}-{year_to or 2100}'
+        return self._openalex_results(await self._openalex_get(params=params))
+
+    async def openalex_links(self, paper: dict, n: int) -> list[tuple[dict, str]]:
+        # At most one identity lookup plus two bounded requests, never one request per reference.
+        if not self.openalex_api_key or n <= 0:
+            return []
+        wid = openalex_id(paper.get('openalex'))
+        references = paper.get('referencedWorks')
+        if not wid:
+            doi = normalize_doi(paper.get('doi'))
+            if not doi:
+                return []
+            from urllib.parse import quote
+            work = await self._openalex_get('/https://doi.org/' + quote(doi, safe=''))
+            mapped = self._openalex(work)
+            wid, references = mapped['openalex'], mapped['referencedWorks']
+        elif references is None:
+            work = await self._openalex_get('/' + wid)
+            references = self._openalex(work)['referencedWorks']
+        out = []
+        half = min(n, 50) // 2
+        refs = list(dict.fromkeys(i for i in (openalex_id(x) for x in references or []) if i))[:half]
+        if refs:
+            results = self._openalex_results(await self._openalex_get(params={'filter': 'openalex:' + '|'.join(refs), 'per-page': len(refs)}))
+            out.extend((p, 'reference') for p in results)
+        count = min(n, 50) - half
+        if count:
+            results = self._openalex_results(await self._openalex_get(params={'filter': 'cites:' + wid, 'per-page': count, 'sort': 'cited_by_count:desc'}))
+            out.extend((p, 'citation') for p in results)
+        return out[:n]
+
+    async def exact_lookup(self, kind: str, identifier: str) -> list[dict]:
+        """Resolve a user-specified scholarly identifier on fixed scholarly endpoints only."""
+        if kind == 'arxiv' and re.fullmatch(r'(?:\d{4}\.\d{4,5}|[a-z-]+/\d{7})', identifier):
+            response = await self.get('https://export.arxiv.org/api/query', {'id_list': identifier, 'max_results': 1})
+            return [p for p in self._atom(response.text) if p.get('arxiv') == identifier]
+        if kind == 'pmid' and identifier.isdigit():
+            return [p for p in await self.pubmed_fetch([identifier]) if p.get('pmid') == identifier]
+        if kind == 'pmcid' and re.fullmatch(r'PMC\d+', identifier):
+            return [p for p in await self.epmc_search('PMCID:' + identifier, 3, boolean=True) if p.get('pmcid') == identifier]
+        if kind == 'doi' and normalize_doi(identifier):
+            from urllib.parse import quote
+            try:
+                work = self._openalex(await self._openalex_get('/https://doi.org/' + quote(identifier, safe='')))
+                if work.get('doi') == identifier:
+                    return [work]
+            except (httpx.HTTPError, ValueError):
+                pass
+            return [p for p in await self.epmc_search('DOI:"' + identifier + '"', 3, boolean=True)
+                    if normalize_doi(p.get('doi')) == identifier]
+        return []

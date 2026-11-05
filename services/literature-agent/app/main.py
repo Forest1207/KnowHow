@@ -34,6 +34,16 @@ class Seed(BaseModel):
     arxiv: str | None = Field(default=None, max_length=40)
     source: str | None = Field(default=None, max_length=40)
     citedBy: int | None = None
+    pmcid: str | None = Field(default=None, max_length=30)
+    openalex: str | None = Field(default=None, max_length=80)
+    sources: list[str] = Field(default=[], max_length=10)
+    sourceRecords: list[dict] = Field(default=[], max_length=10)
+    referencedWorks: list[str] | None = Field(default=None, max_length=100)
+    publicationTypes: list[str] = Field(default=[], max_length=30)
+    openAccess: bool = False
+    oaUrl: str | None = Field(default=None, max_length=2000)
+    pdfUrl: str | None = Field(default=None, max_length=2000)
+    url: str | None = Field(default=None, max_length=2000)
 
 
 class LLMConfig(BaseModel):
@@ -65,8 +75,9 @@ def public_paper(p: dict, i: int) -> dict:
     via = next((v for v in p['foundBy'] if v['kind'] in ('reference', 'citation')), None) if p['depth'] else None
     return {'id': f'p{i}', 'title': p['title'], 'abstract': p.get('abstract') or None, 'authors': p.get('authors') or [], 'date': p.get('date') or None,
             'journal': p.get('journal') or None, 'doi': p.get('doi'), 'pmid': p.get('pmid'), 'pmcid': p.get('pmcid'), 'arxiv': p.get('arxiv'),
-            'source': p.get('source'), 'citedBy': p.get('citedBy'), 'publicationTypes': p.get('publicationTypes') or [],
-            'relevance': {'score': p['score'], 'reason': p['reason'], 'judged': p['score'] is not None},
+            'source': p.get('source'), 'sourceRecords': p.get('sourceRecords') or [], 'sources': p.get('sources') or [], 'openalex': p.get('openalex'),
+            'url': p.get('url'), 'openAccess': p.get('openAccess', False), 'oaUrl': p.get('oaUrl'), 'pdfUrl': p.get('pdfUrl'), 'citedBy': p.get('citedBy'), 'publicationTypes': p.get('publicationTypes') or [],
+            'relevance': {'score': p['score'], 'reason': p['reason'], 'judged': p['score'] is not None, 'method': 'exact_match' if p.get('exactMatch') else 'selector'},
             'foundBy': [{k: v for k, v in f.items() if k in ('kind', 'source', 'query', 'rank', 'seed', 'section')} for f in p['foundBy']][:6],
             'depth': p['depth'], **({'via': {'kind': via['kind'], 'seedTitle': via.get('seed', ''), 'section': via.get('section')}} if via else {})}
 
@@ -95,12 +106,13 @@ async def search(req: SearchRequest):
                     found = {x['pmid']: x.get('pmcid') for x in await sources.epmc_by_pmids(missing) if x.get('pmid')}
                     for p in selected:
                         p['pmcid'] = p.get('pmcid') or found.get(p.get('pmid'))
-                selected.sort(key=lambda p: (not (p.get('pmcid') or p.get('arxiv')),))
+                selected.sort(key=lambda p: (not p.get('exactMatch', False), not (p.get('pmcid') or p.get('arxiv'))))
                 evidence, ev_log = await gather_evidence(sources, req.question, selected, llm.base_url, req.llm.model, req.llm.api_key, max_papers=req.evidencePapers)
                 steps += ev_log
-            except Exception:  # never echo provider errors, which may include request details
-                log.exception('evidence failed')
-                steps.append({'step': 'evidence', 'status': 'failed'})
+            except Exception as error:  # never echo provider errors, which may include request details
+                code = 'storage_permission_denied' if isinstance(error, PermissionError) else 'evidence_failed'
+                log.warning('evidence failed: %s', code)
+                steps.append({'step': 'evidence', 'status': 'failed', 'error': code})
         elif req.evidence:
             steps.append({'step': 'evidence', 'status': 'skipped', 'reason': 'no_selected_paper' if not selected else 'time_budget'})
         for p in papers:

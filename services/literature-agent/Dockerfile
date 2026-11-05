@@ -5,7 +5,10 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 COPY pasa ./pasa
 COPY app ./app
-RUN useradd --system --uid 10001 agent
+RUN useradd --system --user-group --uid 10001 --create-home --home-dir /home/agent agent \
+    && mkdir -p /home/agent/.pqa/indexes \
+    && chown -R agent:agent /home/agent
+ENV HOME=/home/agent
 USER agent
 EXPOSE 8790
 HEALTHCHECK CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8790/healthz',timeout=3)"

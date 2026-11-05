@@ -12,10 +12,10 @@ import time
 
 from pasa.prompts import GENERATE_QUERY, SELECT_SECTION, GET_SELECTED
 from .llm import ChatModel, json_object, LLMError
-from .sources import Sources, title_key, safe_source_error
+from .sources import Sources, title_key, safe_source_error, normalize_doi, openalex_id
 
 FIELD_NAMES = {'biomedicine': 'biomedicine', 'computer_science': 'computer science', 'interdisciplinary': 'science'}
-FIELD_SOURCES = {'biomedicine': ['pubmed', 'europepmc'], 'computer_science': ['arxiv'], 'interdisciplinary': ['pubmed', 'europepmc', 'arxiv']}
+FIELD_SOURCES = {'biomedicine': ['pubmed', 'europepmc', 'openalex'], 'computer_science': ['arxiv', 'openalex'], 'interdisciplinary': ['pubmed', 'europepmc', 'arxiv', 'openalex']}
 
 
 def key_of(p: dict) -> str:
@@ -27,14 +27,40 @@ def year_of(p: dict) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def explicit_identifiers(question: str) -> list[tuple[str, str]]:
+    matches = []
+    patterns = {
+        'doi': r'(?i)(?:https?://(?:dx\.)?doi\.org/|doi\s*:\s*)?(10\.\d{4,9}/[^\s<>"，。；、]+)',
+        'arxiv': r'(?i)(?<![\w.])(?:arxiv\s*:\s*|arxiv\.org/(?:abs|pdf)/)?(\d{2}(?:0[1-9]|1[0-2])\.\d{4,5})(?:v\d+)?\b',
+        'pmcid': r'(?i)\b(PMC\d+)\b',
+        'pmid': r'(?i)(?:PMID\s*:?\s*|pubmed\.ncbi\.nlm\.nih\.gov/)(\d{1,12})\b',
+    }
+    for kind, pattern in patterns.items():
+        for match in re.finditer(pattern, question):
+            identifier = match.group(1).rstrip('.,;:')
+            if kind == 'doi':
+                # A closing prose parenthesis is not part of an otherwise unparenthesized DOI.
+                while identifier.endswith(')') and identifier.count(')') > identifier.count('('):
+                    identifier = identifier[:-1]
+                identifier = normalize_doi(identifier)
+            elif kind == 'pmcid':
+                identifier = identifier.upper()
+            if identifier:
+                matches.append((match.start(), kind, identifier))
+    for match in re.finditer(r'(?i)(?:arxiv\s*:\s*|arxiv\.org/(?:abs|pdf)/)([a-z-]+/\d{7})(?:v\d+)?\b', question):
+        matches.append((match.start(), 'arxiv', match.group(1).lower()))
+    return list(dict.fromkeys((kind, identifier) for _, kind, identifier in sorted(matches)))[:3]
+
+
 class LiteratureAgent:
     def __init__(self, llm: ChatModel, sources: Sources, question: str, field: str = 'interdisciplinary', queries: dict | None = None,
                  seeds: list | None = None, year_from=None, year_to=None, search_queries: int = 5, search_papers: int = 10,
                  expand_layers: int = 2, expand_papers: int = 6, refs_per_paper: int = 30, max_judgements: int = 260, deadline: float = 150):
         self.llm, self.sources, self.question = llm, sources, question
         self.field = field if field in FIELD_SOURCES else 'interdisciplinary'
-        self.plan_queries = {k: v for k, v in (queries or {}).items() if k in ('pubmed', 'europepmc', 'arxiv') and isinstance(v, str) and v.strip()}
+        self.plan_queries = {k: v for k, v in (queries or {}).items() if k in ('pubmed', 'europepmc', 'arxiv', 'openalex') and isinstance(v, str) and v.strip()}
         self.seeds = seeds or []
+        self.exact_identifiers = explicit_identifiers(question)
         self.year_from, self.year_to = year_from, year_to
         self.search_queries, self.search_papers = search_queries, search_papers
         self.expand_layers, self.expand_papers, self.refs_per_paper = expand_layers, expand_papers, refs_per_paper
@@ -53,23 +79,110 @@ class LiteratureAgent:
 
     def add(self, paper: dict, via: dict) -> str | None:
         """Merge a paper into the pool; returns its key when it is new."""
-        if not paper.get('title') or not self.in_range(paper):
+        if not paper.get('title') or (not self.in_range(paper) and not any(paper.get(kind) == identifier for kind, identifier in self.exact_identifiers)):
             return None
-        keys = [key_of(paper), 't:' + title_key(paper['title'])]
-        existing = next((self.papers[k] for k in keys if k in self.papers), None)
-        if existing:
-            for field in ('doi', 'pmid', 'pmcid', 'arxiv', 'abstract', 'journal', 'date', 'citedBy'):
-                existing[field] = existing.get(field) or paper.get(field)
-            existing['foundBy'] = existing['foundBy'] + [via] if via not in existing['foundBy'] else existing['foundBy']
+        paper = dict(paper, doi=normalize_doi(paper.get('doi')))
+        if paper.get('openalex'):
+            paper['openalex'] = openalex_id(paper['openalex'])
+        def aliases(p):
+            return [f'{name}:{p[name]}' for name in ('doi', 'pmid', 'arxiv', 'openalex') if p.get(name)] + ['t:' + title_key(p['title'])]
+        keys = aliases(paper)
+        identifiers = ('doi', 'pmid', 'arxiv', 'openalex')
+        def compatible(a, b):
+            return not any(a.get(f) and b.get(f) and a[f] != b[f] for f in identifiers)
+        candidates = [self.papers[k] for k in self.order if compatible(paper, self.papers[k])]
+        matches = [p for p in candidates if any(paper.get(f) and paper[f] == p.get(f) for f in identifiers)]
+        if not matches:
+            matches = [p for p in candidates if title_key(p['title']) == title_key(paper['title'])
+                       and year_of(p) == year_of(paper)][:1]
+        if matches:
+            matches = [matches[0]] + [p for p in matches[1:] if compatible(matches[0], p)]
+        def merge(existing, incoming):
+            for field in ('doi', 'pmid', 'pmcid', 'arxiv', 'openalex', 'abstract', 'journal', 'date', 'url', 'oaUrl', 'pdfUrl', 'referencedWorks'):
+                if not existing.get(field) and incoming.get(field):
+                    existing[field] = incoming[field]
+            for source_record in incoming.get('sourceRecords') or []:
+                if source_record not in existing.setdefault('sourceRecords', []):
+                    existing['sourceRecords'].append(source_record)
+            for field in ('sources', 'publicationTypes'):
+                existing[field] = list(dict.fromkeys((existing.get(field) or []) + (incoming.get(field) or [])))
+            existing['openAccess'] = bool(existing.get('openAccess') or incoming.get('openAccess'))
+            counts = [v for v in (existing.get('citedBy'), incoming.get('citedBy')) if isinstance(v, int) and v >= 0]
+            existing['citedBy'] = max(counts) if counts else None
+            for found in incoming.get('foundBy', []):
+                if found not in existing['foundBy']:
+                    existing['foundBy'].append(found)
+        if not paper.get('sourceRecords') and paper.get('source'):
+            paper['sourceRecords'] = [{'source': paper['source'], 'id': paper.get('openalex') or paper.get('pmid') or paper.get('arxiv') or paper.get('doi'),
+                                       'doi': paper.get('doi'), 'pmid': paper.get('pmid'), 'openalex': paper.get('openalex'),
+                                       'abstract': paper.get('abstract') or None, 'status': 'matched',
+                                       'abstractStatus': 'available' if paper.get('abstract') else 'missing',
+                                       'evidenceFamily': 'PubMed' if paper['source'] == 'EuropePMC' and paper.get('pmid') else paper['source'],
+                                       'publicationTypes': paper.get('publicationTypes') or []}]
+        paper['sources'] = list(dict.fromkeys((paper.get('sources') or []) + ([paper['source']] if paper.get('source') else [])))
+        if matches:
+            existing = matches[0]
+            for duplicate in matches[1:]:
+                merge(existing, duplicate)
+                self.order = [k for k in self.order if self.papers[k] is not duplicate]
+                for alias, record in list(self.papers.items()):
+                    if record is duplicate:
+                        self.papers[alias] = existing
+            merge(existing, {**paper, 'foundBy': [via]})
+            for k in keys + aliases(existing):
+                if k not in self.papers or self.papers[k] is existing:
+                    self.papers[k] = existing
+            self.mark_exact(existing)
             return None
         record = {**paper, 'foundBy': [via], 'score': None, 'reason': '', 'depth': via.get('depth', 0), 'expanded': False}
+        self.mark_exact(record)
+        primary_key = keys[0]
+        if primary_key in self.papers:
+            primary_key += ':' + str(len(self.order))
+        self.papers[primary_key] = record
         for k in keys:
-            self.papers[k] = record
-        self.order.append(keys[0])
-        return keys[0]
+            self.papers.setdefault(k, record)
+        self.order.append(primary_key)
+        return primary_key
+
+    def mark_exact(self, paper: dict):
+        if any(paper.get(kind) == identifier for kind, identifier in self.exact_identifiers):
+            paper['score'] = 1.0
+            paper['reason'] = 'Exact match to the user-specified paper identifier; selected for full-text inspection.'
+            paper['exactMatch'] = True
+
+    async def resolve_exact(self) -> bool:
+        source_names = {'arXiv': 'arxiv', 'OpenAlex': 'openalex', 'EuropePMC': 'europepmc', 'PubMed': 'pubmed', 'Crossref': 'crossref'}
+        default_source = {'arxiv': 'arxiv', 'doi': 'openalex', 'pmid': 'pubmed', 'pmcid': 'europepmc'}
+        missing = []
+        for kind, identifier in self.exact_identifiers:
+            existing = next((self.papers[k] for k in self.order if self.papers[k].get(kind) == identifier), None)
+            if existing:
+                self.log.append({'step': 'search', 'method': 'exact_identifier', 'source': source_names.get(existing.get('source'), default_source[kind]),
+                                 'query': identifier, 'status': 'ok', 'found': 1, 'total': 1})
+            else:
+                missing.append((kind, identifier))
+        async def one(kind, identifier):
+            try:
+                papers = await self.sources.exact_lookup(kind, identifier)
+                for paper in papers:
+                    self.add(paper, {'kind': 'exact_match', 'source': paper.get('source'), 'query': identifier, 'depth': 0})
+                source = source_names.get(papers[0].get('source'), default_source[kind]) if papers else default_source[kind]
+                self.log.append({'step': 'search', 'method': 'exact_identifier', 'source': source, 'query': identifier,
+                                 'status': 'ok', 'found': len(papers), 'total': len(papers)})
+            except Exception as error:
+                self.log.append({'step': 'search', 'method': 'exact_identifier', 'source': default_source[kind], 'query': identifier,
+                                 'status': 'failed', 'found': 0, **safe_source_error(error)})
+        if missing:
+            try:
+                await asyncio.wait_for(asyncio.gather(*(one(kind, identifier) for kind, identifier in missing)), timeout=max(0.1, min(25, self.deadline * 0.25)))
+            except TimeoutError:
+                pass
+        return bool(self.exact_identifiers) and all(any(self.papers[k].get(kind) == identifier for k in self.order)
+                                                   for kind, identifier in self.exact_identifiers)
 
     async def judge(self, keys: list[str]):
-        todo = [self.papers[k] for k in keys if self.papers[k]['score'] is None]
+        todo = list({id(self.papers[k]): self.papers[k] for k in keys if self.papers[k]['score'] is None}.values())
         budget = max(0, self.max_judgements - sum(1 for k in self.order if self.papers[k]['score'] is not None))
         async def one(p):
             prompt = GET_SELECTED.format(field=FIELD_NAMES[self.field], user_query=self.question, title=p['title'], abstract=p.get('abstract') or '(no abstract available)')
@@ -86,6 +199,10 @@ class LiteratureAgent:
             k = self.add(seed, {'kind': 'seed', 'depth': 0})
             if k:
                 new.append(k)
+        if await self.resolve_exact():
+            # Explicit papers are the retrieval target; spend the remaining budget on their full text.
+            self.log.append({'step': 'select', 'layer': 0, 'selected': sum(bool(self.papers[k].get('exactMatch')) for k in self.order), 'method': 'exact_identifier'})
+            return
         query_error = None
         try:
             out = await asyncio.wait_for(self.llm.chat(GENERATE_QUERY.format(user_query=self.question, n=self.search_queries), max_tokens=400),
@@ -99,10 +216,17 @@ class LiteratureAgent:
             query_error = 'query_generation_failed'
         jobs = []
         for source in FIELD_SOURCES[self.field]:
-            fn = {'pubmed': self.sources.pubmed_search, 'europepmc': self.sources.epmc_search, 'arxiv': self.sources.arxiv_search}[source]
-            for q in queries:
+            fn = {'pubmed': self.sources.pubmed_search, 'europepmc': self.sources.epmc_search, 'arxiv': self.sources.arxiv_search, 'openalex': self.sources.openalex_search}[source]
+            seen_queries = set()
+            source_queries = queries or ([self.question] if source == 'openalex' and source not in self.plan_queries else [])
+            if source == 'openalex' and not self.sources.openalex_api_key:
+                source_queries = source_queries[:1]
+            for q in source_queries:
+                if q.strip().casefold() in seen_queries:
+                    continue
+                seen_queries.add(q.strip().casefold())
                 jobs.append((source, q, fn(q, self.search_papers, self.year_from, self.year_to)))
-            if source in self.plan_queries:  # Boolean strategy from the dialogue model
+            if source in self.plan_queries and self.plan_queries[source].strip().casefold() not in seen_queries and (source != 'openalex' or self.sources.openalex_api_key or not seen_queries):  # Boolean strategy from the dialogue model
                 jobs.append((source, self.plan_queries[source], fn(self.plan_queries[source], self.search_papers, self.year_from, self.year_to, boolean=True)))
         tasks = [asyncio.create_task(j[2]) for j in jobs]
         try:
@@ -134,6 +258,18 @@ class LiteratureAgent:
 
     async def expand_one(self, p: dict, depth: int) -> list[str]:
         new = []
+        if p.get('openalex') or (p.get('doi') and not (p.get('arxiv') or p.get('pmid'))):
+            try:
+                linked = await self.sources.openalex_links(p, self.refs_per_paper)
+                for paper, kind in linked:
+                    k = self.add(paper, {'kind': kind, 'source': 'openalex', 'seed': p['title'][:300], 'depth': depth + 1})
+                    if k:
+                        new.append(k)
+                if linked or not (p.get('arxiv') or p.get('pmid')):
+                    p['expanded'] = True
+                    return new
+            except Exception as error:
+                self.log.append({'step': 'expand', 'source': 'openalex', 'status': 'failed', **safe_source_error(error)})
         if p.get('arxiv'):
             doc = await self.sources.ar5iv(p['arxiv'])
             if not doc or not doc['section_refs']:
@@ -169,7 +305,7 @@ class LiteratureAgent:
         return new
 
     async def expand(self, depth: int):
-        pool = sorted((self.papers[k] for k in self.order if not self.papers[k]['expanded'] and (self.papers[k]['score'] or 0) > 0.5),
+        pool = sorted((self.papers[k] for k in self.order if not self.papers[k]['expanded'] and not self.papers[k].get('exactMatch') and (self.papers[k]['score'] or 0) > 0.5),
                       key=lambda p: (-(p['score'] or 0), p['depth']))[:self.expand_papers]
         if not pool:
             self.log.append({'step': 'expand', 'layer': depth + 1, 'status': 'skipped', 'reason': 'no_selected_paper'})
@@ -185,6 +321,9 @@ class LiteratureAgent:
             if self.elapsed() > self.deadline * 0.6:
                 self.log.append({'step': 'expand', 'layer': depth + 1, 'status': 'skipped', 'reason': 'time_budget'})
                 break
-            await self.expand(depth)
+            try:
+                await asyncio.wait_for(self.expand(depth), timeout=max(0.1, self.deadline - self.elapsed()))
+            except TimeoutError:
+                break
         papers = [self.papers[k] for k in self.order]
-        return sorted(papers, key=lambda p: (-(p['score'] if p['score'] is not None else -1), p['depth'], min((v.get('rank', 99) for v in p['foundBy']), default=99)))
+        return sorted(papers, key=lambda p: (not p.get('exactMatch', False), -(p['score'] if p['score'] is not None else -1), p['depth'], min((v.get('rank', 99) for v in p['foundBy']), default=99)))

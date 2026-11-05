@@ -1,6 +1,6 @@
 # 知域 · 个人研究资料库
 
-邀请制的个人研究资料库。条目、笔记、标签、合集、知识主题与关系图谱存在 D1，附件存在 R2；文献检索从 PubMed、Europe PMC、Crossref 取元数据，先进入候选区，由用户逐篇确认后入库。可选接入用户自己配置的 OpenAI 兼容模型做单篇解析。
+邀请制的个人研究资料库。条目、笔记、标签、合集、知识主题与关系图谱存在 D1，附件存在 R2；文献检索从 PubMed、Europe PMC、arXiv、Crossref、OpenAlex 取元数据，先进入候选区，由用户逐篇确认后入库。可选接入用户自己配置的 OpenAI 兼容模型做单篇解析。
 
 技术栈：Vinext（Vite 上的 Next.js 路由）+ Cloudflare Workers，D1 / R2，Drizzle ORM，Better Auth。前端是 `ui/` 下的原生 JavaScript，没有前端框架。
 
@@ -29,6 +29,7 @@ node scripts/seed-local.mjs
 
 - `BETTER_AUTH_SECRET`（≥ 32 字符）：启用邮箱密码登录。缺省时只有平台身份登录。
 - `PKM_PROVIDER_ENCRYPTION_KEY`（64 位 hex）：加密保存 AI 服务的 API Key。缺省时不能保存 AI 配置。
+- `OPENALEX_API_KEY`：OpenAlex 文献检索使用的服务端密钥；Worker 与可选的 Railway literature-agent 分别配置，不放入浏览器或源码。Worker 缺省时跳过 OpenAlex，Railway 仅尝试一次匿名检索；其他来源照常执行。
 
 本地可写在被忽略的 `.env*` 文件里。
 
