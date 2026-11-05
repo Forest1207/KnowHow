@@ -29,12 +29,13 @@ def chunks(name: str, text: str):
         part += 1
 
 
-def settings_for(base_url: str, model: str, api_key: str, evidence_k: int) -> Settings:
+def settings_for(base_url: str, model: str, api_key: str, evidence_k: int, index_directory: str | None = None) -> Settings:
     config = {'name': model, 'model_list': [{'model_name': model, 'litellm_params': {'model': 'openai/' + model, 'api_base': base_url, 'api_key': api_key, 'temperature': 0}}]}
     return Settings(llm=model, llm_config=config, summary_llm=model, summary_llm_config=config, temperature=0,
                     embedding=os.environ.get('LITAGENT_EMBEDDING', 'sparse'),
                     answer={'evidence_k': evidence_k, 'evidence_summary_length': 'about 80 words', 'answer_max_sources': evidence_k, 'max_concurrent_requests': 6},
-                    parsing={'use_doc_details': False, 'defer_embedding': False})
+                    parsing={'use_doc_details': False, 'defer_embedding': False},
+                    **({'agent': {'index': {'index_directory': index_directory, 'paper_directory': index_directory}}} if index_directory else {}))
 
 
 async def full_text(sources: Sources, paper: dict, deadline: float | None = None) -> dict[str, str]:

@@ -3,6 +3,7 @@ import hmac
 import logging
 import os
 import time
+from importlib.metadata import version
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -12,6 +13,7 @@ from .agent import LiteratureAgent
 from .evidence import gather_evidence
 from .llm import ChatModel, LLMError
 from .sources import Sources
+from .paperqa_agent import run_paperqa
 
 TOKEN = os.environ.get('LITAGENT_TOKEN', '')
 log = logging.getLogger('literature-agent')
@@ -53,6 +55,7 @@ class LLMConfig(BaseModel):
 
 
 class SearchRequest(BaseModel):
+    engine: Literal['paperqa2', 'pasa'] = 'paperqa2'
     question: str = Field(min_length=1, max_length=2000)
     field: Literal['biomedicine', 'computer_science', 'interdisciplinary'] = 'interdisciplinary'
     queries: dict[str, str] = {}
@@ -68,7 +71,8 @@ class SearchRequest(BaseModel):
 
 @app.get('/healthz')
 def health():
-    return {'ok': True}
+    return {'ok': True, 'engine': 'paperqa2_agent', 'paperqaVersion': version('paper-qa'),
+            'tools': ['paper_search', 'read_papers', 'citation_search', 'gather_evidence', 'gen_answer', 'reset', 'complete']}
 
 
 def public_paper(p: dict, i: int) -> dict:
@@ -91,6 +95,8 @@ async def search(req: SearchRequest):
         raise HTTPException(400, str(e))
     sources = Sources()
     try:
+        if req.engine == 'paperqa2':
+            return await run_paperqa(req, sources, llm, started, public_paper)
         agent = LiteratureAgent(llm, sources, req.question, req.field, req.queries, [s.model_dump() for s in req.seeds], req.yearFrom, req.yearTo,
                                 expand_layers=req.expandLayers, deadline=req.budgetSeconds * (0.65 if req.evidence and req.evidencePapers else 1))
         ranked = await agent.run()

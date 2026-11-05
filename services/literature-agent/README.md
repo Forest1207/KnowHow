@@ -1,18 +1,27 @@
 # 文献检索服务（literature-agent）
 
-供 KnowHow Worker 调用的 Python 服务，直接使用两个开源项目：
+供 KnowHow Worker 调用的 Python 服务。默认运行 **PaperQA2 原生智能体**，而不是仅调用证据抽取函数。
 
-- **PaSa**（[bytedance/pasa](https://github.com/bytedance/pasa)，Apache-2.0）：沿用它的智能体流程和提示词。流程为：生成多组互斥查询 → 检索 → 逐篇判断是否满足问题 → 从相关论文的章节里挑选引文继续扩展 → 再判断。`pasa/` 目录保留了它的 ar5iv 章节与引文解析代码和许可证，改动写在 `pasa/__init__.py`。
-  - PaSa 自带的 7B 模型需要 GPU，这里改由用户配置的 OpenAI 兼容模型同时担任爬取者和判断者。判断分数取「True」的概率：模型返回 logprobs 时按概率计算，否则按输出的 True/False 记 1 或 0。
-  - Google 检索换成 arXiv、PubMed、Europe PMC、OpenAlex。生物医学论文经 Europe PMC 的参考文献和被引列表扩展，arXiv 论文按 PaSa 原方式从 ar5iv 章节解析引文。OpenAlex 覆盖所有领域，并按预算批量扩展参考文献与被引论文。
-- **PaperQA2**（[Future-House/paper-qa](https://github.com/Future-House/paper-qa)，Apache-2.0）：读取开放获取全文（Europe PMC JATS、arXiv 经 ar5iv），按章节分块，再用 `Docs.aget_evidence` 做检索、逐块摘要与 0–10 打分（RCS），返回证据段落。按问题覆盖不同章节，并将最多 12 段原文交给 Worker；最终回答仍由 Worker 生成，并逐条核对引用。PMCID 补全、各篇下载和模型证据提取分别处理失败；模型步骤失败时保留已读取的原文，标记为部分完成，不伪造摘要或分数。
+## 默认引擎
+
+- 官方 [PaperQA2](https://github.com/Future-House/paper-qa) `run_agent` / `ToolSelector` 负责循环决策，官方 `GatherEvidence` 做 RCS，官方 `GenerateAnswer` 生成带来源的回答，官方 `Reset` 和 `Complete` 管理重试取证和结束。固定依赖 `paper-qa==2026.8.12`、`fhlmi==0.45.0`、`fhaviary==0.37.0`、`litellm==1.84.1`；LMI 1.x 移除了该版需要的 router API，不能让它自动升级。
+- 公开版 PaperQA2 默认搜索本地文献索引。本服务通过官方环境扩展点，把此工具替换成现有联网多库检索；不替换官方证据/回答算法。工具包括 `paper_search`、`read_papers`、`citation_search`、`gather_evidence`、`gen_answer`、`reset`、`complete`。模型可按证据缺口多次搜索和取证。
+- 数据来源沿用 PubMed、Europe PMC、arXiv/ar5iv、OpenAlex，Crossref 结果由 Worker 种子带入。引用遍历复用现有 PaSa 适配器：OpenAlex / Europe PMC 可取参考文献和被引论文，ar5iv 可解析章节引用。未取得某来源数据不等于不存在相关文献。
+- 全文只读取现有允许域名上的开放获取内容。没有全文时可用摘要，但证据明确标记为 `abstract`，不会当作全文。RCS 失败时保留实际下载的原文，并标为部分完成，不伪造相关性分数。
+- 原生回答的 `pqac` 片段引用绑定到实际论文 ID，再由 Worker 映射到本次候选的 `[n]` 编号，并在会话存储后再次核对。有效原生答案直接展示，不再由 Worker 另写一遍。失败时保留检索结果并明确说明未完整运行。
+- 每次请求使用独立 `Docs` 和临时目录。使用 `run_agent` 而不是会自动保存答案索引的 `agent_query`，不持久化模型配置或 API Key。第三方配置/异常日志被禁用，输出只包含安全的状态、工具名和用量统计。
 
 ## 接口
 
-- `GET /healthz`
-- `POST /v1/search`，请求头 `Authorization: Bearer $LITAGENT_TOKEN`。请求体见 `app/main.py` 的 `SearchRequest`，包含问题、领域、检索式、候选、年份、模型（地址、模型名、Key）和预算。返回所有论文的判断分数与理由、发现路径、证据段落和每步日志。
+- `GET /healthz` 返回默认引擎、PaperQA 版本和工具清单，不含凭据。
+- `POST /v1/search`，请求头 `Authorization: Bearer $LITAGENT_TOKEN`。请求体见 `app/main.py` 的 `SearchRequest`。`engine` 默认为 `paperqa2`；`pasa` 保留旧流程用于兼容诊断。
+- 返回 `papers`、`steps`、`stats` 和 `answer`。原生 `answer` 包含 `text`、`status`、`model`、`citedPaperIds`、`toolHistory`。未核验的答案不返回可用正文。`stats.nativeModelCalls` 包括原生控制、RCS 和答案模型请求，不只统计控制循环。
 
-全文下载最多 4 路并行，沿用来源间隔并遵守 Retry-After。检索和证据阶段共用请求的总时间预算，为全文保留时间；超时保留已完成结果。非英文问题可增加一次短英文证据查询，与下载并行，以覆盖所问的参数和比较；不增加用户调用次数或频率限制。Worker 传递原文的总预算为 60 KB。
+全文下载最多 4 路并行，沿用来源间隔与 Retry-After。请求共用总时限并为最终回答保留时间；超时保留已完成结果并标记 `truncated`。这是单次资源预算，不是账号调用频率限制。Worker 传递原文总预算为 60 KB。
+
+## 与原论文的区别
+
+完整运行公开版 agent 不等于复现原论文的全球授权全文检索设施或评测分数。这里用现有公开来源、用户选定的 OpenAI 兼容模型和官方 `sparse` 嵌入。可选的本地开源 embedding 需要额外安装相应依赖与模型；本次不新建 GPU 服务、不更换用户模型、不额外配置凭据。RCS 分数表示问题相关性，不是研究质量；引用绑定校验不等于每句话都已通过语义核验。
 
 ## 运行
 
@@ -44,11 +53,11 @@ npx wrangler secret put LITERATURE_AGENT_TOKEN  # 与 LITAGENT_TOKEN 相同
 - 出站检索只访问固定域名（arXiv、ar5iv、NCBI、Europe PMC、OpenAlex），不跟随重定向。
 - 用户模型 API Key 只在单次请求中使用；OpenAlex Key 只从服务端环境读取，不返回给客户端，不写入日志。
 - OpenAlex 的开放获取链接只作为元数据；解析出的 PMC/arXiv 标识可进入既有全文读取和 PaperQA2 证据流程，未读取到全文时不会将摘要或链接当作全文。
-- 服务不保存任何数据。
+- 服务不保存用户资料或答案索引；请求结束后清理隔离临时目录。
 
 ## 本地联调
 
-`dev/stub_llm.py` 是一个按关键词判断的 OpenAI 兼容桩模型，只用来验证流程是否跑通，不能用来评估检索质量：
+`dev/stub_llm.py` 是旧 PaSa 流程的关键词桩，仅用于 `engine="pasa"` 的连接诊断；它不支持原生工具选择，不能用于验证 PaperQA2 agent 或检索质量：
 
 ```bash
 python dev/stub_llm.py &
