@@ -93,6 +93,11 @@ class Corpus:
         self.exact_resolved = False
         self.contexts, self.state, self.cited_contexts = {}, None, set()
         self.native_calls = 0
+        self.identity_to_key, self.key_to_identity = {}, {}
+        self.normalized_citation_groups = 0
+        self.answer_had_wide_delimiters = False
+        self.tool_failure_count = 0
+        self.runtime_failure = 'none'
         self.max_documents = max(12, req.evidencePapers * 3)
         for seed in self.registry.seeds:
             self.registry.add(seed, {'kind': 'seed', 'depth': 0})
@@ -372,6 +377,37 @@ class Corpus:
             self.log.append({'step': 'expand', 'layer': p.get('depth', 0) + 1, 'status': 'failed', **safe_source_error(error)})
             return 'Citation retrieval did not complete. Other sources or search queries may still work.\n' + state.status
 
+    def context_key(self, identity):
+        """Eight characters match upstream citation parsing; resolve collisions locally."""
+        if identity in self.identity_to_key:
+            return self.identity_to_key[identity]
+        base = int(hashlib.sha256(identity.encode()).hexdigest()[:8], 16)
+        for offset in range(len(self.key_to_identity) + 1):
+            key = f'pqac-{(base + offset) % (1 << 32):08x}'
+            if key not in self.key_to_identity:
+                self.key_to_identity[key] = identity
+                self.identity_to_key[identity] = key
+                return key
+        raise RuntimeError('context_key_space_exhausted')
+
+    async def gen_answer(self, state: EnvironmentState) -> str:
+        """Generate an answer with official PaperQA and normalize only verified citation punctuation.
+
+        Args:
+            state: Current state.
+        """
+        await self.native_answer(state=state)
+        self.answer_had_wide_delimiters = has_wide_citation_delimiters(state.session.raw_answer or '')
+        normalized, changed = normalize_citation_groups(state.session.raw_answer or '',
+            allowed_context_keys(state.session) & set(self.contexts))
+        self.normalized_citation_groups = changed
+        if changed:
+            state.session.raw_answer = normalized
+        # Official generation's callback runs after it cached its return string.
+        # Reformat and construct a fresh tool return here, including references.
+        state.session.populate_formatted_answers_and_bib_from_raw_answer()
+        return f'{state.session.answer} | {state.status}'
+
     async def capture(self, state):
         self.state = state
         for c in state.session.contexts:
@@ -382,7 +418,7 @@ class Corpus:
                 # two papers can otherwise share one key. Bind keys to the exact
                 # document/chunk before the official answer prompt is constructed.
                 identity = json.dumps([pid, c.text.name, c.question, c.context], ensure_ascii=False)
-                c.id = 'pqac-' + hashlib.sha256(identity.encode()).hexdigest()[:16]
+                c.id = self.context_key(identity)
                 c.original_excerpt = original
                 c.evidence_level = self.levels.get(pid, 'abstract')
                 c.source_section = c.text.name.partition(' ')[2]
@@ -404,6 +440,8 @@ class KnowHowPaperQAEnvironment(PaperQAEnvironment):
                 self.corpus.native_gather = tool._tool_fn
                 tools[index] = Tool.from_function(self.corpus.gather_evidence, concurrency_safe=False)
             if tool.info.name == 'gen_answer':
+                self.corpus.native_answer = tool._tool_fn
+                tools[index] = tool = Tool.from_function(self.corpus.gen_answer, concurrency_safe=False)
                 tool.info.description = (
                     'Generate an answer using the current evidence. A question about a specific paper '
                     'does not require five papers or multiple sources. First gather the requested facets '
@@ -427,17 +465,66 @@ class KnowHowPaperQAEnvironment(PaperQAEnvironment):
         result = await super().step(action)
         for message in result[0]:
             if isinstance(message.content, str) and message.content.startswith('Encountered exception during tool call:'):
+                self.corpus.tool_failure_count += 1
                 message.content = 'The tool did not complete. Retain prior evidence, try another source when appropriate, or report an incomplete result.'
         await self.corpus.capture(self.state)
         return result
 
 
+def allowed_context_keys(session):
+    # The final Valid Keys footer is constructed by upstream, outside quoted text.
+    # Do not accept a key merely because untrusted source prose mentions it.
+    footer = re.search(r'(?:^|\n)Valid Keys:\s*([^\n]*)\s*$', session.context or '')
+    keys = set(re.findall(r'pqac-[a-zA-Z0-9]+', footer.group(1))) if footer else set()
+    return keys & {c.id for c in session.contexts}
+
+
+def has_wide_citation_delimiters(raw):
+    return bool(re.search(r'（[^（）]*pqac-[^（）]*）|\([^()]*pqac-[^()]*[，、；][^()]*\)', raw))
+
+
+def normalize_citation_groups(raw, known_keys):
+    """Change punctuation only when the complete group is exact, known citation keys."""
+    changed = 0
+
+    def normalize(match):
+        nonlocal changed
+        body = match.group(1) if match.group(1) is not None else match.group(2)
+        body = body.strip(' \t\r\n,，、;；')
+        if not re.fullmatch(r'pqac-[a-zA-Z0-9]+(?:[\s,，、;；]+pqac-[a-zA-Z0-9]+)*', body):
+            return match.group(0)
+        keys = re.findall(r'pqac-[a-zA-Z0-9]+', body)
+        if not keys or any(key not in known_keys for key in keys):
+            return match.group(0)
+        normalized = '(' + ', '.join(keys) + ')'
+        if normalized != match.group(0):
+            changed += 1
+        return normalized
+
+    return re.sub(r'\(([^()（）]*)\)|（([^()（）]*)）', normalize, raw), changed
+
+
 def serialize_answer(session, corpus, status, model):
     """Bind upstream context keys to paper IDs, never infer a citation from title text."""
-    raw = session.raw_answer or ''
-    allowed_keys = set(re.findall(r'pqac-[a-zA-Z0-9]+', session.context or '')) & {c.id for c in session.contexts}
+    original = session.raw_answer or ''
+    allowed_keys = allowed_context_keys(session)
+    raw, normalized_groups = normalize_citation_groups(original, allowed_keys & set(corpus.contexts))
+    tokens = re.findall(r'pqac-[a-zA-Z0-9]+', raw)
+    unknown = [key for key in tokens if key not in allowed_keys or key not in corpus.contexts]
+    diagnostics = {
+        'upstreamStatus': str(status) if str(status) in ('success', 'unsure', 'truncated', 'fail') else 'unknown',
+        'reason': 'ok', 'runtimeFailure': getattr(corpus, 'runtime_failure', 'none'),
+        'rawAnswerChars': len(original), 'knownContextCount': len(allowed_keys),
+        'citationTokenCount': len(tokens), 'unknownCitationCount': len(unknown),
+        'normalizedCitationGroups': normalized_groups + getattr(corpus, 'normalized_citation_groups', 0),
+        'toolFailureCount': getattr(corpus, 'tool_failure_count', 0),
+        'hasWideCitationDelimiters': has_wide_citation_delimiters(original) or getattr(corpus, 'answer_had_wide_delimiters', False),
+        'hasNumberedCitations': bool(re.search(r'\[\d+\]', original)),
+    }
     cited, mentions = [], []
     invalid = bool(re.search(r'\[\[PQA:', raw))
+    if invalid:
+        diagnostics['reason'] = 'injected_output_marker'
 
     def replace(match):
         nonlocal invalid
@@ -447,6 +534,7 @@ def serialize_answer(session, corpus, status, model):
             context = corpus.contexts.get(key)
             if key not in allowed_keys or not context or context['score'] <= 0 or not context.get('excerpt'):
                 invalid = True
+                diagnostics['reason'] = 'unknown_context_key'
                 continue
             pid = context['paper']
             corpus.cited_contexts.add(key)
@@ -459,14 +547,22 @@ def serialize_answer(session, corpus, status, model):
         return ''.join('[[PQA:' + pid + ']]' for pid in papers)
 
     text = re.sub(r'\((?:pqac-[a-zA-Z0-9]+[\s,]*)+\)', replace, raw)
-    if re.search(r'pqac-', text) or re.search(r'\[\d+\]', text):
+    if re.search(r'pqac-', text):
         invalid = True
+        diagnostics['reason'] = 'unknown_context_key' if unknown else 'unresolved_citation_syntax'
+    if diagnostics['hasNumberedCitations']:
+        invalid = True
+        diagnostics['reason'] = 'foreign_numbered_citation'
     if invalid or not cited or not text.strip() or len(text) > 20000:
+        if not invalid:
+            diagnostics['reason'] = ('empty_answer' if not text.strip() else
+                'answer_too_long' if len(text) > 20000 else 'no_citations')
         return {'text': '', 'status': 'fail' if invalid else str(status), 'model': model,
-            'citedPaperIds': [], 'toolHistory': session.tool_history,
+            'citedPaperIds': [], 'toolHistory': session.tool_history, 'diagnostics': diagnostics,
             'error': 'invalid_citations' if invalid else 'no_grounded_answer'}
     return {'text': text.strip(), 'status': str(status), 'model': model,
-        'citedPaperIds': cited, 'citationMentions': mentions, 'toolHistory': session.tool_history}
+        'citedPaperIds': cited, 'citationMentions': mentions, 'toolHistory': session.tool_history,
+        'diagnostics': diagnostics}
 
 
 async def run_paperqa(req, sources, llm, started, public_paper):
@@ -564,18 +660,26 @@ async def run_paperqa(req, sources, llm, started, public_paper):
                     env_class=KnowHowPaperQAEnvironment, corpus=corpus, on_agent_action_callback=action_callback,
                     llm_model=answer_llm, summary_llm_model=summary_llm)
             status = str(response.status)
+            if status == 'fail':
+                corpus.runtime_failure = 'runtime_failed'
         except TimeoutError:
             status = 'truncated'
-        except Exception:
+            corpus.runtime_failure = 'timeout'
+        except Exception as error:
             # No raw exception/Settings logging; upstream messages can contain secrets.
             status = 'fail'
+            corpus.runtime_failure = 'storage_permission_denied' if isinstance(error, PermissionError) else 'runtime_failed'
         finally:
             await native_client.close()
         session = response.session if response else corpus.state.session if corpus.state else None
         if corpus.state:
             await corpus.capture(corpus.state)
         answer = serialize_answer(session, corpus, status, req.llm.model) if session else {
-            'text': '', 'status': status, 'model': req.llm.model, 'citedPaperIds': [], 'toolHistory': [], 'error': 'agent_failed'}
+            'text': '', 'status': status, 'model': req.llm.model, 'citedPaperIds': [], 'toolHistory': [], 'error': 'agent_failed',
+            'diagnostics': {'upstreamStatus': status, 'reason': 'agent_failed', 'runtimeFailure': corpus.runtime_failure,
+                'rawAnswerChars': 0, 'knownContextCount': 0, 'citationTokenCount': 0, 'unknownCitationCount': 0,
+                'normalizedCitationGroups': 0, 'toolFailureCount': corpus.tool_failure_count,
+                'hasWideCitationDelimiters': False, 'hasNumberedCitations': False}}
         cited = set(answer['citedPaperIds'])
         raw = excerpt_candidates(req.question, list(corpus.raw_documents.values()), 24)
         papers = []
