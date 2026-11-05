@@ -16,17 +16,86 @@ from .sources import Sources, safe_source_error, apply_biomedical_identity
 
 CHUNK = 3000
 OVERLAP = 200
+_PARAGRAPH_BREAK = re.compile(r'\r?\n[ \t\r\n]*\n')
+_SENTENCE_BREAK = re.compile(r'''[.!?]+["'”’\)\]\}]*?(?:\s+|$)|[。！？]+["'”’」』）\)\]\}]*\s*''')
+_ABBREVIATION_END = re.compile(
+    r'\b(?:e\.g|i\.e|etc|al|figs?|eqs?|refs?|vs|dr|mr|mrs|ms|prof|st|nos?|vol|pp?|approx|ca|cf|inc|jr|sr|[a-z]|(?:[a-z]\.)+[a-z])$',
+    re.IGNORECASE)
 
 
 def chunks(name: str, text: str):
+    """Pack verbatim paragraphs, using sentences/words only for oversized ones."""
+    if not text.strip():
+        return
     if len(text) <= CHUNK:
         yield name, text
         return
+
+    # Offsets keep source substrings unchanged, including separators that fit.
+    # Only complete paragraphs/sentences are eligible for overlap.
+    units = []
+
+    def add_span(start, end):
+        if end <= start:
+            return
+        if end - start <= CHUNK:
+            units.append((start, end, True))
+            return
+        while start < end:
+            stop = min(start + CHUNK, end)
+            if stop < end:
+                spaces = list(re.finditer(r'\s+', text[start:stop]))
+                if spaces:
+                    stop = start + spaces[-1].end()
+            units.append((start, stop, False))
+            start = stop
+
+    def add_paragraph(start, end):
+        if end - start <= CHUNK:
+            add_span(start, end)
+            return
+        sentence_start = start
+        for match in _SENTENCE_BREAK.finditer(text, start, end):
+            # Decimal points do not match; conservatively retain abbreviations
+            # and dotted initials with the following words (e.g. Fig. 2).
+            if (text[match.start()] == '.' and not text.startswith('..', match.start())
+                    and _ABBREVIATION_END.search(text[max(start, match.start() - 40):match.start()])):
+                continue
+            add_span(sentence_start, match.end())
+            sentence_start = match.end()
+        add_span(sentence_start, end)
+
+    cursor = 0
+    for match in _PARAGRAPH_BREAK.finditer(text):
+        add_paragraph(cursor, match.start())
+        add_span(match.start(), match.end())
+        cursor = match.end()
+    add_paragraph(cursor, len(text))
+
     start, part = 0, 1
-    while start < len(text):
-        yield f'{name} (part {part})', text[start:start + CHUNK]
-        start += CHUNK - OVERLAP
-        part += 1
+    while start < len(units):
+        end = start + 1
+        while end < len(units) and units[end][1] - units[start][0] <= CHUNK:
+            end += 1
+        body = text[units[start][0]:units[end - 1][1]]
+        # A separator between two full-sized paragraphs cannot fit either one.
+        # Skip standalone whitespace, without creating empty evidence or a gap
+        # in part numbers; no non-whitespace source characters are omitted.
+        if body.strip():
+            yield f'{name} (part {part})', body
+            part += 1
+        if end == len(units):
+            break
+        # Repeat complete small units only if the next new unit also fits.
+        # Always advance at least one unit and never emit overlap-only tails.
+        next_start = end
+        while (next_start > start + 1 and units[next_start - 1][2]
+               and units[end - 1][1] - units[next_start - 1][0] <= OVERLAP
+               and units[end][1] - units[next_start - 1][0] <= CHUNK):
+            next_start -= 1
+        if not text[units[next_start][0]:units[end - 1][1]].strip():
+            next_start = end
+        start = next_start
 
 
 def settings_for(base_url: str, model: str, api_key: str, evidence_k: int, index_directory: str | None = None) -> Settings:

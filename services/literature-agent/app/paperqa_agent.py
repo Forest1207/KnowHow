@@ -224,20 +224,98 @@ class Corpus:
         await asyncio.gather(*(one(p) for p in wanted), return_exceptions=False)
 
     def answer_contexts(self, contexts, limit, cutoff):
-        eligible = [c for c in contexts if c.score >= cutoff and c.id in self.contexts]
+        """Keep distinct source chunks, with bounded continuity across section parts.
+
+        RCS scores remain unchanged. Multiple question-specific summaries of one
+        physical chunk must not crowd out its original continuation or other papers.
+        This continuity heuristic reduces fragmentation; it is not semantic verification.
+        """
+        if limit <= 0:
+            return []
         primary = {p['_pqa_id'] for p in self.by_id.values() if p.get('exactMatch')}
-        ordered = sorted(eligible, key=lambda c: (str(c.text.doc.dockey) not in primary, -c.score, c.text.name))
-        chosen, seen_sections = [], set()
-        # Preserve section diversity, especially all requested target subsections.
+
+        def rank(c):
+            return (str(c.text.doc.dockey) not in primary, -c.score, c.text.name, c.id)
+
+        def section(c):
+            return (str(c.text.doc.dockey), re.sub(r' \(part \d+\)$', '', c.text.name))
+
+        def part(c):
+            match = re.search(r' \(part (\d+)\)$', c.text.name)
+            return int(match.group(1)) if match else None
+
+        unique = {}
+        for c in contexts:
+            if c.score < cutoff or c.id not in self.contexts:
+                continue
+            physical_chunk = (str(c.text.doc.dockey), c.text.name, c.text.text)
+            previous = unique.get(physical_chunk)
+            if previous is None or rank(c) < rank(previous):
+                unique[physical_chunk] = c
+        ordered = sorted(unique.values(), key=rank)
+        chosen, represented = [], set()
+        # Establish anchors first: early-section neighbors cannot consume the
+        # entire budget before another relevant section gets representation.
         for c in ordered:
-            section = (str(c.text.doc.dockey), re.sub(r' \(part \d+\)$', '', c.text.name))
-            if section not in seen_sections:
+            if section(c) not in represented:
                 chosen.append(c)
-                seen_sections.add(section)
-            if len(chosen) == limit:
-                return chosen
-        chosen.extend(c for c in ordered if c not in chosen)
-        return chosen[:limit]
+                represented.add(section(c))
+            if len(chosen) >= limit:
+                break
+
+        # During continuity selection, reserve at most one companion per section
+        # and at most a quarter of the budget. These bounds limit displacement of
+        # competing sections, not use of otherwise empty slots. An adjacent chunk
+        # can outweigh a one-point score
+        # gap to preserve continuity, but never receives an invented relevance score.
+        for _ in range(min(3, limit // 4)):
+            chosen_ids = {c.id for c in chosen}
+            counts = {key: sum(section(c) == key for c in chosen) for key in represented}
+            proposals = []
+            for anchor in chosen:
+                anchor_part = part(anchor)
+                if anchor_part is None or counts[section(anchor)] != 1:
+                    continue
+                for neighbor in ordered:
+                    neighbor_part = part(neighbor)
+                    if (neighbor.id in chosen_ids or section(neighbor) != section(anchor)
+                            or neighbor_part is None or abs(neighbor_part - anchor_part) != 1
+                            or neighbor.score < anchor.score - 2):
+                        continue
+                    victim = None
+                    if len(chosen) >= limit:
+                        # Never evict the pair's anchor, another complete pair, or
+                        # an exact target in favor of a non-target's continuation.
+                        candidates = [c for c in chosen if c.id != anchor.id
+                            and counts[section(c)] == 1
+                            and not (str(c.text.doc.dockey) in primary and str(neighbor.text.doc.dockey) not in primary)
+                            and (neighbor.score >= c.score - 1 or
+                                str(neighbor.text.doc.dockey) in primary and str(c.text.doc.dockey) not in primary)]
+                        if not candidates:
+                            continue
+                        victim = max(candidates, key=rank)
+                    proposals.append((anchor, neighbor, victim))
+            if not proposals:
+                break
+            anchor, neighbor, victim = min(proposals, key=lambda item: (
+                str(item[1].text.doc.dockey) not in primary,
+                -min(item[0].score, item[1].score), -item[1].score,
+                item[1].text.name, item[1].id))
+            if victim is not None:
+                chosen.remove(victim)
+                represented.remove(section(victim))
+            chosen.append(neighbor)
+        # Few-section corpora can still contain many distinct, relevant facets.
+        # Fill spare slots in the original relevance/exact-target order rather
+        # than applying the displacement caps as a blanket per-section limit.
+        chosen_ids = {c.id for c in chosen}
+        for c in ordered:
+            if len(chosen) >= limit:
+                break
+            if c.id not in chosen_ids:
+                chosen.append(c)
+                chosen_ids.add(c.id)
+        return sorted(chosen, key=rank)
 
     async def gather_evidence(self, question: str, state: EnvironmentState, paper_ids: list[str] | None = None) -> str:
         """Run the official PaperQA evidence scorer for a specific question.
