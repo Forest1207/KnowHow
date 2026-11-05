@@ -102,7 +102,7 @@ class Sources:
                 self.last[host] = time.monotonic()
                 self.requests += 1
                 r = await self.client.get(url, params=params)
-            if r.status_code in (429, 503) and attempt < 2:
+            if r.status_code in (429, 500, 502, 503, 504) and attempt < 2:
                 await asyncio.sleep(4 * (attempt + 1))
                 continue
             r.raise_for_status()
