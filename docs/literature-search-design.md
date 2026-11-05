@@ -137,6 +137,7 @@
 
 - API Key 存在 Worker 环境变量（`OPENALEX_API_KEY`、`S2_API_KEY`），绝不写进代码或日志。不配置时自动跳过。
 - OpenAlex：覆盖全学科，提供 `abstract_inverted_index`、被引次数，以及 `referenced_works` / `cited_by`，可以补上计算机方向的引文链。
+  - 已接入内置检索（2026-11-05）：`title_and_abstract.search` 布尔检索 + `publication_year` 过滤，按相关度排序，从倒排索引还原摘要，PMID/DOI 去掉网址前缀后参与去重。Key 读自 `OPENALEX_API_KEY`；未配置时自动从来源中去掉。OpenAlex 引文链尚未接入。
 - Semantic Scholar：相关性检索、TLDR 和 SPECTER2 向量，适合计算机方向，可替代 arXiv 关键词检索的弱点。
 
 **第三阶段：语义重排序（参考 MedCPT、SPECTER2、HyDE）。**

@@ -1351,7 +1351,7 @@ let researchQuestion='',researchPlan=null,researchSession=null,researchSelection
 let researchConversation=null,researchHistory=[],researchInitialized=false,researchLoading=false,researchMode='auto',researchFocus=new Set(),researchRetry=null,researchUncertainId='',researchProviderLoad=0,researchProviderLoading=false,researchPapersOpen=false,researchScrollToEnd=false;
 let researchFollowupsOpen=true;
 function researchBulbIcon(){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('class','research-followups-icon');svg.setAttribute('aria-hidden','true');const path=document.createElementNS(ns,'path');path.setAttribute('d','M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z');svg.append(path);return svg}
-const researchSourceNames={pubmed:'PubMed',europepmc:'Europe PMC',arxiv:'arXiv',crossref:'Crossref'};
+const researchSourceNames={pubmed:'PubMed',europepmc:'Europe PMC',arxiv:'arXiv',crossref:'Crossref',openalex:'OpenAlex'};
 function researchStorageKey(){return 'knowhow-research-conversation-v1:'+String(sessionUser?.id||'')}
 function rememberResearchConversation(){if(!sessionUser?.id)return;try{if(researchUncertainId||researchConversation?.id)localStorage.setItem(researchStorageKey(),researchUncertainId||researchConversation.id);else localStorage.removeItem(researchStorageKey())}catch{}}
 function researchCurrent(epoch,owner){return epoch===researchEpoch&&!sessionExpired&&owner===sessionUser?.id}
