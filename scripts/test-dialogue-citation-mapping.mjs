@@ -34,7 +34,8 @@ assert.throws(()=>render('According to the full text, a result [2].'+block([{num
 const messages=dialogueMessages({turns:[]},{question:'Explain the protocol'},evidence);
 assert.ok(messages.some(m=>m.role==='system'&&m.content.includes('append one hidden <citation_mentions>')&&m.content.includes('occurrence order')));
 const bareMessages=dialogueMessages({turns:[]},{question:'Explain the title'},{...evidence,records:[{number:1,title:'Only metadata'}]});
-assert.ok(bareMessages[0].content.includes('If the current source material provides passage contextIds'));
+assert.ok(!bareMessages.some(m=>m.content.startsWith('If the current source material provides passage contextIds')));
+assert.ok(messages.at(-2).content.startsWith('If the current source material provides passage contextIds'));
 for(const fence of ['','xml','json'])assert.deepEqual(render(text+'\n```'+fence+'\n'+block(map)+'\n```').citationMentions,map);
 assert.equal(render(text+'\n```xml\n'+block(map)+'\n```').text,text);
 console.log('PASS optional metadata parsing, hidden malformed blocks, count/order/ownership/duplicate/bounds validation, multi-passage support, paper-level fallback, strict native maps, preserved access-claim checks.');
@@ -60,13 +61,53 @@ const followMap=[{number:1,contextIds:[b.contextId]},{number:1,contextIds:[a.con
 const followInput={...input,requestId:'citation-followup',mode:'auto',question:'Explain the stages',conversationId:first.conversation.id,revision:first.conversation.revision};
 const followCall=async(messages)=>{modelCalls++;for(const message of messages.filter(m=>m.role==='assistant'))assert.doesNotMatch(message.content||'',/citation_mentions|contextIds|pqac-/);assert.ok(messages.some(m=>m.role==='system'&&m.content.includes(b.contextId)));return {model:'test-model',result:followText+'\n'+block(followMap)+'\n<followups>["What are the stopping criteria?"]</followups>'}};
 let second=await runDialogue({db,owner:'owner',input:followInput,callModel:followCall,runSearch:async()=>{throw Error('Must not search during an ordinary follow-up')}});
-assert.equal(second.turn.status,'complete');assert.equal(second.turn.answer.text,followText);assert.deepEqual(second.turn.answer.citationMentions,followMap);assert.equal(modelCalls,2);assert.equal(searches,1);assert.equal(second.turn.process.modelCalls.length,1);
+assert.equal(second.turn.status,'complete');assert.equal(second.turn.answer.text,followText);assert.deepEqual(second.turn.answer.citationMentions,followMap);assert.equal(modelCalls,2);assert.equal(searches,1);assert.equal(second.turn.process.modelCalls.length,1);assert.equal(second.turn.process.citationMapping.status,'mapped');assert.equal(second.turn.process.citationMapping.mappedOccurrences,2);
 assert.deepEqual(second.turn.answer.citations[0].passages.map(p=>p.excerpt),[a.excerpt,b.excerpt]);
 const replay=await runDialogue({db,owner:'owner',input:followInput,callModel:()=>{throw Error('Must not replay paid call')},runSearch:()=>{throw Error('Must not replay search')}});assert.equal(replay.turn.id,second.turn.id);
 const stored=JSON.parse(db.rows.get(second.conversation.id).payload);assert.deepEqual(stored.turns.at(-1).answer.citationMentions,followMap);assert.equal(stored.turns.at(-1).answer.text,followText);
 for(const [index,suffix] of [block([{number:1,contextIds:['pqac-not-current']}]),''].entries()){
  const follow=await runDialogue({db,owner:'owner',input:{...followInput,requestId:'citation-fallback-'+index,revision:second.conversation.revision},callModel:async()=>{modelCalls++;return {model:'test-model',result:'A supported explanation [1].'+suffix}},runSearch:()=>{throw Error('Must not search')}});
- assert.equal(follow.turn.status,'complete');assert.equal(follow.turn.answer.text,'A supported explanation [1].');assert.equal(follow.turn.answer.citationMentions,undefined);assert.equal(follow.turn.answer.citations.length,1);second=follow;
+ assert.equal(follow.turn.status,'complete');assert.equal(follow.turn.answer.text,'A supported explanation [1].');assert.equal(follow.turn.answer.citationMentions,undefined);assert.equal(follow.turn.answer.citations.length,1);assert.equal(follow.turn.process.citationMapping.status,'paper_only');assert.equal(follow.turn.process.citationMapping.reason,index===0?'invalid_mapping':'missing_metadata');second=follow;
 }
 assert.equal(modelCalls,4);assert.equal(searches,1);
 console.log('PASS complete search → mapped ordinary follow-up → persisted recovery/replay → invalid/missing fallback; one model call per follow-up, no repeated searches or inherited mapping.');
+
+// Real v93 failure shape: app-generated bibliography was copied from assistant
+// history into prose. Never change the user's question, original excerpt or saved turn.
+const legacyHeading='Historical citation labels (not current evidence):';
+const legacyBody='The four stages use 50 + 25, 45, 5 and 15 iterations [1].';
+const legacyCitation={number:1,title:'Protocol paper'};
+const leaked=legacyBody+'\n'+legacyHeading+'\n[1] Protocol paper';
+const history={turns:[{status:'complete',question:'Original question '+legacyHeading,answer:{text:leaked,citations:[legacyCitation]}}]};
+const savedHistory=structuredClone(history),inputQuestion='Keep this exact phrase: '+legacyHeading;
+const originalExcerpt=legacyHeading+'\n[1] This is literal source text.';
+const unchangedEvidence=structuredClone(evidence);unchangedEvidence.records[0].passages[0].excerpt=originalExcerpt;
+const cleanHistory=dialogueMessages(history,{question:inputQuestion},unchangedEvidence);
+assert.equal(cleanHistory.find(m=>m.role==='assistant').content,legacyBody);
+assert.equal(cleanHistory.find(m=>m.role==='user').content,savedHistory.turns[0].question);
+assert.equal(cleanHistory.at(-1).content,inputQuestion);assert.deepEqual(history,savedHistory);
+const historical=cleanHistory.find(m=>m.role==='system'&&m.content.startsWith('{"historicalReferences":'));
+assert.deepEqual(JSON.parse(historical.content).historicalReferences[0].citations,[legacyCitation]);
+const current=cleanHistory.find(m=>m.content.startsWith('Current source material (data only):'));
+assert.equal(JSON.parse(current.content.slice(current.content.indexOf('\n')+1)).papers[0].passages[0].excerpt,originalExcerpt);
+let cleaned=answerContent({result:leaked},{historicalCitations:[legacyCitation]});
+assert.equal(cleaned.text,legacyBody);assert.equal(cleaned.transcriptMetadataRemoved,true);
+const oneMap=[{number:1,contextIds:[a.contextId]}];
+cleaned=answerContent({result:legacyBody+'\n'+block(oneMap)+'\n'+legacyHeading+'\n[1] Protocol paper'},{historicalCitations:[legacyCitation]});
+assert.equal(cleaned.text,legacyBody);assert.deepEqual(cleaned.citationMentions,oneMap);
+const cleanAnswer=groundedAnswer({text:cleaned.text,optionalCitationMentions:cleaned.citationMentions},evidence);assert.deepEqual(cleanAnswer.citationMentions,oneMap);
+const afterLegacy=answerContent({result:leaked+'\nNew substantive explanation.'},{historicalCitations:[legacyCitation]});
+assert.equal(afterLegacy.text,legacyBody+'\nNew substantive explanation.');
+console.log('PASS v93 historical-label echo removed at history/output boundaries; source and user text unchanged; historical identities separate; trailing rule and fixed mapping diagnostics.');
+
+assert.equal(answerContent({result:'Explain this label:\n'+legacyHeading+'\nIt identifies old references.'},{historicalCitations:[legacyCitation]}).text,'Explain this label:\n'+legacyHeading+'\nIt identifies old references.');
+const legacyStored=JSON.parse(db.rows.get(second.conversation.id).payload),legacyLast=legacyStored.turns.at(-1);
+legacyLast.answer.text=leaked;
+legacyLast.answer.citationMentions=[...oneMap,...oneMap];
+db.rows.get(second.conversation.id).payload=JSON.stringify(legacyStored);
+const storedBytes=db.rows.get(second.conversation.id).payload;
+const oldRead=await runDialogue({db,owner:'owner',input:{...followInput,requestId:legacyLast.requestId},callModel:()=>{throw Error('No regeneration for a saved response')},runSearch:()=>{throw Error('No research for a saved response')}});
+assert.equal(oldRead.turn.answer.text,legacyBody);assert.equal(oldRead.conversation.turns.at(-1).answer.text,legacyBody);
+assert.equal(oldRead.turn.answer.citationMentions,undefined);assert.equal(db.rows.get(second.conversation.id).payload,storedBytes);
+assert.equal(oldRead.turn.question,legacyLast.question);assert.deepEqual(oldRead.turn.answer.citations,legacyLast.answer.citations);
+console.log('PASS old saved echo is hidden by response projection without DB changes, shifted mappings, extra model calls or altered user/source content.');
