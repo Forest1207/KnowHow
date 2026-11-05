@@ -6363,11 +6363,7 @@ body[data-view=subscriptions] .sidebar-scroll{min-height:0;overflow-y:auto;flex:
 @media(max-width:760px){body[data-view=subscriptions]{--sidebar:min(280px,calc(100vw - 52px))}.research-page .research-toolbar{padding:10px 12px;min-height:56px;gap:8px}.research-sidebar-toggle{display:grid}.research-toolbar h2{font-size:14px;max-width:none}.research-workspace .research-thread{width:calc(100% - 28px);padding-top:20px;gap:26px}.research-page .research-dock,.sidebar-collapsed .research-page .research-dock{padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}.research-reply{padding:16px;border-radius:18px}.research-bubble{max-width:92%;font-size:14px}.research-answer-text{font-size:14px}.research-hero h2{font-size:24px}.research-hero .research-examples{display:flex;max-width:360px}.research-hero .research-example{text-align:center}.research-page .research-papers{width:100%;max-width:100%;padding-left:14px;padding-right:14px}.research-bar{gap:5px}.research-mode{max-width:90px}.research-model{font-size:11px}.research-query{font-size:14px}.research-disclosure{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.research-status::before{animation:none}}
 
-/* Literature panel: compact notices, tag row, removable focus chip */
-.research-notes{display:grid;gap:4px;margin:0 0 14px;padding:10px 12px;border-radius:var(--radius-md);background:var(--soft);font-size:var(--text-xs);line-height:1.6;color:var(--muted)}
-.research-notes p{margin:0}
-.research-notes .research-source-error{color:var(--muted);font-size:var(--text-xs)}
-.research-notes .research-source-error::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:#d97706;margin-right:6px;vertical-align:1px}
+/* Literature panel: tag row, removable focus chip */
 .research-papers .research-candidate .review-choice{gap:10px}
 .research-papers .research-candidate .review-choice strong{font-size:var(--text-sm);font-weight:var(--weight-strong);line-height:1.55}
 .research-papers .research-candidate .review-metadata{margin:8px 0 0;font-size:var(--text-2xs);line-height:1.6}
@@ -6399,8 +6395,6 @@ body[data-view=subscriptions] .sidebar-scroll{min-height:0;overflow-y:auto;flex:
 .research-followup-arrow{flex:0 0 auto;color:var(--muted)}
 
 /* Readable sizes in the literature panel and answer footer: body text uses ink, at least 13px */
-.research-notes{font-size:var(--text-sm);color:var(--ink)}
-.research-notes .research-source-error{font-size:var(--text-sm);color:var(--ink)}
 .research-papers-head{font-size:var(--text-md)}
 .research-papers .research-candidate .review-choice strong{font-size:var(--text-base)}
 .research-papers .research-candidate .review-metadata{font-size:var(--text-sm);color:var(--ink)}
