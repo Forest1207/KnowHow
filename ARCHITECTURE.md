@@ -24,6 +24,11 @@
 
 **多源检索（`/api/research/*`）**：问题与概念块 → 检索计划 → PubMed / Europe PMC / Crossref 固定 HTTP 地址 → DOI/PMID 规范化去重 → 临时会话（`research_sessions` 表，每人最多 30 个，单个 1 MiB，7 天过期）→ 用户逐篇确认 Article/Review 后入库。单个来源失败单独报告。
 
+**检索增强（`lib/research-search.mjs`，设计见 `docs/literature-search-design.md`）**：
+- PubMed 用 ESearch + EFetch 取摘要；Crossref 过滤审稿意见、图表组件和基金记录。
+- 排序 = 0.6 概念覆盖（每个概念块计一次，核心概念权重 1.5）+ 0.25 各库名次 RRF + 0.1 被引次数（对数，1000 封顶）+ 0.05 有摘要。只表示检索相关性。
+- 同时覆盖全部概念的结果少于 5 篇时，去掉最后一个概念自动放宽一次；生物医学/交叉领域从覆盖最好的至多 2 篇种子论文沿 Europe PMC 参考文献与被引扩展，最多补 10 篇。总预算 45 秒，超 15 秒跳过放宽、超 25 秒跳过扩展；每步记录在 `steps`。
+
 **连续研究对话（`lib/research-dialogue.mjs`）**：
 - `POST /api/research/chat` 按 `auto/chat/search/answer` 路由；普通聊天不强制检索，当前文献追问沿用已取回结果，新检索才生成策略、检索并综合回答。一次普通对话最多一次模型请求，新检索最多两次；失败不自动重试。
 - `research_sessions` 中 `kind: conversation` 的记录保存独立对话、版本、最近文献会话 ID 和附件摘录。与检索共享每人 30 个、单个 1 MiB、7 天期限；单段最多 40 轮。模型上下文为最近 12 轮且最多 24,000 字符，超出时开启新对话；书目检索接口排除对话记录。
