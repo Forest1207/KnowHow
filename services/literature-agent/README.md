@@ -1,6 +1,15 @@
 # 文献检索服务（literature-agent）
 
-供 KnowHow Worker 调用的 Python 服务。默认运行 **PaperQA2 原生智能体**，而不是仅调用证据抽取函数。
+供 KnowHow Worker 调用的 Python 服务。默认以官方 **LangGraph** 编排研究任务，直接复用 Stanford **Biomni ToolRetriever** 选择已有文献能力，由 **PaperQA2 原生智能体**执行检索、精读与回答。
+
+## 任务编排
+
+- 固定 `langgraph==1.2.20`、`langchain-openai==1.7.4`。直接使用官方 `StateGraph`，不依赖托管 LangSmith 服务，外部 tracing 关闭。
+- Stanford Biomni `ToolRetriever` 原样保存在 `biomni/model/retriever.py`，附固定来源提交与 Apache-2.0 许可。其官方提示和选择解析直接运行，规划与工具选择共用一次用户模型请求；仅选择现有文献工具，没有 Python/R/Bash 执行、数据湖、第三方 MCP 或新增权限。
+- 图为任务规划 → 原生研究 → 原文证据检查 → 必要时一次针对缺口的补查 → 完成。规划目标必须是用户问题的原文子串；审查引用必须来自实际原文片段。模型判断相关性/覆盖度不等于研究结论得到全面语义核验。
+- 两次原生研究共用同一请求的 Docs、文献身份、已读原文与引用注册表，问题和总时间预算不重置。补查只在前轮已确认完成、仍有用户所问的证据缺口且预算允许时发生；超时/模型调用结果不确定不会触发付费重试。
+- 运行中通过现有 job GET 返回白名单进度事件（阶段、轮次、已读数量、目标数量），不返回私有推理、提示、内部分段或凭据。侧车总模型调用数包含规划和审查；无 usage 的请求不会标作完整已知用量。
+- 本版无 checkpoint 或长期研究存储。仍是单实例内存 job，重启不能续跑、终态保留十分钟。刷新恢复已有 job 不等于持久断点恢复。模型配置和 API Key 仅在请求运行时使用，清理语义保留。
 
 ## 默认引擎
 
@@ -15,11 +24,11 @@
 
 ## 接口
 
-- `GET /healthz` 返回默认引擎、PaperQA 版本和工具清单，不含凭据。
+- `GET /healthz` 返回默认引擎、LangGraph/PaperQA 版本、最多两轮及非持久标志，不含凭据。
 - `POST /v1/jobs`：现有 Bearer 鉴权，加 `X-KnowHow-Job-Key`（Worker 对账号及 requestId 的 HMAC），返回 202。相同 key 和请求只创建一次任务；不同请求返回 409。
 - `GET /v1/jobs/{key}`：短连接查询运行状态或完整结果。`DELETE` 取消并等待客户端与凭据引用清理。终态结果保留 10 分钟。任务在现有单实例内存运行，不写入持久索引；服务重启后结果可能丢失，必须显示未确认，不能自动重提。
 - Worker 先保存任务句柄，再仅提交一次，之后只读轮询。连接中断后可恢复已完成任务，不再付费生成答案；账号或状态变化会停止后续操作。每条连接短于代理上限，不增加总运行预算，也不设置账号频率限制。
-- `POST /v1/search`，请求头 `Authorization: Bearer $LITAGENT_TOKEN`。请求体见 `app/main.py` 的 `SearchRequest`。`engine` 默认为 `paperqa2`；`pasa` 保留旧流程用于兼容诊断。
+- `POST /v1/search`，请求头 `Authorization: Bearer $LITAGENT_TOKEN`。请求体见 `app/main.py` 的 `SearchRequest`。`engine` 默认为 `langgraph`；`paperqa2` 保留单次原生流程，`pasa` 保留旧流程用于兼容诊断。
 - 返回 `papers`、`steps`、`stats` 和 `answer`。原生 `answer` 包含 `text`、`status`、`model`、`citedPaperIds`、`citationMentions`、`toolHistory`。`citationMentions` 按文本 token 顺序提供 `{paperId, contextIds}`，对应 `papers[].passages[].contextId`。全文下载步骤提供有界、无敏感信息的逐路线诊断。未核验的答案不返回可用正文；失败保留白名单错误码及仅含固定分类、计数的诊断，不含原始答案或异常消息。`stats.nativeModelCalls` 包括原生控制、RCS 和答案模型请求，不只统计控制循环。
 
 全文下载最多 4 路并行，沿用来源间隔与 Retry-After。同步接口保留用于兼容，Worker 默认使用异步任务，避免长连接被代理截断。请求共用总时限并为最终回答保留时间；超时保留已完成结果并标记 `truncated`。这是单次资源预算，不是账号调用频率限制。Worker 传递原文总预算为 60 KB。
@@ -71,4 +80,4 @@ LITAGENT_TOKEN=... LITAGENT_ALLOW_PRIVATE_LLM=1 uvicorn app.main:app --port 8790
 
 ## 引用展示回归
 
-在仓库根目录运行 `node scripts/test-research-presentation.mjs`；安装本服务依赖后运行 `python -m unittest discover -s services/literature-agent/tests`。覆盖原始章节与内部分段名称的分离、原文及引用 ID 保留、逐次引用定位和返回、真实 Part 标题及 PDF 页号。测试使用本地证据，不调用外部模型。
+在仓库根目录运行 `node scripts/test-research-presentation.mjs`、`node scripts/test-agent-progress.mjs`；安装本服务依赖后运行 `python -m unittest discover -s services/literature-agent/tests`。覆盖原始章节与内部分段名称的分离、原文及引用 ID 保留、逐次引用定位和返回、真实 Part 标题及 PDF 页号，以及真实 LangGraph/Biomni 的有界路由、预算、任务取消、并发隔离、共享 Docs、补查失败后的原文引用保留和调用统计。测试使用本地证据与模型桩，不调用外部模型。

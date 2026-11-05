@@ -27,6 +27,7 @@ from paperqa.types import Doc, Text
 from .agent import FIELD_SOURCES, LiteratureAgent
 from .evidence import chunks, excerpt_candidates, full_text, settings_for
 from .sources import safe_source_error, apply_biomedical_identity
+from .progress import publish_progress
 
 # Upstream's INFO startup record contains Settings, including per-request keys.
 # Never allow third-party request/config/exception logging to expose credentials.
@@ -41,6 +42,7 @@ SOURCE_METHODS = {'pubmed': 'pubmed_search', 'europepmc': 'epmc_search',
 class RuntimeSettings(Settings):
     """Count request dispatches while preserving the upstream selector and loop."""
     _on_request = PrivateAttr(default=None)
+    _on_failure = PrivateAttr(default=None)
     _native_client = PrivateAttr(default=None)
     _corpus = PrivateAttr(default=None)
 
@@ -60,7 +62,12 @@ class RuntimeSettings(Settings):
             async def counted(*args, **kwargs):
                 self._on_request()
                 kwargs['client'] = self._native_client
-                return await dispatch(*args, **kwargs)
+                try:
+                    return await dispatch(*args, **kwargs)
+                except BaseException:
+                    if self._on_failure:
+                        self._on_failure()
+                    raise
 
             selector._bound_acompletion = counted
         return selector
@@ -68,13 +75,19 @@ class RuntimeSettings(Settings):
 
 class RuntimeLLM(LiteLLMModel):
     _on_request = PrivateAttr(default=None)
+    _on_failure = PrivateAttr(default=None)
     _native_client = PrivateAttr(default=None)
 
     async def acompletion(self, *args, **kwargs):
         if self._on_request:
             self._on_request()
         kwargs['client'] = self._native_client
-        return await super().acompletion(*args, **kwargs)
+        try:
+            return await super().acompletion(*args, **kwargs)
+        except BaseException:
+            if self._on_failure:
+                self._on_failure()
+            raise
 
 
 class Corpus:
@@ -98,6 +111,8 @@ class Corpus:
         self.answer_had_wide_delimiters = False
         self.tool_failure_count = 0
         self.runtime_failure = 'none'
+        self.resume_contexts = []
+        self.model_outcome_uncertain = False
         self.max_documents = max(12, req.evidencePapers * 3)
         for seed in self.registry.seeds:
             self.registry.add(seed, {'kind': 'seed', 'depth': 0})
@@ -513,6 +528,11 @@ class KnowHowPaperQAEnvironment(PaperQAEnvironment):
         self.corpus = corpus
         super().__init__(*args, **kwargs)
 
+    async def _reset_docs(self):
+        # The Docs instance is request-owned. Keep downloaded/indexed documents
+        # across a bounded LangGraph continuation, never across user requests.
+        pass
+
     def make_tools(self):
         tools = super().make_tools()
         for index, tool in enumerate(tools):
@@ -534,6 +554,7 @@ class KnowHowPaperQAEnvironment(PaperQAEnvironment):
     async def reset(self):
         obs, tools = await super().reset()
         self.corpus.state = self.state
+        self.state.session.contexts = copy.deepcopy(self.corpus.resume_contexts)
         primary = await self.corpus.resolve_primary()
         if primary:
             await self.corpus.add_documents(primary, self.state)
@@ -645,7 +666,9 @@ def serialize_answer(session, corpus, status, model):
         'diagnostics': diagnostics}
 
 
-async def run_paperqa(req, sources, llm, started, public_paper):
+async def run_paperqa(req, sources, llm, started, public_paper, orchestrate=None):
+    # Includes the arXiv section selector, which also uses this request client.
+    llm.default_max_attempts = 1
     deadline = started + req.budgetSeconds
     corpus = Corpus(req, sources, llm, deadline)
     # PQA defaults construct ~/.pqa even without local search. Explicit temporary
@@ -719,14 +742,25 @@ async def run_paperqa(req, sources, llm, started, public_paper):
         settings.summary_llm_config = copy.deepcopy(settings.llm_config)
         settings.agent.agent_llm_config = copy.deepcopy(settings.llm_config)
 
+        current_round, objective_count = 1, 0
+
         async def action_callback(action, _state):
             names = [tc.function.name for tc in getattr(action, 'tool_calls', [])]
             corpus.log.append({'step': 'native_agent', 'status': 'running', 'tools': names})
+            if orchestrate:
+                publish_progress('supplementing' if current_round > 1 else 'researching',
+                    round=current_round, totalObjectives=objective_count, papersRead=len(corpus.indexed))
 
         def on_request():
+            if corpus.model_outcome_uncertain:
+                raise RuntimeError('prior_model_outcome_unconfirmed')
             corpus.native_calls += 1
 
+        def on_failure():
+            corpus.model_outcome_uncertain = True
+
         settings._on_request = on_request
+        settings._on_failure = on_failure
         # Reuse the request-owned, DNS-validated client with redirects disabled.
         # Never let upstream OpenAI clients follow a public endpoint to a private host.
         native_client = AsyncOpenAI(base_url=llm.base_url, api_key=req.llm.api_key,
@@ -735,34 +769,112 @@ async def run_paperqa(req, sources, llm, started, public_paper):
         answer_llm = RuntimeLLM(**settings.get_llm().model_dump())
         summary_llm = RuntimeLLM(**settings.get_summary_llm().model_dump())
         answer_llm._on_request = summary_llm._on_request = on_request
+        answer_llm._on_failure = summary_llm._on_failure = on_failure
         answer_llm._native_client = summary_llm._native_client = native_client
-        status, response = 'fail', None
+        status, response, graph_summary = 'fail', None, None
+        latest_status, best_response, best_snapshot, fallback_answer = 'fail', None, None, None
+        input_tokens, output_tokens, all_tools = 0, 0, []
+        counted_sessions = set()
+        system_prompt = settings.agent.agent_system_prompt
+
+        async def run_round(objectives, focus, seconds, number, tools=None):
+            nonlocal status, response, latest_status, best_response, current_round, objective_count
+            nonlocal input_tokens, output_tokens, best_snapshot, fallback_answer
+            current_round, objective_count = number, len(objectives)
+            docs = corpus.state.docs if corpus.state else Docs()
+            corpus.resume_contexts = list(corpus.state.session.contexts) if corpus.state else []
+            corpus.deadline = min(deadline, time.monotonic() + seconds)
+            # The request-owned timeout must win. Upstream's shorter timeout
+            # dispatches gen_answer again, even if a paid answer call was cancelled.
+            settings.agent.timeout = max(1, corpus.remaining() + 5)
+            settings.agent.agent_system_prompt = system_prompt
+            if tools:
+                settings.agent.agent_system_prompt += ('\nPrioritized existing tools for this task: ' +
+                    ', '.join(tools) + '. Use other registered tools when needed; keep the original user scope. ')
+            if objectives:
+                settings.agent.agent_system_prompt += ('\nRequested task objectives (verbatim parts of the original question): ' +
+                    json.dumps(objectives, ensure_ascii=False) +
+                    '\nKeep the final answer coherent and answer the original whole question. ')
+            if focus:
+                settings.agent.agent_system_prompt += ('The previous completed research left these requested aspects insufficiently supported: ' +
+                    json.dumps(focus, ensure_ascii=False) +
+                    '. Reuse existing documents and evidence; gather targeted evidence or refine a search only as needed. '
+                    'Do not repeat completed searches or invent missing facts. Generate an updated answer to the ORIGINAL question, '
+                    'preserving supported parts and mentioning only essential remaining gaps. Do not narrate this review.')
+            response, fallback_answer = None, None
+            try:
+                async with asyncio.timeout(max(.1, corpus.remaining())):
+                    response = await run_agent(docs, req.question, settings, agent_type='ToolSelector',
+                        env_class=KnowHowPaperQAEnvironment, corpus=corpus, on_agent_action_callback=action_callback,
+                        llm_model=answer_llm, summary_llm_model=summary_llm)
+                latest_status = str(response.status)
+                if corpus.model_outcome_uncertain:
+                    latest_status = 'fail'
+                if latest_status == 'fail':
+                    corpus.runtime_failure = 'runtime_failed'
+            except TimeoutError:
+                latest_status = 'truncated'
+                corpus.runtime_failure = 'timeout'
+            except Exception as error:
+                latest_status = 'fail'
+                corpus.runtime_failure = 'storage_permission_denied' if isinstance(error, PermissionError) else 'runtime_failed'
+            finally:
+                corpus.deadline = deadline
+            current_session = response.session if response else corpus.state.session if corpus.state else None
+            if corpus.state:
+                await corpus.capture(corpus.state)
+            if current_session and id(current_session) not in counted_sessions:
+                counted_sessions.add(id(current_session))
+                counts = list(current_session.token_counts.values())
+                input_tokens += sum(v[0] for v in counts if isinstance(v, list) and len(v) >= 2)
+                output_tokens += sum(v[1] for v in counts if isinstance(v, list) and len(v) >= 2)
+                all_tools.extend(current_session.tool_history)
+            status = latest_status
+            if response:
+                checked = serialize_answer(response.session, corpus, latest_status, req.llm.model)
+                if checked.get('text') and not checked.get('error') and latest_status != 'fail':
+                    best_response = response
+                    cited_keys = {key for mention in checked['citationMentions'] for key in mention['contextIds']}
+                    best_snapshot = {'answer': copy.deepcopy(checked), 'contexts': {
+                        key: copy.deepcopy(corpus.contexts[key]) for key in cited_keys}}
+            if (response is None or latest_status == 'fail' or not serialize_answer(response.session, corpus, latest_status, req.llm.model).get('text')) and best_snapshot:
+                # A failed supplemental pass must not erase an earlier grounded answer.
+                # Its incomplete status still remains visible to the caller.
+                response, status = best_response, 'truncated'
+                fallback_answer = copy.deepcopy(best_snapshot['answer'])
+                fallback_answer['status'] = 'truncated'
+                fallback_answer['diagnostics'].update(upstreamStatus='truncated', runtimeFailure=corpus.runtime_failure)
+                # An abstract may have been upgraded during the failed pass.
+                # Retain the earlier cited evidence verbatim with its original level.
+                corpus.contexts.update(copy.deepcopy(best_snapshot['contexts']))
+
+        def observe():
+            return {'status': latest_status, 'papersRead': len(corpus.indexed),
+                    'evidence': [dict(c, paperId=c['paper'], title=corpus.by_id[c['paper']]['title'])
+                                 for c in corpus.contexts.values() if c['score'] > 0]}
+
         try:
-            async with asyncio.timeout(max(0.1, corpus.remaining())):
-                response = await run_agent(Docs(), req.question, settings, agent_type='ToolSelector',
-                    env_class=KnowHowPaperQAEnvironment, corpus=corpus, on_agent_action_callback=action_callback,
-                    llm_model=answer_llm, summary_llm_model=summary_llm)
-            status = str(response.status)
-            if status == 'fail':
-                corpus.runtime_failure = 'runtime_failed'
-        except TimeoutError:
-            status = 'truncated'
-            corpus.runtime_failure = 'timeout'
-        except Exception as error:
-            # No raw exception/Settings logging; upstream messages can contain secrets.
-            status = 'fail'
-            corpus.runtime_failure = 'storage_permission_denied' if isinstance(error, PermissionError) else 'runtime_failed'
+            if orchestrate:
+                graph_summary = await orchestrate(req.question, llm, run_round, observe, corpus.remaining)
+            else:
+                await run_round([], [], corpus.remaining(), 1)
+        except Exception:
+            # Graph exceptions never cause a second dispatch or a silent retry.
+            status = 'truncated' if response or best_response else 'fail'
+            response = response or best_response
+            corpus.runtime_failure = 'runtime_failed'
         finally:
             await native_client.close()
         session = response.session if response else corpus.state.session if corpus.state else None
         if corpus.state:
             await corpus.capture(corpus.state)
-        answer = serialize_answer(session, corpus, status, req.llm.model) if session else {
+        answer = fallback_answer or (serialize_answer(session, corpus, status, req.llm.model) if session else {
             'text': '', 'status': status, 'model': req.llm.model, 'citedPaperIds': [], 'toolHistory': [], 'error': 'agent_failed',
             'diagnostics': {'upstreamStatus': status, 'reason': 'agent_failed', 'runtimeFailure': corpus.runtime_failure,
                 'rawAnswerChars': 0, 'knownContextCount': 0, 'citationTokenCount': 0, 'unknownCitationCount': 0,
                 'normalizedCitationGroups': 0, 'toolFailureCount': corpus.tool_failure_count,
-                'hasWideCitationDelimiters': False, 'hasNumberedCitations': False}}
+                'hasWideCitationDelimiters': False, 'hasNumberedCitations': False}})
+        answer['toolHistory'] = all_tools or answer.get('toolHistory', [])
         cited = set(answer['citedPaperIds'])
         raw = excerpt_candidates(req.question, list(corpus.raw_documents.values()), 24)
         papers = []
@@ -792,12 +904,19 @@ async def run_paperqa(req, sources, llm, started, public_paper):
             'documents': len(corpus.indexed), 'fullText': fulltexts, 'contexts': len(corpus.contexts)})
         corpus.log.append({'step': 'native_agent', 'status': answer['status'], 'answerGenerated': bool(answer['text']),
             'tools': session.tool_history if session else []})
-        token_counts = list(session.token_counts.values()) if session else []
-        input_tokens = sum(v[0] for v in token_counts if isinstance(v, list) and len(v) >= 2)
-        output_tokens = sum(v[1] for v in token_counts if isinstance(v, list) and len(v) >= 2)
-        return {'papers': papers, 'answer': answer, 'steps': corpus.log, 'method': 'paperqa2_agent',
+        if graph_summary:
+            corpus.log.append({'step': 'research_graph', **graph_summary})
+        return {'papers': papers, 'answer': answer, 'steps': corpus.log,
+            'method': 'langgraph_paperqa2_agent' if orchestrate else 'paperqa2_agent',
             'stats': {'seconds': round(time.monotonic() - started, 1),
                 'modelCalls': llm.calls + corpus.native_calls, 'nativeModelCalls': corpus.native_calls,
-                'sourceRequests': sources.requests, 'tokenCounts': {'inputTokens': input_tokens, 'outputTokens': output_tokens, 'totalTokens': input_tokens + output_tokens},
+                'orchestrationModelCalls': getattr(llm, 'orchestration_calls', 0),
+                'tokenCountsKnown': (getattr(llm, 'model_usage_complete', False)
+                    and getattr(llm, 'model_response_count', 0) == llm.calls + corpus.native_calls
+                    and not corpus.model_outcome_uncertain),
+                'sourceRequests': sources.requests, 'tokenCounts': {
+                    'inputTokens': input_tokens + getattr(llm, 'usage', {}).get('inputTokens', 0),
+                    'outputTokens': output_tokens + getattr(llm, 'usage', {}).get('outputTokens', 0),
+                    'totalTokens': input_tokens + output_tokens + getattr(llm, 'usage', {}).get('totalTokens', 0)},
                 'judged': sum(p['relevance']['judged'] for p in papers),
                 'selected': sum((p['relevance']['score'] or 0) > 0.5 or p['id'] in cited for p in papers)}}

@@ -1361,7 +1361,16 @@ function researchLiveSteps(){
   const plan=search.plan||{},sources=Array.isArray(search.sources)?search.sources:[],builtin=sources.filter(x=>(x.engine||'builtin')==='builtin');
   const done=search.status!=='running'||search.stage==='agent';
   steps.push({label:done?`内置检索：${builtin.map(x=>(researchSourceNames[x.source]||x.source)+(['ok','empty','complete'].includes(x.status)?' '+(x.retrieved??0)+' 篇':' 未完成')).join('、')||'已完成'}`:`检索 ${names(plan.sources||[])}`,state:done?'done':'running'});
-  if(search.stage==='agent'||sources.some(x=>x.engine==='agent'))steps.push({label:'智能体扩展引文、判断相关性并读取全文（最长约 4 分钟）',state:search.stage==='agent'?'running':'done'});
+  if(search.stage==='agent'||sources.some(x=>x.engine==='agent')){
+   const job=search.agentJob,progress=job?.progress,labels={planning:'制定文献研究计划',researching:'查找文献并阅读证据',reviewing:'核对证据与引用',supplementing:'补充查找缺失证据',complete:'整理研究结果'};
+   const valid=progress?.version===1&&Object.hasOwn(labels,progress.stage)&&[1,2].includes(progress.round)&&['sequence','completedObjectives','totalObjectives','papersRead'].every(k=>Number.isSafeInteger(progress[k])&&progress[k]>=0)&&progress.completedObjectives<=progress.totalObjectives;
+   let label=valid?labels[progress.stage]:'扩展检索并阅读文献';
+   if(valid&&progress.papersRead>0)label+=` · 已阅读 ${progress.papersRead} 篇`;
+   if(job?.status==='unknown')label='正在确认原检索任务状态';
+   if(job?.status==='failed')label='文献研究未完成';
+   if(job?.status==='cancelled')label='文献研究已取消';
+   steps.push({label,state:['failed','cancelled'].includes(job?.status)?'failed':search.stage==='agent'&&job?.status!=='completed'?'running':'done'});
+  }
   if(search.status!=='running')steps.push({label:`筛选文献${Number.isFinite(search.availablePapers)?'：'+search.availablePapers+' 篇':''}`,state:'done'});
  }
  if(synthesis)steps.push({label:'根据文献整理回答，核对引用',state:state(synthesis.status)});

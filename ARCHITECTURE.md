@@ -32,6 +32,8 @@
 
 **检索智能体（可选，`services/literature-agent/` + `lib/literature-agent.mjs`）**：配置 `LITERATURE_AGENT_URL` / `LITERATURE_AGENT_TOKEN` 后，对话检索在内置检索之后调用 Docker 服务：运行官方 PaperQA2 `run_agent` / `ToolSelector` 循环。联网检索、全文读取和引用遍历通过环境工具适配；RCS、回答与结束均由官方工具执行。全文片段为 `fulltext_passages`，摘要保持 `abstract`。精确标识符目标优先装载并默认在目标内取证，摘要成功补取全文时原子重建索引。最终 QA 接收原文、RCS 摘要和明确来源类型。原生答案引用先绑定真实片段与论文，再映射当前候选编号并随会话重新校验；`citationMentions` 按每次正文引用保留 `contextIds`，前端打开对应原文，旧会话不推断逐句对应。固定公开路线的下载失败状态保留为有界诊断。有效原生答案直接展示，失败时明确标注并保留已读证据。每请求独立内存与临时目录，不保存答案索引或模型配置。Worker 先保存账号绑定的 HMAC 任务键，向同一侧车异步提交一次并用短连接轮询；同键幂等，断连恢复只读已有结果，不重复模型调用。单实例重启/终态过期时诚实标记结果未确认，不自动重提。
 
+**研究任务编排（`services/literature-agent/app/research_graph.py`）**：默认 `langgraph` 引擎直接使用官方 StateGraph 与 Stanford Biomni ToolRetriever（固定提交原样保留并附 Apache-2.0 许可）。工具选择和任务规划共用一次模型请求，目标必须来自用户原问题；官方 PaperQA2 执行研究，依据原始证据检查缺口，预算允许时至多补查一次。两轮共用单请求的 Docs、身份与引用注册表，不重置总预算，不把不确定模型请求自动重发。未引入自由代码执行、外部 MCP、托管 LangSmith、持久检查点或新数据库。运行中任务轮询返回安全的阶段/数量事件；刷新恢复仍仅查询单实例已有任务，重启不具备续跑能力。`paperqa2` 单次原生引擎和旧 `pasa` 兼容路径保留。
+
 **连续研究对话（`lib/research-dialogue.mjs`）**：
 - `POST /api/research/chat` 按 `auto/chat/search/answer` 路由；普通聊天不强制检索，当前文献追问沿用已取回结果，新检索才生成策略、检索并综合回答。普通对话一般一次模型请求；新检索由首次模型工具调用进入原生 PaperQA2 多步循环，完成后直接使用原生答案，未完成时可用已有证据补充回答并标明状态。显式继续检索会再次进入检索，不把同会话限为一次。
 - `research_sessions` 中 `kind: conversation` 的记录保存独立对话、版本、最近文献会话 ID 和附件摘录。与检索均不限制会话数量，单个 1 MiB、7 天期限；单段最多 40 轮。模型上下文为最近 12 轮且最多 24,000 字符，超出时开启新对话；书目检索接口排除对话记录。

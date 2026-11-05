@@ -55,14 +55,35 @@ class ChatModel:
         self.api_key = api_key
         self.deepseek = urlparse(self.base_url).hostname == 'api.deepseek.com'
         self.semaphore = asyncio.Semaphore(concurrency)
-        self.client = httpx.AsyncClient(timeout=timeout, follow_redirects=False)
+        self.client = httpx.AsyncClient(timeout=timeout, follow_redirects=False,
+                                       event_hooks={'response': [self.record_model_response]})
         self.logprobs = True  # switched off after the first provider that rejects it
         self.calls = 0
+        self.usage = {'inputTokens': 0, 'outputTokens': 0, 'totalTokens': 0}
+        self.usage_requests = 0
+        self.orchestration_calls = 0
+        self.default_max_attempts = 3
+        self.model_response_count = 0
+        self.model_usage_complete = True
+
+    async def record_model_response(self, response):
+        """Observe provider usage before SDKs replace absent usage with estimates."""
+        self.model_response_count += 1
+        try:
+            await response.aread()
+            usage = response.json().get('usage') or {}
+            complete = response.status_code == 200 and all(
+                type(usage.get(key)) is int and usage[key] >= 0
+                for key in ('prompt_tokens', 'completion_tokens', 'total_tokens'))
+        except Exception:
+            complete = False
+        self.model_usage_complete = self.model_usage_complete and complete
 
     async def close(self):
         await self.client.aclose()
 
-    async def chat(self, prompt: str, max_tokens: int = 600, logprobs: bool = False) -> dict:
+    async def chat(self, prompt: str, max_tokens: int = 600, logprobs: bool = False, max_attempts: int | None = None) -> dict:
+        max_attempts = self.default_max_attempts if max_attempts is None else max_attempts
         body = {'model': self.model, 'messages': [{'role': 'user', 'content': prompt}], 'temperature': 0, 'max_tokens': max_tokens, 'stream': False}
         if self.deepseek:
             body['thinking'] = {'type': 'disabled'}
@@ -70,12 +91,12 @@ class ChatModel:
         if want:
             body.update(logprobs=True, top_logprobs=5)
         async with self.semaphore:
-            for attempt in range(3):
+            for attempt in range(max_attempts):
                 self.calls += 1
                 try:
                     r = await self.client.post(self.base_url + '/chat/completions', json=body, headers={'Authorization': 'Bearer ' + self.api_key})
                 except httpx.HTTPError as e:
-                    if attempt == 2:
+                    if attempt == max_attempts - 1:
                         raise LLMError('model request failed') from e
                     await asyncio.sleep(2 * (attempt + 1))
                     continue
@@ -83,12 +104,20 @@ class ChatModel:
                     self.logprobs = want = False
                     body.pop('logprobs', None); body.pop('top_logprobs', None)
                     continue
-                if r.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+                if r.status_code in (429, 500, 502, 503, 504) and attempt < max_attempts - 1:
                     await asyncio.sleep(3 * (attempt + 1))
                     continue
                 if r.status_code != 200:
                     raise LLMError(f'model returned HTTP {r.status_code}')
-                choice = (r.json().get('choices') or [{}])[0]
+                data = r.json()
+                usage = data.get('usage') or {}
+                if all(type(usage.get(k)) is int and usage[k] >= 0 for k in ('prompt_tokens', 'completion_tokens', 'total_tokens')):
+                    self.usage_requests += 1
+                for source, target in [('prompt_tokens', 'inputTokens'), ('completion_tokens', 'outputTokens'), ('total_tokens', 'totalTokens')]:
+                    count = usage.get(source)
+                    if type(count) is int and count >= 0:
+                        self.usage[target] += count
+                choice = (data.get('choices') or [{}])[0]
                 return {'text': strip_thinking((choice.get('message') or {}).get('content') or ''), 'logprobs': (choice.get('logprobs') or {}).get('content')}
         raise LLMError('model request failed')
 

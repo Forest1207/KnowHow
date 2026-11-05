@@ -5,6 +5,7 @@ import json
 import time
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
+from .progress import progress_sink
 
 
 class JobNotFound(Exception):
@@ -23,6 +24,7 @@ class Job:
     error: str | None = None
     finished_at: float | None = None
     task: asyncio.Task | None = None
+    progress: dict | None = None
 
 
 class JobStore:
@@ -83,6 +85,9 @@ class JobStore:
         return self.view(key)
 
     async def _run(self, job: Job, payload):
+        def update_progress(value):
+            job.progress = {**value, 'sequence': (job.progress or {}).get('sequence', 0) + 1}
+        token = progress_sink.set(update_progress)
         try:
             async with asyncio.timeout(payload['request'].budgetSeconds + self.timeout_reserve):
                 result = await payload['runner'](payload['request'])
@@ -99,6 +104,7 @@ class JobStore:
             job.status = 'failed'
             job.error = 'job_failed'
         finally:
+            progress_sink.reset(token)
             payload.clear()
             job.finished_at = time.monotonic()
             job.task = None
@@ -109,6 +115,8 @@ class JobStore:
         if job is None:
             raise JobNotFound()
         response = {'jobId': key, 'status': job.status}
+        if job.progress is not None:
+            response['progress'] = dict(job.progress)
         if job.status == 'completed':
             response['result'] = job.result
         if job.error:

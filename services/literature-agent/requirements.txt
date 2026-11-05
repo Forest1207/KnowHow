@@ -1,4 +1,6 @@
 paper-qa==2026.8.12
+langgraph==1.2.20
+langchain-openai==1.7.4
 # PaperQA2's native ToolSelector requires the pre-1.0 LMI router API.
 fhlmi==0.45.0
 fhaviary==0.37.0

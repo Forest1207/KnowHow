@@ -4,6 +4,7 @@ WORKDIR /srv
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 COPY pasa ./pasa
+COPY biomni ./biomni
 COPY app ./app
 RUN useradd --system --user-group --uid 10001 --create-home --home-dir /home/agent agent \
     && mkdir -p /home/agent/.pqa/indexes \
