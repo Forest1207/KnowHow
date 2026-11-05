@@ -37,6 +37,7 @@ test('real local app: identity, CSRF, files, encrypted credentials, chat replay 
     const home = await call('/'); assert.equal(home.status, 200); assert.match(await home.response.text(), /desktop\.css/);
     assert.match(home.response.headers.get('content-security-policy'), /frame-ancestors 'none'/);
     const state = (await call('/api/state')).data;
+    assert.equal(state.capabilities.cloud, false); assert.equal(state.capabilities.local, true);
     state.state.notes = [{id: 'note-1', body: '本地笔记', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()}];
     const saved = await call('/api/state', {state: state.state, revision: state.revision}, 'PUT'); assert.equal(saved.status, 200, JSON.stringify(saved.data));
     assert.equal((await call('/api/state', {state: state.state, revision: state.revision}, 'PUT')).status, 409);

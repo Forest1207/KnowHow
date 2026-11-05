@@ -11,6 +11,7 @@ await build({entryPoints: [join(root, 'lib/api.ts')], outfile: join(out, 'api.mj
   build.onResolve({filter: /^cloudflare:workers$/}, () => ({path: 'desktop-environment', namespace: 'desktop'}));
   build.onLoad({filter: /.*/, namespace: 'desktop'}, () => ({contents: 'export const env = globalThis.__knowhowDesktopEnvironment;', loader: 'js'}));
   build.onResolve({filter: /^\.\/auth$/}, args => args.importer === join(root, 'lib/api.ts') ? {path: join(here, 'src/local-auth.mjs')} : null);
+  build.onLoad({filter: /[\\/]lib[\\/]api\.ts$/}, async args => ({contents: replaceOne(await readFile(args.path, 'utf8'), 'capabilities:{cloud:true,', 'capabilities:{cloud:false,local:true,'), loader: 'ts'}));
   build.onLoad({filter: /research-sessions\.mjs$/}, async args => ({contents: replaceOne(await readFile(args.path, 'utf8'), 'SESSION_TTL_MS=7*24*60*60*1000', 'SESSION_TTL_MS=253402214400000-Date.now()').replace('temporary:true', 'temporary:false'), loader: 'js'}));
   build.onLoad({filter: /research-dialogue\.mjs$/}, async args => ({contents: replaceOne(await readFile(args.path, 'utf8'), 'temporary: true', 'temporary: false'), loader: 'js'}));
 }}]});
