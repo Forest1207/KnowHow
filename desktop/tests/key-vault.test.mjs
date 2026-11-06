@@ -31,7 +31,8 @@ function setup(t, options = {}) {
   const path = join(directory, 'provider-key.os-protected');
   const original = Buffer.from('old OS ciphertext: cannot decrypt here\x00\xff', 'latin1');
   if (options.existing !== false) writeFileSync(path, original, {mode: 0o600});
-  const vault = createKeyVault({directory, safeStorage, platform: 'linux', confirmRecovery: async () => true, ...options});
+  // Use the real filesystem's platform by default; Windows has no POSIX mode bits.
+  const vault = createKeyVault({directory, safeStorage, confirmRecovery: async () => true, ...options});
   return {directory, safeStorage, path, original, vault};
 }
 
@@ -101,12 +102,50 @@ test('failed prepare retains both original and backup, allowing retry', async t 
   assert.equal(readdirSync(backups).length, 2);
 });
 
-test('unavailable, missing safeStorage and Linux basic_text never write a key', async t => {
-  for (const safeStorage of [undefined, {}, {...storage(), isEncryptionAvailable: () => false}, {...storage(), getSelectedStorageBackend: () => 'basic_text'}, {...storage(), getSelectedStorageBackend: undefined}]) {
+test('unavailable or missing safeStorage never writes a key', async t => {
+  for (const safeStorage of [undefined, {}, {...storage(), isEncryptionAvailable: () => false}]) {
     const {vault, directory} = setup(t, {existing: false, safeStorage});
     assert.deepEqual(vault.load(), {key: '', status: 'unavailable'});
     assert.equal((await vault.recover({prepare: () => assert.fail()})).recovered, false);
     assert.deepEqual(readdirSync(directory), []);
+  }
+});
+
+test('Linux basic_text or missing backend detection never writes a key', async t => {
+  for (const safeStorage of [{...storage(), getSelectedStorageBackend: () => 'basic_text'}, {...storage(), getSelectedStorageBackend: undefined}]) {
+    const {vault, directory} = setup(t, {existing: false, safeStorage, platform: 'linux'});
+    assert.deepEqual(vault.load(), {key: '', status: 'unavailable'});
+    assert.equal((await vault.recover({prepare: () => assert.fail()})).recovered, false);
+    assert.deepEqual(readdirSync(directory), []);
+  }
+});
+
+test('Windows mocked storage supports creation and recovery without a Linux backend API', async t => {
+  for (const existing of [false, true]) {
+    const safeStorage = {...storage(), getSelectedStorageBackend: undefined};
+    const {vault, path, original, directory} = setup(t, {existing, safeStorage, platform: 'win32'});
+    let result = vault.load();
+    if (existing) {
+      assert.deepEqual(result, {key: '', status: 'recovery_required'});
+      let prepared = 0;
+      const recovered = await vault.recover({prepare: async () => {
+        prepared++;
+        const backups = join(directory, 'key-recovery-backups');
+        const files = readdirSync(backups);
+        assert.equal(files.length, 1);
+        assert.deepEqual(readFileSync(join(backups, files[0])), original);
+        assert.deepEqual(readFileSync(path), original);
+      }});
+      assert.equal(recovered.recovered, true);
+      assert.equal(prepared, 1);
+      result = {key: recovered.key, status: 'available'};
+    }
+    assert.equal(result.status, 'available');
+    assert.match(result.key, /^[a-f0-9]{64}$/);
+    const saved = readFileSync(path);
+    assert.equal(saved.includes(Buffer.from(result.key)), false);
+    assert.equal(safeStorage.decryptString(saved), result.key);
+    assert.deepEqual(vault.load(), result);
   }
 });
 
@@ -159,7 +198,9 @@ test('encryption failure after prepare leaves original and backup intact', async
   const {vault, safeStorage, path, original, directory} = setup(t);
   vault.load();
   safeStorage.encryptString = () => { throw Error('OS store locked'); };
-  assert.deepEqual(await vault.recover({prepare: async () => {}}), {recovered: false, reason: 'failed'});
+  let prepared = 0;
+  assert.deepEqual(await vault.recover({prepare: async () => { prepared++; }}), {recovered: false, reason: 'failed'});
+  assert.equal(prepared, 1);
   assert.deepEqual(readFileSync(path), original);
   assert.deepEqual(readdirSync(directory).sort(), ['key-recovery-backups', 'provider-key.os-protected']);
   assert.equal(vault.getState().status, 'recovery_required');

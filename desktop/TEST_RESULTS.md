@@ -1,8 +1,14 @@
-# Rebuilt desktop preview verification, 2026-11-06
+# Initial rebuilt desktop preview verification, 2026-11-06
+
+## Subsequent Windows CI work
+
+This report preserves the initial Linux-only reconstruction checks below. The user subsequently authorized publishing to the separate `desktop/windows-build-20261106` branch and running Windows Actions; main and the original desktop branch remain unchanged.
+
+Windows run [42150652495](https://github.com/Forest1207/KnowHow/actions/runs/42150652495) passed the application bundle build, actual embedded CPython preparation, native imports and stdio bridge startup. Its test stage passed 124 tests with two Unix-only skips, but failed five vault fixtures that forced Linux permission semantics on Windows; the fixture correction is being validated in the next run. These results do not establish clean-machine installation, GUI behavior or live model quality. Use the exact commit's [Actions run](https://github.com/Forest1207/KnowHow/actions) for later build results.
 
 ## Source provenance
 
-This is a reconstruction, **not recovery of the lost local commit**. The former workspace and its newer unpushed source were unavailable after the execution environment changed. The baseline was reconstructed from the remote `desktop/local-first-preview` commit `7a279d0e6e143dbcd5ef52ea780969aa39fbdcc6`; all 391 source blob hashes were verified against that Git tree. The local Git baseline is a synthetic reconstruction with the verified contents, not a recovered remote ancestry; future synchronization should apply the supplied patch to the verified remote base, never force-push this synthetic history. New browser, fulltext, DNS and packaging changes are local to `desktop/`. Shared cloud source and existing data were not edited, and this revision was not pushed or deployed.
+This is a reconstruction, **not recovery of the lost local commit**. The former workspace and its newer unpushed source were unavailable after the execution environment changed. The baseline was reconstructed from the remote `desktop/local-first-preview` commit `7a279d0e6e143dbcd5ef52ea780969aa39fbdcc6`; all 391 source blob hashes were verified against that Git tree. The local Git baseline is a synthetic reconstruction with the verified contents, not a recovered remote ancestry; future synchronization should apply the supplied patch to the verified remote base, never force-push this synthetic history. New browser, fulltext, DNS and packaging changes are local to `desktop/`. Shared cloud source and existing data were not edited, and the initial reconstruction was not pushed or deployed at that stage. Subsequent authorized branch publication is recorded above; no cloud deployment occurred.
 
 Previous test counts from the missing workspace do not validate this reconstruction. The results below are fresh checks of these files.
 
@@ -28,7 +34,7 @@ Previous test counts from the missing workspace do not validate this reconstruct
 
 ## Windows delivery boundary
 
-No Windows installer was generated and no Windows/PowerShell/NSIS run or CI dispatch occurred. This is a tested source/build preview, not a signed, installed or Windows-accepted deliverable.
+At the initial Linux verification stage, no Windows installer was generated and no Windows/PowerShell/NSIS run or CI dispatch had occurred. Subsequent Windows CI results are recorded above and in Actions. This remains an unsigned preview pending clean-machine installation and end-user acceptance.
 
 The Windows runtime/package checks are fail-closed, and a clean-machine release checklist is included. Microsoft Visual C++ v14 x64 runtime is an explicit system prerequisite; preparation does not install it or copy host DLLs. Cross-target Windows wheel resolution from Linux is useful dependency evidence only: it does not fully emulate Windows dependency markers, execute the Windows ABI or prove clean-machine compatibility. A CI runner with VC++ preinstalled cannot stand in for that test.
 
