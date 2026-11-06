@@ -17,6 +17,8 @@ jobs:
       LITELLM_LOCAL_MODEL_COST_MAP: 'True'
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -68,11 +70,19 @@ jobs:
       - name: Verify packaged native runtime paths (no model requests)
         shell: pwsh
         run: node desktop/scripts/verify-windows-package.mjs
+      - name: Record installer SHA256
+        shell: pwsh
+        run: |
+          Get-ChildItem desktop/release/KnowHow-*-setup.exe | ForEach-Object {
+            $hash = Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256
+            "$($hash.Hash.ToLowerInvariant())  $($_.Name)"
+          } | Set-Content -Encoding ascii desktop/release/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: KnowHow-Windows-x64-preview
           path: |
             desktop/release/KnowHow-*-setup.exe
+            desktop/release/SHA256SUMS.txt
             desktop/vendor/literature-runtime/runtime-manifest.json
             desktop/vendor/literature-runtime/installed-packages.json
             desktop/live-network-result.json

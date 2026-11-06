@@ -13,7 +13,9 @@ await build({entryPoints: [join(root, 'lib/api.ts')], outfile: join(out, 'api.mj
   build.onResolve({filter: /^\.\/auth$/}, args => args.importer === join(root, 'lib/api.ts') ? {path: join(here, 'src/local-auth.mjs')} : null);
   build.onLoad({filter: /[\\/]lib[\\/]api\.ts$/}, async args => ({contents: replaceOne(await readFile(args.path, 'utf8'), 'capabilities:{cloud:true,', 'capabilities:{cloud:false,local:true,'), loader: 'ts'}));
   build.onLoad({filter: /[\\/]lib[\\/]providers\.mjs$/}, async args => {
-    const source = await readFile(args.path, 'utf8');
+    // Windows checkouts may use CRLF; template literals use LF. Normalize only
+    // line endings in this in-memory copy, retaining the exact-one contract check.
+    const source = (await readFile(args.path, 'utf8')).replace(/\r\n/g, '\n');
     const old = `export async function checkPublic(base, fetcher = fetch, diagnostics) {
   const host = new URL(baseURL(base)).hostname;
   const results = await Promise.allSettled(['A', 'AAAA'].map(type => resolvePublicFamily(host, type, fetcher, diagnostics)));
