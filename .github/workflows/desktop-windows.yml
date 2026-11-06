@@ -58,6 +58,7 @@ jobs:
           node desktop/scripts/check-live-network.mjs > desktop/live-network-result.json
           exit $LASTEXITCODE
       - name: Smoke-test Electron window, OS key storage and PDF worker
+        timeout-minutes: 3
         working-directory: desktop
         shell: pwsh
         run: |

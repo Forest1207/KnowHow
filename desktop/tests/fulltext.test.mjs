@@ -31,7 +31,9 @@ const paper = () => ({id: 'paper', title: 'Paper', doi: '', arxiv: '1706.03762',
 const payload = extra => ({itemId: 'paper', requestId: 'request-12345', candidate: {arxiv: '1706.03762', title: 'Attention paper'}, ...extra});
 const request = (input = payload(), path = '/api/identifiers/attach', signal) => new Request('http://127.0.0.1:3000' + path, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(input), signal});
 const json = async response => ({status: response.status, ...await response.json()});
-const until = async predicate => { for (let i = 0; i < 200; i++) { if (predicate()) return; await new Promise(resolve => setTimeout(resolve, 5)); } assert.ok(predicate(), 'condition timed out'); };
+// API hydration competes with parallel builds and subprocess tests on CI.
+// Keep every predicate/assertion, with a monotonic five-second deadline.
+const until = async predicate => { const deadline = performance.now() + 5000; while (performance.now() < deadline) { if (predicate()) return; await new Promise(resolve => setTimeout(resolve, 5)); } assert.ok(predicate(), 'condition timed out'); };
 async function fixture(options = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'knowhow-fulltext-'));
   let storage = openLocalStorage(directory, resolve(import.meta.dirname, '../../drizzle'));
