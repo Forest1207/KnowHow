@@ -29,7 +29,7 @@ export function isPublicAddress(address) {
     !(a === 0x3fff && b < 0x1000);
 }
 
-function target(input) {
+export function publicTarget(input) {
   const raw = input instanceof Request ? input.url : String(input);
   // Do not allow URL's forgiving parser to reinterpret a malformed authority.
   if (/\s|\\/.test(raw) || !/^https:\/\//i.test(raw)) throw failure('Only public HTTPS URLs are allowed');
@@ -50,10 +50,28 @@ function target(input) {
   return {url, hostname};
 }
 
+export function createPublicDestinationValidator({lookup = nativeLookup, timeoutMs = 5000} = {}) {
+  return async input => {
+    let hostname;
+    try { ({hostname} = publicTarget(input)); } catch { throw Object.assign(failure('Destination is not public HTTPS'), {status: 400}); }
+    let timer;
+    try {
+      const records = await Promise.race([
+        isIP(hostname) ? Promise.resolve([{address: hostname, family: isIP(hostname)}]) : Promise.resolve().then(() => lookup(hostname, {all: true, verbatim: true})),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new DOMException('System DNS timed out', 'TimeoutError'), {status: 503})), timeoutMs); }),
+      ]);
+      if (!Array.isArray(records) || !records.length || records.some(x => !isPublicAddress(x.address) || isIP(x.address) !== x.family)) throw Object.assign(failure('DNS returned a non-public address'), {status: 400});
+    } catch (error) {
+      if (error?.status === 400 || error?.name === 'TimeoutError') throw error;
+      throw Object.assign(failure('System DNS unavailable'), {status: 503});
+    } finally { clearTimeout(timer); }
+  };
+}
+
 /** No proxy, shared agent, redirect following, or ambient credentials. The seam is for offline tests. */
 export function createPublicFetch({lookup = nativeLookup, request = httpsRequest, maxResponseBytes = 32 * 1024 * 1024, maxRequestBytes = 8 * 1024 * 1024, timeoutMs = 120_000} = {}) {
-  return async function publicFetch(input, init) {
-    const {url, hostname} = target(input);
+  const fetcher = async function publicFetch(input, init) {
+    const {url, hostname} = publicTarget(input);
     const source = new Request(input, init);
     const signal = source.signal;
     if (signal.aborted) throw abortError();
@@ -144,6 +162,8 @@ export function createPublicFetch({lookup = nativeLookup, request = httpsRequest
       })().catch(error => fail(error instanceof TypeError ? error : failure()));
     });
   };
+  fetcher.validateDestination = createPublicDestinationValidator({lookup, timeoutMs: Math.min(timeoutMs, 5000)});
+  return fetcher;
 }
 
 export const publicFetch = createPublicFetch();

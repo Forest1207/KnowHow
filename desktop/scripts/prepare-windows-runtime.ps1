@@ -1,44 +1,70 @@
-# Run on Windows x64 with CPython 3.12 x64 and pip available on PATH.
+# Run on Windows x64 with CPython 3.12 x64, pip and Node available on PATH.
 [CmdletBinding()]
 param([string]$Python = 'python')
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $Root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $Destination = Join-Path $Root 'desktop/vendor/literature-runtime'
-$Version = '3.12.10'
-$Url = "https://www.python.org/ftp/python/$Version/python-$Version-embed-amd64.zip"
-# SHA256 of the official python.org archive, retrieved 2026-11-05.
-$Sha256 = '4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3'
+$Service = Join-Path $Root 'services/literature-agent'
+$Requirements = Join-Path $Service 'requirements.txt'
+$Constraints = Join-Path $PSScriptRoot 'desktop-runtime-constraints.txt'
+$Spec = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'windows-runtime-spec.json') | ConvertFrom-Json
 if ($env:OS -ne 'Windows_NT') { throw 'This packaging script requires Windows x64.' }
-& $Python -c "import sys,struct; assert sys.version_info[:2] == (3,12) and struct.calcsize('P') == 8, 'Use CPython 3.12 x64'"
+& $Python -c "import sys,struct; assert sys.implementation.name == 'cpython' and sys.version_info[:2] == (3,12) and struct.calcsize('P') == 8, 'Use CPython 3.12 x64'"
 if ($LASTEXITCODE -ne 0) { throw 'Invalid build Python.' }
-if (Test-Path $Destination) { Remove-Item -Recurse -Force $Destination }
-New-Item -ItemType Directory -Force $Destination | Out-Null
-$Archive = Join-Path ([IO.Path]::GetTempPath()) ("knowhow-python-" + [guid]::NewGuid().ToString() + '.zip')
+# Build beside the destination. A failed download, install or test must leave
+# the last verified runtime intact. The old runtime is removed only after swap.
+New-Item -ItemType Directory -Force (Split-Path $Destination) | Out-Null
+$Stage = $Destination + '.staging-' + [guid]::NewGuid().ToString()
+$Backup = $Destination + '.backup-' + [guid]::NewGuid().ToString()
+$Archive = Join-Path ([IO.Path]::GetTempPath()) ('knowhow-python-' + [guid]::NewGuid().ToString() + '.zip')
+$Utf8 = New-Object System.Text.UTF8Encoding($false)
 try {
-    Invoke-WebRequest -Uri $Url -OutFile $Archive
-    if ((Get-FileHash -Algorithm SHA256 $Archive).Hash.ToLowerInvariant() -ne $Sha256) { throw 'Python archive SHA256 mismatch; aborting.' }
-    Expand-Archive -Path $Archive -DestinationPath $Destination
-} finally {
-    if (Test-Path $Archive) { Remove-Item -Force $Archive }
-}
-$Site = Join-Path $Destination 'Lib/site-packages'
-New-Item -ItemType Directory -Force $Site | Out-Null
-# Install using build Python, never bootstrap pip or execute downloads in the embedded runtime.
-# Wheel-only is intentional: unavailable Windows dependencies must fail the build.
-& $Python -m pip install --disable-pip-version-check --only-binary=:all: --no-compile --target $Site -r (Join-Path $Root 'services/literature-agent/requirements.txt')
-if ($LASTEXITCODE -ne 0) { throw 'Windows wheel resolution failed. No complete native-engine installer was produced.' }
-@"
+    New-Item -ItemType Directory $Stage | Out-Null
+    Invoke-WebRequest -Uri $Spec.source -OutFile $Archive
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $Archive).Hash.ToLowerInvariant() -ne $Spec.sha256) { throw 'Python archive SHA256 mismatch; aborting.' }
+    Expand-Archive -LiteralPath $Archive -DestinationPath $Stage
+    $Site = Join-Path $Stage 'Lib/site-packages'
+    New-Item -ItemType Directory -Force $Site | Out-Null
+    # Build Python installs wheels into staging; embedded Python never installs.
+    & $Python -m pip install --disable-pip-version-check --only-binary=:all: --no-compile --target $Site -r $Requirements -c $Constraints
+    if ($LASTEXITCODE -ne 0) { throw 'Windows wheel resolution failed. No complete native-engine installer was produced.' }
+    @"
 python312.zip
 .
 Lib/site-packages
 import site
-"@ | Set-Content -Encoding ascii (Join-Path $Destination 'python312._pth')
-$env:LITELLM_LOCAL_MODEL_COST_MAP = 'True'
-& (Join-Path $Destination 'python.exe') -I -c "import sys; sys.path.insert(0, sys.argv[1]); import httpx, paperqa, lmi, aviary, pymupdf; from langgraph.graph import StateGraph; from biomni.model.retriever import ToolRetriever; from app import main; print('Native literature imports OK')" (Join-Path $Root 'services/literature-agent')
-if ($LASTEXITCODE -ne 0) { throw 'Embedded Python import verification failed; do not distribute this runtime.' }
-# Retain dependency versions and all wheel license/dist-info files for auditability.
-& $Python -m pip list --path $Site --format=json | Set-Content -Encoding utf8 (Join-Path $Destination 'installed-packages.json')
-if ($LASTEXITCODE -ne 0) { throw 'Could not record runtime dependencies.' }
-@{ pythonVersion=$Version; source=$Url; sha256=$Sha256; architecture='amd64'; requirementsSha256=(Get-FileHash -Algorithm SHA256 (Join-Path $Root 'services/literature-agent/requirements.txt')).Hash.ToLowerInvariant() } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $Destination 'runtime-manifest.json')
-Write-Host "Verified runtime prepared at $Destination. Run the desktop tests before packaging."
+"@ | Set-Content -Encoding ascii -LiteralPath (Join-Path $Stage 'python312._pth')
+    Copy-Item -LiteralPath $Constraints -Destination (Join-Path $Stage 'desktop-runtime-constraints.txt')
+    # Same scrubbed environment and -I/-B/-u flags as the shipped application.
+    # Checks the VC++ prerequisite, native modules and real stdio bridge.
+    & node (Join-Path $PSScriptRoot 'verify-windows-runtime.mjs') $Stage $Service
+    if ($LASTEXITCODE -ne 0) { throw 'Embedded runtime verification failed; do not distribute this runtime.' }
+    # Preserve every wheel's license/dist-info files and record resolved versions.
+    $Packages = & $Python -m pip list --path $Site --format=json
+    if ($LASTEXITCODE -ne 0) { throw 'Could not record runtime dependencies.' }
+    [IO.File]::WriteAllText((Join-Path $Stage 'installed-packages.json'), ($Packages -join "`n"), $Utf8)
+    $Manifest = @{
+        pythonVersion=$Spec.pythonVersion; source=$Spec.source; sha256=$Spec.sha256
+        architecture=$Spec.architecture; systemPrerequisites=@($Spec.systemPrerequisites)
+        requirementsSha256=(Get-FileHash -Algorithm SHA256 -LiteralPath $Requirements).Hash.ToLowerInvariant()
+        constraintsSha256=(Get-FileHash -Algorithm SHA256 -LiteralPath $Constraints).Hash.ToLowerInvariant()
+    } | ConvertTo-Json
+    [IO.File]::WriteAllText((Join-Path $Stage 'runtime-manifest.json'), $Manifest, $Utf8)
+    & node (Join-Path $PSScriptRoot 'validate-windows-runtime.cjs') $Stage $Requirements
+    if ($LASTEXITCODE -ne 0) { throw 'Runtime manifest or packaged files failed validation.' }
+    if (Test-Path -LiteralPath $Destination) { [IO.Directory]::Move($Destination, $Backup) }
+    try { [IO.Directory]::Move($Stage, $Destination) }
+    catch {
+        if ((Test-Path -LiteralPath $Backup) -and !(Test-Path -LiteralPath $Destination)) {
+            [IO.Directory]::Move($Backup, $Destination)
+        }
+        throw
+    }
+    if (Test-Path -LiteralPath $Backup) { Remove-Item -LiteralPath $Backup -Recurse -Force }
+} finally {
+    if (Test-Path -LiteralPath $Archive) { Remove-Item -LiteralPath $Archive -Force }
+    if (Test-Path -LiteralPath $Stage) { Remove-Item -LiteralPath $Stage -Recurse -Force }
+    # Do not remove a backup left behind by an interrupted or failed rollback.
+}
+Write-Host "Verified runtime prepared at $Destination. VC++ is a system prerequisite, not bundled. Run the desktop tests before packaging."

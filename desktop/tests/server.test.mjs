@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {randomBytes} from 'node:crypto';
 import {request as httpRequest} from 'node:http';
 import {startLocalServer} from '../src/server.mjs';
+import {createPublicDestinationValidator} from '../src/network.mjs';
 const nativeFetch = globalThis.fetch;
 test('real local app: identity, CSRF, files, encrypted credentials, chat replay and restart durability', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'knowhow-api-'));
@@ -14,11 +15,12 @@ test('real local app: identity, CSRF, files, encrypted credentials, chat replay 
   const externalCalls = [];
   const mockFetch = async (input, init) => {
     const url = new URL(String(input));
-    if (['cloudflare-dns.com', 'dns.google'].includes(url.hostname)) return Response.json({Status: 0, Question: [{name: 'api.example.com', type: url.searchParams.get('type') === 'A' ? 1 : 28}], Answer: url.searchParams.get('type') === 'A' ? [{name: 'api.example.com', type: 1, TTL: 60, data: '93.184.216.34'}] : []});
+    assert.ok(!['cloudflare-dns.com', 'dns.google'].includes(url.hostname), 'Desktop may not depend on DoH');
     assert.equal(url.href, 'https://api.example.com/v1/chat/completions');
     assert.equal(init.headers.authorization, 'Bearer ' + modelKey); calls++;
     return Response.json({choices: [{finish_reason: 'stop', message: {role: 'assistant', content: '可以。先明确问题，再用资料核查结论。'}}], usage: {prompt_tokens: 20, completion_tokens: 15, total_tokens: 35}});
   };
+  mockFetch.validateDestination = createPublicDestinationValidator({lookup: async host => { assert.equal(host, 'api.example.com'); return [{address: '93.184.216.34', family: 4}]; }});
   let server = await startLocalServer({dataDir: directory, buildDir: resolve(import.meta.dirname, '../build'), encryptionKey: key, fetchImpl: mockFetch, openExternal: async url => { externalCalls.push(url); return {opened: false, reason: 'cancelled'}; }});
   async function call(path, body, method = body === undefined ? 'GET' : 'POST', extra = {}) {
     const response = await nativeFetch(server.origin + path, {method, headers: {'x-knowhow-desktop': server.token, origin: server.origin, ...(body !== undefined ? {'content-type': 'application/json'} : {}), ...extra}, ...(body === undefined ? {} : {body: typeof body === 'string' ? body : JSON.stringify(body)})});

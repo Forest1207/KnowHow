@@ -1,12 +1,13 @@
-import {app, BrowserWindow, session, safeStorage, dialog, shell} from 'electron';
+import {app, BrowserWindow, WebContentsView, session, safeStorage, dialog, shell} from 'electron';
 import {existsSync, mkdirSync} from 'node:fs';
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {startLocalServer} from './server.mjs';
 import {secureSession, externalURL} from './window-security.mjs';
 import {createKeyVault} from './key-vault.mjs';
+import {createEmbeddedBrowser} from './browser.mjs';
 const here = dirname(fileURLToPath(import.meta.url)), desktop = join(here, '..');
-let service, window, quitting = false;
+let service, window, browser, quitting = false;
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { window?.show(); window?.focus(); });
@@ -22,10 +23,12 @@ else {
     // and never auto-installed. A missing engine keeps built-in research available.
     const python = join(app.isPackaged ? process.resourcesPath : join(desktop, 'vendor'), 'literature-runtime', process.platform === 'win32' ? 'python.exe' : 'bin/python');
     const serviceDir = app.isPackaged ? join(process.resourcesPath, 'literature-agent') : join(desktop, '../services/literature-agent');
-    service = await startLocalServer({dataDir, buildDir: join(desktop, 'build'), encryptionKey: keyVault.load().key, keyStorage: keyVault, openExternal: external, ...(existsSync(python) && existsSync(serviceDir) ? {python, serviceDir} : {})});
+    service = await startLocalServer({dataDir, buildDir: join(desktop, 'build'), encryptionKey: keyVault.load().key, keyStorage: keyVault, openExternal: external, browser: {snapshot: () => browser?.snapshot(), command: input => browser?.command(input)}, ...(existsSync(python) && existsSync(serviceDir) ? {python, serviceDir} : {})});
     const partition = session.fromPartition('knowhow-desktop');
     window = new BrowserWindow({title: '知域 · 本地研究工作台', width: 1380, height: 920, minWidth: 900, minHeight: 640, backgroundColor: '#f7f6f1', webPreferences: {session: partition, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, allowRunningInsecureContent: false, spellcheck: false}});
     secureSession(partition, window, service);
+    browser = await createEmbeddedBrowser({window, partition: 'persist:knowhow-browser', WebContentsView, dialog, tempDir: join(dataDir, 'browser-downloads')});
+    window.on('closed', () => { void browser.close(); });
     let externalPending = false;
     async function external(url) {
       const target = externalURL(url);
@@ -50,5 +53,5 @@ else {
     app.quit();
   }
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', event => { if (service && !quitting) { event.preventDefault(); quitting = true; void service.close().finally(() => app.quit()); } });
+  app.on('before-quit', event => { if (service && !quitting) { event.preventDefault(); quitting = true; void Promise.resolve(browser?.close()).then(() => service.close()).finally(() => app.quit()); } });
 }

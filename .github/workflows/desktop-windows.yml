@@ -1,8 +1,13 @@
 name: Build Windows desktop preview
 on:
+  push:
+    branches: ['desktop/windows-build-20261106']
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: desktop-windows-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   windows-preview:
     runs-on: windows-2022
@@ -44,6 +49,12 @@ jobs:
           $env:KNOWHOW_TEST_PYTHON = (Resolve-Path desktop/vendor/literature-runtime/python.exe).Path
           node --test desktop/tests/*.test.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Diagnose live public HTTPS and open-access PDF (no API keys)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          node desktop/scripts/check-live-network.mjs > desktop/live-network-result.json
+          exit $LASTEXITCODE
       - name: Smoke-test Electron window, OS key storage and PDF worker
         working-directory: desktop
         shell: pwsh
@@ -64,5 +75,6 @@ jobs:
             desktop/release/KnowHow-*-setup.exe
             desktop/vendor/literature-runtime/runtime-manifest.json
             desktop/vendor/literature-runtime/installed-packages.json
+            desktop/live-network-result.json
           if-no-files-found: error
           retention-days: 14

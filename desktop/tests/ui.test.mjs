@@ -11,9 +11,19 @@ const nativeFetch = globalThis.fetch;
 test('desktop UI keeps real composer and other views, repeated navigation/status/settings work', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'knowhow-ui-')), buildDir = resolve(import.meta.dirname, '../build');
   const externalCalls = [], externalPending = [];
+  let browserState = {url: '', title: '', loading: false, canGoBack: false, canGoForward: false, visible: false, error: ''};
+  const browserCalls = [], history = []; let historyIndex = -1;
+  const browser = {snapshot: () => browserState, command: async input => {
+    browserCalls.push(input);
+    if (input.action === 'navigate') { history.splice(historyIndex + 1); history.push(input.url); historyIndex++; browserState = {...browserState, url: input.url, canGoBack: historyIndex > 0, canGoForward: false}; }
+    else if (input.action === 'back') { historyIndex--; browserState = {...browserState, url: history[historyIndex], canGoBack: historyIndex > 0, canGoForward: true}; }
+    else if (input.action === 'layout') browserState = {...browserState, visible: input.visible};
+    else if (input.action === 'clear') browserState = {...browserState, url: '', visible: false};
+    return browserState;
+  }};
   let uiKeyState = 'available', uiConsent = false;
   const keyStorage = {getState: () => ({status: uiKeyState}), recover: async ({prepare}) => { if (!uiConsent) return {recovered: false, reason: 'cancelled'}; await prepare(); uiKeyState = 'available'; return {recovered: true, key: 'a'.repeat(64)}; }};
-  const server = await startLocalServer({dataDir: directory, buildDir, keyStorage, fetchImpl: async () => { throw Error('offline probe fixture'); }, openExternal: url => { externalCalls.push(url); return new Promise(resolve => externalPending.push(resolve)); }});
+  const server = await startLocalServer({dataDir: directory, buildDir, keyStorage, browser, fetchImpl: async () => { throw Error('offline probe fixture'); }, openExternal: url => { externalCalls.push(url); return new Promise(resolve => externalPending.push(resolve)); }});
   const errors = [], log = new VirtualConsole(); log.on('jsdomError', e => { if (!/window.scrollTo|Not implemented: navigation/.test(e.message)) errors.push(e.message); });
   const html = readFileSync(join(buildDir, 'ui/index.html'), 'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '');
   const dom = new JSDOM(html, {url: server.origin + '/#subscriptions', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: log});
@@ -49,37 +59,32 @@ test('desktop UI keeps real composer and other views, repeated navigation/status
     assert.equal(w.document.querySelectorAll('.desktop-status-button').length, 1);
     w.open = () => { throw Error('desktop must not create about:blank popup'); };
     w.openWebAddress('https://example.com/one', true);
-    await until(() => externalCalls.length === 1);
+    await until(() => browserCalls.some(call => call.action === 'navigate'));
+    assert.equal(browserState.url, 'https://example.com/one'); assert.equal(externalCalls.length, 0);
+    assert.ok(w.document.querySelector('#desktopBrowserViewport'));
+    w.popoutWebAddress(); await until(() => externalCalls.length === 1);
     assert.equal(externalCalls[0], 'https://example.com/one');
-    w.showWebPage('https://example.com/one'); w.showWebPage('https://example.com/one');
-    assert.equal(externalCalls.length, 1);
+    w.popoutWebAddress(); assert.equal(externalCalls.length, 1);
     externalPending.shift()({opened: false, reason: 'cancelled'});
     await until(() => w.document.querySelector('#webPopupStatus')?.textContent.includes('已取消'));
     w.popoutWebAddress(); await until(() => externalCalls.length === 2);
     externalPending.shift()({opened: true, reason: 'opened'});
     await until(() => w.document.querySelector('#webPopupStatus')?.textContent.includes('已交给系统浏览器'));
-    assert.equal(w.webWindowOpen(), false);
-    // An unavailable/denied embed probe must send the actual final URL too.
     w.openWebAddress('https://example.com/cannot-embed');
-    await until(() => externalCalls.length === 3);
-    assert.equal(externalCalls[2], 'https://example.com/cannot-embed');
-    externalPending.shift()({opened: false, reason: 'cancelled'});
-    await until(() => w.document.querySelector('#webPopupStatus')?.textContent.includes('已取消'));
-    w.stepWebAddress(-1); await until(() => externalCalls.length === 4);
-    assert.equal(externalCalls[3], 'https://example.com/one');
-    externalPending.shift()({opened: true, reason: 'opened'});
-    await until(() => w.document.querySelector('#webPopupStatus')?.textContent.includes('已交给系统浏览器'));
+    await until(() => browserState.url === 'https://example.com/cannot-embed' && w.webCanGoBack());
+    assert.ok(!requests.some(value => value.includes('/api/web/frame')));
+    w.stepWebAddress(-1); await until(() => browserState.url === 'https://example.com/one' && w.webCanGoForward());
     uiKeyState = 'recovery_required';
     w.document.querySelector('.desktop-account-status').click();
     await until(() => !w.document.querySelector('#desktopRecoverKeys').hidden);
     assert.equal(w.document.querySelector('.desktop-key-warning').hidden, false);
     w.document.querySelector('#desktopRecoverKeys').click();
-    await until(() => w.document.querySelector('.desktop-key-recovery-message').textContent.includes('已取消'));
+    await until(() => w.document.querySelector('.desktop-key-recovery-message').textContent.includes('已取消') && !w.document.querySelector('#desktopRecoverKeys').disabled);
     assert.equal(uiKeyState, 'recovery_required');
     uiConsent = true; w.document.querySelector('#desktopRecoverKeys').click();
     await until(() => w.document.querySelector('.desktop-key-recovery-message').textContent.includes('旧密文已保留备份'));
     await until(() => w.document.querySelector('#desktopRecoverKeys').hidden);
     assert.equal(w.document.querySelector('.desktop-key-warning').hidden, true);
     assert.deepEqual(errors, []);
-  } finally { dom.window.close(); await server.close(); rmSync(directory, {recursive: true, force: true}); }
+  } finally { w.dispatchEvent(new w.Event('pagehide')); dom.window.close(); await server.close(); rmSync(directory, {recursive: true, force: true}); }
 });

@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { literatureRuntimeEnvironment, ISOLATED_PYTHON_ARGS } from './runtime-env.mjs';
 const ORIGIN = 'https://knowhow-literature.internal';
 const LIMIT = 16 * 1024 * 1024;
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -14,9 +15,9 @@ export function unpackedScriptPath(path) {
 export async function createLiteratureBridge({ python, serviceDir, publicFetch }) {
   if (!python || typeof publicFetch !== 'function') return { enabled: false, close() {}, fetch: async () => json({ error: 'local_engine_unavailable' }, 503) };
   // Deliberately do not inherit credentials, proxy variables, PYTHONPATH or Python startup hooks.
-  const env = Object.fromEntries(['PATH', 'SYSTEMROOT', 'WINDIR', 'HOME', 'TMPDIR', 'TEMP'].filter(k => process.env[k]).map(k => [k, process.env[k]]));
-  Object.assign(env, { PYTHONUNBUFFERED: '1', PYTHONDONTWRITEBYTECODE: '1', LITELLM_LOCAL_MODEL_COST_MAP: 'True', LITAGENT_EMBEDDING: 'sparse' });
-  const child = spawn(python, ['-I', unpackedScriptPath(fileURLToPath(new URL('../python/bridge.py', import.meta.url))), serviceDir], { env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+  const env = literatureRuntimeEnvironment();
+  // -I ignores PYTHON* environment variables, so use explicit -B and -u flags.
+  const child = spawn(python, [...ISOLATED_PYTHON_ARGS, unpackedScriptPath(fileURLToPath(new URL('../python/bridge.py', import.meta.url))), serviceDir], { env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
   const pending = new Map(), credentials = new Map(), active = new Set();
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let alive = true, buffer = '', readyResolve;

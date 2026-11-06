@@ -1,0 +1,42 @@
+/* Only the desktop browser surface: preserve the original toolbar styling. */
+.desktop-browser-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 400px;
+  height: calc(100dvh - 142px);
+  overflow: hidden;
+}
+.desktop-browser-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 180px;
+  overflow: hidden;
+  background: var(--bg, #fff);
+}
+.desktop-browser-empty {
+  min-height: 100%;
+  height: 100%;
+  padding: 24px;
+  box-sizing: border-box;
+}
+.desktop-browser-empty p { overflow-wrap: anywhere; }
+.desktop-browser-shell .web-toolbar { flex: 0 0 auto; }
+.desktop-browser-status,
+.desktop-browser-note {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 6px 14px;
+  color: var(--muted, #666);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.desktop-browser-status {
+  border-top: 1px solid var(--line, #ddd);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.desktop-browser-note { padding-top: 0; font-size: 11px; }
+@media (max-width: 760px) {
+  .desktop-browser-shell { height: calc(100dvh - 112px); }
+}

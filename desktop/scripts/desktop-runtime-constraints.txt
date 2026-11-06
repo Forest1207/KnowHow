@@ -1,0 +1,3 @@
+# Desktop-only baseline: 2.x adds layout models and ONNX runtime implicitly.
+# This is not a complete transitive lock file. See WINDOWS_RELEASE_CHECKLIST.md.
+pymupdf==1.28.2

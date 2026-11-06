@@ -1,31 +1,42 @@
-# Preview verification, 2026-11-05
+# Rebuilt desktop preview verification, 2026-11-06
 
-Base: `Forest1207/KnowHow` main commit `8c0ab8e7e5028246bec72f5c14f2476c269b1271`.
-All existing tracked cloud source files were preserved unchanged. This preview adds only `desktop/` and a manual Windows workflow.
+## Source provenance
+
+This is a reconstruction, **not recovery of the lost local commit**. The former workspace and its newer unpushed source were unavailable after the execution environment changed. The baseline was reconstructed from the remote `desktop/local-first-preview` commit `7a279d0e6e143dbcd5ef52ea780969aa39fbdcc6`; all 391 source blob hashes were verified against that Git tree. The local Git baseline is a synthetic reconstruction with the verified contents, not a recovered remote ancestry; future synchronization should apply the supplied patch to the verified remote base, never force-push this synthetic history. New browser, fulltext, DNS and packaging changes are local to `desktop/`. Shared cloud source and existing data were not edited, and this revision was not pushed or deployed.
+
+Previous test counts from the missing workspace do not validate this reconstruction. The results below are fresh checks of these files.
 
 ## Passed in Linux
 
-- Node 24.22.1 desktop backend/UI bundle build.
-- 43 automated tests with zero skips, including the actual Python 3.12 LangGraph + Stanford Biomni ToolRetriever + PaperQA engine. HTTP/model responses in these tests are controlled fixtures, not live external API verification.
-- Real loopback HTTP identity, invalid/expired launch token, Host and Origin/CSRF checks; forged platform identity cannot select a different local workspace.
-- SQLite migration, atomic rollback, revision conflicts, restart persistence for notes, attachments, conversations and selected UI preferences.
-- AES-GCM provider credential storage; plaintext test credential absent from SQLite; API responses omit it.
-- Chat sends once, replay does not call the model again, answer survives server restart.
-- Public HTTPS transport tests: private/reserved addresses, mixed DNS, pinning, TLS hostname, blocked redirects, time/body budgets, cancellation.
-- Python stdio bridge: credential substitution, no direct socket/DNS/subprocess access, cancellation, malformed/oversized messages, terminal-job idempotence and exact ASAR-unpacked path mapping.
-- Native research fixture: original evidence read, cited answer and model usage returned through the full bridge. No paid model requests were made.
-- DOM-level UI tests: existing composer, repeated navigation, status dialog, settings and account isolation, duplicate bootstrap protection. These are not screenshot/visual tests.
-- Desktop system-browser handoff passes the final HTTPS URL instead of opening an intermediate blank popup. Tests cover duplicate clicks, cancelled opening, refused/unavailable embed fallback, navigation history and truthful status. Remote content still receives no privileged Electron window.
-- Unreadable OS-protected keys no longer prevent local-library access. Fourteen vault failure-path tests plus API/UI integration cover cancellation, backup-before-replacement, individual provider key reentry, preserved ciphertext, data accessibility and restart behavior. OS encryption is mocked in Linux tests; actual Windows DPAPI remains unverified.
-- Desktop ESLint and syntax checks; existing dialogue citation mapping, research presentation and agent progress regression scripts.
+- Node 24.22.1 desktop backend/UI bundle build, desktop ESLint, and `git diff --check`.
+- Aggregate automated suite: **124 passed, zero failures, zero skips**. It includes an actual isolated Python 3.12 runtime, not skipped native-engine tests.
+- Native LangGraph + Stanford Biomni ToolRetriever + PaperQA research through the real stdio bridge, with controlled HTTP/model fixtures. Original evidence, cited answer, exact model routing, usage, cancellation, forbidden socket escape and malformed child messages are covered. These are not live API or answer-quality acceptance tests.
+- Real loopback API identity, launch credentials, Host/Origin/CSRF, account isolation, SQLite revisions, transaction rollback, restart durability, encrypted provider configuration, chat replay and key-recovery failure paths. Test-only credentials and mocked OS encryption were used, never user keys.
+- System-DNS provider checks, IPv4-only/IPv6-only hosts, private/mixed/malformed/empty DNS results, sanitized DNS failure, no Cloudflare/Google DoH calls, and a preflight-to-connect DNS rebinding rejection before credentials can be transmitted. Built connection-test and chat handlers were exercised with simulated HTTPS.
+- Reconstructed WebContentsView controller, authenticated public-only CONNECT relay and actual local HTTP browser routes. Tests cover navigation/history, isolation, minimal permissions, bounds/modal hiding, exact proxy-auth scope, forbidden local URLs, direct PDF handoff, size/magic/save checks, cancellation, partial-file cleanup and immediate retry while older cleanup finishes. Native content stays hidden until a fresh renderer acknowledgement matches its displayed address to the committed/native URL; Stop/PDF diversion, dirty address drafts, blank-to-PDF progress and startup timeouts are covered. Electron objects are mocks in these tests.
+- Browser DOM controls preserve typed addresses, reject stale responses, hide the native view behind dialogs, stop polling when hidden/closed and restore layout on reopen. These are DOM tests, not screenshot/Windows GUI tests.
+- Open-access resolver integration, safe redirects without browser cookies/authentication, 20 MiB/PDF validation, cancellation, identical-file deduplication, revision conflicts, deleted/replaced items, restart persistence, UI attach flow and actual PDF text extraction. Network responses are fixtures.
+- Desktop-only PyMuPDF 1.28.2 was installed and validated in a separate Linux 3.12.14 environment, including real PDF create/parse and native bridge checks. Cross-target Windows wheel download resolved 103 wheels / 80.9 MiB without the ONNX/layout distributions; the exact official PyMuPDF Windows wheel hash and license details are recorded in `WINDOWS_RELEASE_CHECKLIST.md`.
+- Runtime preparation/validation tests: retained Windows profile paths in a scrubbed child environment; explicit isolated Python flags; wrong architecture/source/version/hash and stale dependency inputs rejected; missing files/import-path injection rejected; native-import/bridge process failures reaped; staged replacement/rollback contract inspected. PowerShell and Windows DLL branches are not executed by Linux tests.
+- Existing dialogue citation mapping, research presentation and agent progress regression scripts.
 
-## Not yet verified
+## Real external / GUI attempts
 
-- Windows embedded Python wheel compatibility, Windows installer generation, install/upgrade/uninstall, SmartScreen, actual Electron window, system key protection and PDF worker in Windows.
-- The manual workflow contains Electron and packaged-Python smoke checks, but was not dispatched. A new manual workflow must be registered on the default branch before GitHub exposes its dispatch entry; this preview does not merge it there.
-- Chromium visual testing could not start in the implementation container because its process-singleton socket operation was blocked. No screenshot-based layout acceptance is claimed.
-- Live provider API connectivity, real document-source availability and model-answer quality. Those require separate checks using authorized accounts/inputs.
-- Cloud-to-local data migration, cross-device synchronization, arbitrary code execution, complete Biomni A1/E1, local/offline LLM inference, token-by-token streaming and automatic updates are not included.
-- PDF annotation editing/writeback is not implemented. Windows clipboard permission compatibility has not been established; the current restrictive permission handler was not weakened.
+- A fresh public HTTPS/OA diagnostic script was run without keys or user data. The public HTTPS check failed with `Public HTTPS request failed`; the separately attempted arXiv download also returned `download_failed`, so the live deduplication check could not run. Live public-site reachability remains unverified in this environment. The script is `desktop/scripts/check-live-network.mjs` and can be rerun after building.
+- The official Electron 45.2.3 binary was obtained as a workspace development dependency; `electron --version` returned that version. The actual Electron smoke was attempted without disabling Chromium security. Startup timed out with a D-Bus socket `Operation not permitted` error. No real GUI, DPAPI, WebContentsView rendering, browser login or PDF-worker success is claimed.
+- No user API key was read or used. Real model connectivity and response quality remain separate acceptance work, even though local API use was authorized.
 
-The current artifact is a tested source preview and build procedure, not a signed or Windows-accepted installer.
+## Windows delivery boundary
+
+No Windows installer was generated and no Windows/PowerShell/NSIS run or CI dispatch occurred. This is a tested source/build preview, not a signed, installed or Windows-accepted deliverable.
+
+The Windows runtime/package checks are fail-closed, and a clean-machine release checklist is included. Microsoft Visual C++ v14 x64 runtime is an explicit system prerequisite; preparation does not install it or copy host DLLs. Cross-target Windows wheel resolution from Linux is useful dependency evidence only: it does not fully emulate Windows dependency markers, execute the Windows ABI or prove clean-machine compatibility. A CI runner with VC++ preinstalled cannot stand in for that test.
+
+The CPython embedded compatibility baseline remains 3.12.10 and must be security-reviewed before release. Transitive dependencies are not yet a complete hash-locked reproducible environment. Upstream licenses and distribution obligations must be reviewed before distribution.
+
+## Other limits
+
+- The native browser only supports public HTTPS/443 and denies extra device permissions. Some popup/login/clipboard/nonstandard-port flows may not work; the system-browser fallback remains explicit.
+- Automatic fulltext retrieval uses legal public sources, not browser-login cookies or paywall bypass. Website PDF downloads save a separate file and do not silently become library attachments.
+- Cloud data migration/synchronization, arbitrary generated code execution, complete Biomni A1/E1, offline local-LLM inference, token streaming and automatic updates are not implemented.
+- PDF annotation editing/writeback and Windows clipboard compatibility have not been established.

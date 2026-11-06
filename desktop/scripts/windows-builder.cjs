@@ -1,11 +1,9 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- electron-builder loads this CommonJS configuration. */
-const {existsSync} = require('node:fs');
 const {resolve} = require('node:path');
+const {validateWindowsRuntime} = require('./validate-windows-runtime.cjs');
 const desktop = resolve(__dirname, '..');
 const base = require('../package.json').build;
-if (!existsSync(resolve(desktop, 'vendor/literature-runtime/runtime-manifest.json'))) {
-  throw new Error('Native runtime is missing. Run scripts/prepare-windows-runtime.ps1 successfully first.');
-}
+validateWindowsRuntime(resolve(desktop, 'vendor/literature-runtime'), resolve(desktop, '../services/literature-agent/requirements.txt'));
 module.exports = {
   ...base,
   asarUnpack: ['python/**/*.py'],

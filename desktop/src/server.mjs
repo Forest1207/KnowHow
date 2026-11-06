@@ -7,15 +7,16 @@ import {openLocalStorage} from './storage.mjs';
 import {publicFetch} from './network.mjs';
 import {createLiteratureBridge} from './literature.mjs';
 import {externalURL} from './window-security.mjs';
+import {installPdfCompatibility} from './pdf-compat.mjs';
 
 const MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png'};
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-src https:; worker-src 'self'";
-const tokenMatches = (received, expected) => typeof received === 'string' && received.length === expected.length && timingSafeEqual(Buffer.from(received), Buffer.from(expected));
+const tokenMatches = (received, expected) => typeof received === 'string' && Buffer.byteLength(received) === Buffer.byteLength(expected) && timingSafeEqual(Buffer.from(received), Buffer.from(expected));
 let active = false;
-export async function startLocalServer({dataDir, buildDir, encryptionKey = '', python, serviceDir, fetchImpl = publicFetch, openExternal, keyStorage} = {}) {
+export async function startLocalServer({dataDir, buildDir, encryptionKey = '', python, serviceDir, fetchImpl = publicFetch, openExternal, keyStorage, browser} = {}) {
   if (active) throw Error('Only one local workspace may run in this process');
   active = true;
-  let storage, literature, server, previousFetch, environment;
+  let storage, literature, fulltext, server, previousFetch, environment;
   const secret = randomBytes(32).toString('hex');
   try {
     storage = openLocalStorage(resolve(dataDir), join(buildDir, 'migrations'));
@@ -29,12 +30,21 @@ export async function startLocalServer({dataDir, buildDir, encryptionKey = '', p
       if (url.origin === 'https://knowhow-literature.internal' && literature?.enabled) return literature.fetch(input, init);
       return fetchImpl(input, init);
     };
+    globalThis.fetch.validateDestination = base => {
+      if (typeof fetchImpl.validateDestination !== 'function') throw Object.assign(new TypeError('Secure destination validation unavailable'), {status: 503});
+      return fetchImpl.validateDestination(base);
+    };
+    installPdfCompatibility();
     const {handle} = await import(pathToFileURL(join(buildDir, 'api.mjs')).href + '?instance=' + randomBytes(8).toString('hex'));
+    const {createFulltextService} = await import(pathToFileURL(join(buildDir, 'fulltext.mjs')).href);
+    fulltext = await createFulltextService({storage, fetchImpl});
     const ui = await realpath(join(buildDir, 'ui'));
     const resetIds = async () => new Set((await storage.DB.prepare('SELECT id FROM desktop_provider_key_resets WHERE owner=?').bind('local-device').all()).results.map(row => row.id));
     const keyState = () => keyStorage?.getState?.()?.status || (environment.PKM_PROVIDER_ENCRYPTION_KEY ? 'available' : 'unavailable');
     let origin = '';
     server = createServer(async (incoming, outgoing) => {
+      const requestAbort = new AbortController();
+      outgoing.once('close', () => { if (!outgoing.writableFinished) requestAbort.abort(); });
       try {
         // Host validation blocks DNS rebinding. Every route, including assets,
         // also requires a launch capability injected only by the desktop shell.
@@ -55,6 +65,14 @@ export async function startLocalServer({dataDir, buildDir, encryptionKey = '', p
           body = Buffer.concat(chunks);
         }
         if (url.pathname === '/api/desktop/status' && incoming.method === 'GET') return finish(Response.json({mode: 'local', storage: 'sqlite', cloudSync: false, arbitraryCodeExecution: false, literatureAgent: {enabled: Boolean(literature?.enabled)}, persistentConversations: true, secureKeyStorage: Boolean(environment.PKM_PROVIDER_ENCRYPTION_KEY), keyStorageStatus: keyState(), providersNeedingKeys: (await resetIds()).size, offline: ['library', 'notes', 'attachments'], modelTraffic: 'configured_https_provider'}));
+        if (url.pathname === '/api/desktop/browser') {
+          if (!browser || !browser.snapshot()) return finish(Response.json({error: '应用内浏览器不可用'}, {status: 503}));
+          if (incoming.method === 'GET') return finish(Response.json(browser.snapshot()));
+          if (incoming.method !== 'POST' || body.length > 8192) return finish(new Response(null, {status: 400}));
+          let input; try { input = JSON.parse(body.toString('utf8')); } catch {}
+          try { return finish(Response.json(await browser.command(input))); }
+          catch { return finish(Response.json({error: '浏览器操作失败，请检查地址或重试'}, {status: 400})); }
+        }
         if (url.pathname === '/api/desktop/key-recovery') {
           if (incoming.method !== 'POST' || body.length > 1024) return finish(new Response(null, {status: 400}));
           let input; try { input = JSON.parse(body.toString('utf8')); } catch {}
@@ -85,6 +103,10 @@ export async function startLocalServer({dataDir, buildDir, encryptionKey = '', p
           if (value.value === null) await storage.DB.prepare('DELETE FROM desktop_preferences WHERE key=?').bind(value.key).run();
           else await storage.DB.prepare('INSERT INTO desktop_preferences VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(value.key, value.value).run();
           return finish(Response.json({saved: true}));
+        }
+        if (['/api/identifiers/attach', '/api/desktop/fulltext/cancel'].includes(url.pathname)) {
+          const response = await fulltext.handle(new Request(url, {method: incoming.method, headers, body, signal: requestAbort.signal}));
+          if (response) return finish(response);
         }
         if (url.pathname.startsWith('/api/')) {
           const reset = await resetIds();
@@ -129,11 +151,11 @@ export async function startLocalServer({dataDir, buildDir, encryptionKey = '', p
     return {origin, token: secret, async close() {
       if (closed) return; closed = true;
       server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
-      await literature?.close(); storage.close();
+      await fulltext?.close(); await literature?.close(); storage.close();
       globalThis.fetch = previousFetch; delete globalThis.__knowhowDesktopEnvironment; active = false;
     }};
   } catch (error) {
-    server?.close(); await literature?.close(); storage?.close();
+    server?.close(); await fulltext?.close(); await literature?.close(); storage?.close();
     if (previousFetch) globalThis.fetch = previousFetch;
     delete globalThis.__knowhowDesktopEnvironment; active = false; throw error;
   }
