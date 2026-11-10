@@ -1278,7 +1278,7 @@ function canvasAddNode(){if(busy||!state)return;const siblings=canvasChildren(ca
 function canvasAddFile(kind){if(busy||!state)return;const siblings=canvasChildren(canvasParent),index=siblings.length;topicEditor(null,false,canvasParent,{x:80+(index%4)*300,y:80+Math.floor(index/4)*190},kind)}
 function canvasDownload(name,text,type='text/plain'){const url=URL.createObjectURL(new Blob([text],{type:type+';charset=utf-8'})),a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove?.();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function canvasExportJSON(){const parent=state.topics.find(topic=>topic.id===canvasParent),topics=canvasChildren(canvasParent),positions=new Map();topics.forEach((topic,index)=>positions.set(topic.id,{x:Number.isFinite(topic.canvasX)?topic.canvasX:80+(index%4)*300,y:Number.isFinite(topic.canvasY)?topic.canvasY:80+Math.floor(index/4)*190}));const nodes=topics.map(topic=>({id:topic.id,type:'text',text:[topic.title,topic.field,topic.note].filter(Boolean).join('\n\n'),x:positions.get(topic.id).x,y:positions.get(topic.id).y,width:canvasWidth(topic),height:150}));for(const group of canvasGroups(canvasParent))nodes.push({id:group.id,type:'group',label:group.title,x:group.x,y:group.y,width:group.w,height:group.h});const ids=new Set(topics.map(topic=>topic.id)),edges=state.edges.filter(edge=>ids.has(edge.from)&&ids.has(edge.to)).map(edge=>({id:edge.id,fromNode:edge.from,toNode:edge.to,label:edge.label||edge.relation}));canvasDownload((parent?.title||'知识域')+'.canvas',JSON.stringify({nodes,edges},null,2),'application/json')}
-function canvasExportMarkdown(){const parent=state.topics.find(topic=>topic.id===canvasParent),topics=canvasChildren(canvasParent),lines=['# '+(parent?.title||'知识域'),''];const walk=(topic,level=2)=>{lines.push('#'.repeat(level)+' '+topic.title);if(topic.note)lines.push('',topic.note);lines.push('');for(const child of canvasChildren(topic.id))walk(child,Math.min(level+1,6))};topics.forEach(topic=>walk(topic));const related=state.edges.filter(edge=>topics.some(topic=>topic.id===edge.from)&&topics.some(topic=>topic.id===edge.to));if(related.length){lines.push('## 关系','');for(const edge of related)lines.push('- '+state.topics.find(topic=>topic.id===edge.from)?.title+' → '+(edge.label||edge.relation)+' → '+state.topics.find(topic=>topic.id===edge.to)?.title)}canvasDownload((parent?.title||'知识域')+'.md',lines.join('\n'),'text/markdown')}
+function canvasExportMarkdown(){const parent=state.topics.find(topic=>topic.id===canvasParent),topics=canvasChildren(canvasParent),lines=['# '+(parent?.title||'知识域'),''];if(parent?.note)lines.push(parent.note,'');const walk=(topic,level=2)=>{lines.push('#'.repeat(level)+' '+topic.title);if(topic.note)lines.push('',topic.note);lines.push('');for(const child of canvasChildren(topic.id))walk(child,Math.min(level+1,6))};topics.forEach(topic=>walk(topic));const related=state.edges.filter(edge=>topics.some(topic=>topic.id===edge.from)&&topics.some(topic=>topic.id===edge.to));if(related.length){lines.push('## 关系','');for(const edge of related)lines.push('- '+state.topics.find(topic=>topic.id===edge.from)?.title+' → '+(edge.label||edge.relation)+' → '+state.topics.find(topic=>topic.id===edge.to)?.title)}canvasDownload((parent?.title||'知识域')+'.md',lines.join('\n'),'text/markdown')}
 function canvasDeleteTopic(topic){
  if(busy||!state||!confirm('删除「'+topic.title+'」及其子节点？关联资料不会被删除。'))return;
  const {next,doomed}=canvasRemoveTopics([topic.id]);
@@ -1431,32 +1431,51 @@ function researchProcessSteps(process,live=false){
  return steps;
 }
 function researchLiveSteps(){return researchProcessSteps(researchLive,true)}
+function researchProcessQueries(queries){
+ const rows=(Array.isArray(queries)?queries:[]).filter(row=>row&&typeof row.name==='string'&&typeof row.query==='string'&&row.query.trim());if(!rows.length)return null;
+ const detail=el('details','research-source-step');detail.append(el('summary','','查询计划'));
+ for(const query of rows)detail.append(el('div','',query.name),el('p','research-source-query',query.query));return detail;
+}
 function researchProcessList(steps,citations=[]){
- const list=el('ol','research-process-list'),statuses={running:'进行中',waiting:'等待回执',done:'已完成',failed:'未完成',cancelled:'已取消',partial:'部分完成',unknown:'结果未确认',recorded:'已记录'};
- const active=steps.findLastIndex(step=>step.state==='running');
+ const list=el('ol','research-process-list'),statuses={running:'进行中',waiting:'等待回执',done:'已完成',failed:'未完成',cancelled:'已取消',partial:'部分完成',unknown:'结果未确认'};
+ const row=(label,text)=>{const item=el('li');item.append(el('strong','',label));if(text)item.append(el('p','',text));list.append(item);return item};
+ for(const step of steps){
+  const status=['model-','search','agent'].some(key=>step.key.startsWith(key))?statuses[step.state]||'':'';
+  const item=row(step.label,[status,step.summary].filter(Boolean).join(' · '));
+  const queries=researchProcessQueries(step.queries);if(queries)item.append(queries);
+  if(step.question)row('检索问题',step.question);
+  if(step.sources?.length){const sources=row('各来源结果','');for(const source of step.sources){const detail=el('details','research-source-step');detail.append(el('summary','',source.name+' · '+source.status+(source.count!==null?' · '+source.count+' 条记录':'')));if(source.query)detail.append(el('p','research-source-query',source.query));if(source.error)detail.append(el('p','research-source-error',source.error+(source.httpStatus!==null?' · HTTP '+source.httpStatus:'')));sources.append(detail)}}
+  if(step.tools?.length){const detail=el('details','research-source-step');detail.append(el('summary','','工具调用记录'));const tools=el('ul','research-process-tools');for(const tool of step.tools)tools.append(el('li','',tool.label+'（'+tool.name+'） · '+tool.count+' 次记录'));detail.append(tools);item.append(detail)}
+  if(step.key==='citations'){const sources=(Array.isArray(citations)?citations:[]).filter(c=>c&&typeof c.title==='string'&&typeof c.url==='string'&&safeURL(c.url));if(sources.length){const detail=el('details','research-source-step');detail.append(el('summary','','查看关联来源'));const links=el('ul','research-process-links');for(const source of sources){const entry=el('li');entry.append(webLink(source.title,source.url));links.append(entry)}detail.append(links);item.append(detail)}}
+ }
+ return list;
+}
+function researchProcessLiveList(steps){
+ const list=el('ol','research-live-list'),active=steps.findLastIndex(step=>step.state==='running');
+ const labels={done:'已完成',failed:'未完成',cancelled:'已取消',partial:'部分完成',unknown:'结果未确认',waiting:'等待回执'};
+ if(!steps.length)steps=[{label:'等待处理回执…',state:'waiting',summary:''}];
  steps.forEach((step,index)=>{
-  const item=el('li','research-process-item is-'+step.state+(index===active?' is-current':'')),mark=el('span','research-process-mark',step.state==='done'?'✓':['failed','partial','cancelled'].includes(step.state)?'!':'');mark.setAttribute('aria-hidden','true');
-  const head=el('div','research-process-heading');head.append(el('strong','',step.label),el('span','research-process-state',statuses[step.state]||statuses.unknown));item.append(mark,head);
-  if(step.summary)item.append(el('p','research-process-summary',step.summary));
-  if(step.question)item.append(el('p','research-process-question',step.question));
-  const disclosure=(label,cls='')=>{const detail=el('details','research-process-detail '+cls);detail.append(el('summary','',label));item.append(detail);return detail};
-  if(step.queries?.length){const detail=disclosure('查询计划','research-process-queries');for(const query of step.queries){detail.append(el('p','research-process-source-name',query.name),el('p','research-source-query',query.query))}}
-  for(const source of step.sources||[]){const detail=disclosure(source.name+' · '+source.status+(source.count!==null?' · '+source.count+' 条记录':''),'research-source-step');if(source.query)detail.append(el('p','research-source-query',source.query));if(source.error)detail.append(el('p','research-source-error',source.error+(source.httpStatus!==null?' · HTTP '+source.httpStatus:'')))}
-  if(step.tools?.length){const detail=disclosure('工具调用记录','research-process-tools'),tools=el('ul');for(const tool of step.tools)tools.append(el('li','',tool.label+'（'+tool.name+'） · '+tool.count+' 次记录'));detail.append(tools)}
-  if(step.key==='citations'){const sources=(Array.isArray(citations)?citations:[]).filter(c=>c&&typeof c.title==='string'&&typeof c.url==='string'&&safeURL(c.url));if(sources.length){const detail=disclosure('查看关联来源'),links=el('ul','research-process-links');for(const source of sources){const row=el('li');row.append(webLink(source.title,source.url));links.append(row)}detail.append(links)}}
-  list.append(item);
+  const state=step.state==='running'&&index!==active?'waiting':step.state,item=el('li','research-live-step is-'+state),mark=el('span','research-live-mark',state==='done'?'✓':['failed','partial','cancelled'].includes(state)?'!':state==='unknown'?'?':'');mark.setAttribute('aria-hidden','true');
+  const copy=el('div','research-live-copy');copy.append(el('span','',step.label+(labels[step.state]&&step.key?' · '+labels[step.state]:'')));
+  if(step.summary)copy.append(el('small','',step.summary));
+  const queries=researchProcessQueries(step.queries);if(queries)copy.append(queries);
+  if(step.sources?.length)copy.append(el('small','',step.sources.map(source=>source.name+' · '+source.status+(source.count!==null?' '+source.count+' 条记录':'')).join('；')));
+  item.append(mark,copy);list.append(item);
  });return list;
 }
 function researchProcessPanel(process,{live=false,citations=[],key=''}={}){
  const p=process?.version===1?process:null;if(!p&&!live)return null;
  const labels={running:'进行中',complete:'已完成',empty:'查询完成，无可用结果',partial:'部分完成',failed:'检索未完成',error:'未完成',interrupted:'已中断，结果未确认',unknown:'结果未确认',cancelled:'已取消'};
- const unknown=p?.search?.agentJob?.status==='unknown',status=unknown?'结果未确认':p?labels[p.status]||'状态未确认':'等待处理回执';
+ const jobStatus=p?.search?.agentJob?.status,status=jobStatus==='unknown'?'结果未确认':jobStatus==='failed'?'检索未完成':jobStatus==='cancelled'?'已取消':p?labels[p.status]||'状态未确认':'等待回执';
  const seconds=live&&researchLiveStarted>0?Math.max(0,Math.round((Date.now()-researchLiveStarted)/1000)):null;
  const duration=seconds!==null?'已用 '+seconds+' 秒':Number.isFinite(p?.durationMs)&&p.durationMs>=0?(p.durationMs/1000).toFixed(1)+' 秒':'';
- const box=researchStep('',live);box.classList.add('research-process','research-process-panel');if(live)box.classList.add('research-live');
- const head=box.querySelector('summary'),state=el('span','research-process-status',status);head.append(el('span','research-process-title','研究过程'),state);if(duration)head.append(el('span','research-process-duration',duration));
- if(live){state.setAttribute('role','status');state.setAttribute('aria-live','polite');state.setAttribute('aria-atomic','true')}
- const steps=researchProcessSteps(p,live),body=el('div','research-step-body');if(steps.length)body.append(researchProcessList(steps,citations));else body.append(el('p','research-process-empty',live?'等待处理回执…':'暂无可展示的过程记录。'));box.append(body);
+ const box=researchStep('',live);box.classList.add('research-process-panel',live?'research-live':'research-process');
+ const head=box.querySelector('summary');
+ if(live){head.classList.add('research-live-head');const state=el('span','',status==='进行中'?'处理中':status);state.setAttribute('role','status');state.setAttribute('aria-live','polite');state.setAttribute('aria-atomic','true');head.append(state);if(duration)head.append(el('span','',' · '+duration))}
+ else head.textContent='处理过程 · '+status+(duration?' · '+duration:'');
+ const steps=researchProcessSteps(p,live);
+ if(live)box.append(researchProcessLiveList(steps));
+ else{const body=el('div','research-step-body');if(steps.length)body.append(researchProcessList(steps,citations));else body.append(el('p','','暂无可展示的过程记录。'));box.append(body)}
  if(key){box.dataset.researchKey=key;head.id='research-process-'+key;box.querySelectorAll('details').forEach((detail,index)=>{detail.dataset.researchKey=key+':'+index;detail.querySelector('summary').id='research-process-'+key+':'+index})}
  return box;
 }

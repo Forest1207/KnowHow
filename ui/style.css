@@ -6465,41 +6465,16 @@ body[data-view=subscriptions] .sidebar-scroll{min-height:0;overflow-y:auto;flex:
 @keyframes research-live-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.research-live-step.is-running .research-live-mark{animation:none}}
 
-/* Public research receipts: restrained vertical process, separate from the answer. */
-.research-process-panel,.research-process-panel.research-live{--process-ink:#65748a;--process-line:#e9e7e1;--process-current:#2469ae;--process-bg:#fdfcf8;background:var(--process-bg);color:var(--process-ink);border:0;border-radius:0;padding:10px 12px;max-width:100%;min-width:0;font-size:13px}
-.research-process-panel>summary{display:flex;width:fit-content;max-width:100%;flex-wrap:wrap;gap:5px 10px;line-height:1.7;color:var(--process-ink);padding:0;font-size:12px}
-.research-process-panel>summary::before{display:none}
-.research-process-title{font-weight:500}
-.research-process-status,.research-process-duration{font-size:11px}
-.research-process-duration{font-variant-numeric:tabular-nums}
-.research-process-panel .research-step-body{border:0;margin:12px 0 0;padding:0}
-.research-process-panel .research-process-list{list-style:none;margin:0 0 0 5px;padding:0;border:0;gap:0;color:var(--process-ink)}
-.research-process-panel .research-process-item{position:relative;border-left:1px solid var(--process-line);margin:0;padding:0 0 18px 21px;min-width:0}
-.research-process-panel .research-process-item:last-child{padding-bottom:2px}
-.research-process-mark{position:absolute;left:-6px;top:6px;display:grid;place-items:center;width:11px;height:11px;border:1px solid var(--process-line);border-radius:50%;background:var(--process-bg);color:var(--process-ink);font-size:12px;line-height:1}
-.research-process-item.is-done>.research-process-mark{border:0;font-weight:400}
-.research-process-item.is-current>.research-process-mark{background:var(--process-current);border-color:var(--process-current);box-shadow:0 0 0 3px var(--process-bg);animation:research-process-pulse 1.8s ease-in-out infinite}
-.research-process-item.is-failed>.research-process-mark,.research-process-item.is-partial>.research-process-mark,.research-process-item.is-cancelled>.research-process-mark{border:0;color:#a57549}
-.research-process-heading{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;line-height:1.7}
-.research-process-heading>strong{font-weight:500;color:var(--process-ink);font-size:13px}
-.research-process-state{font-size:11px}
-.research-process-panel .research-process-list p{margin:5px 0 0;font-size:13px;line-height:1.8;overflow-wrap:anywhere}
-.research-process-question{white-space:pre-wrap}
-.research-process-panel .research-process-detail{margin-top:8px;min-width:0;line-height:1.8}
-.research-process-detail>summary{cursor:pointer;list-style:none;font-size:12px;overflow-wrap:anywhere}
-.research-process-detail>summary::-webkit-details-marker{display:none}
-.research-process-detail>summary::before{content:'›';display:inline-block;margin-right:7px;transition:transform .18s}
-.research-process-detail[open]>summary::before{transform:rotate(90deg)}
-.research-process-panel .research-source-query{font-family:inherit;font-size:12px!important;white-space:pre-wrap;margin:4px 0 10px 13px;padding:0 0 0 10px;border:0;border-left:1px solid var(--process-line);border-radius:0;background:transparent;color:var(--process-ink)}
-.research-process-panel .research-process-source-name{font-size:11px;margin-left:13px}
-.research-process-detail ul{padding-left:28px;margin:5px 0 0;list-style:square;font-size:12px}
-.research-process-detail li{padding:2px 0;overflow-wrap:anywhere}
-.research-process-links a{color:inherit;text-decoration:underline;text-underline-offset:3px}
-.research-process-panel .research-process-empty{margin:0 0 2px 5px;padding-left:20px;border-left:1px solid var(--process-line);line-height:1.8;font-size:13px}
-.research-process-panel>summary:focus-visible,.research-process-detail>summary:focus-visible,.research-process-links a:focus-visible{outline:2px solid var(--process-current);outline-offset:3px}
-.research-process-panel:not(.is-restored)[open]>.research-step-body{animation:research-process-reveal .18s ease-out}
-:root[data-theme=dark] .research-process-panel{--process-ink:#a6b5c9;--process-line:#42484f;--process-current:#86b6e9;--process-bg:#242629}
-@keyframes research-process-reveal{from{opacity:.4}to{opacity:1}}
-@keyframes research-process-pulse{0%,100%{opacity:1}50%{opacity:.55}}
-@media(prefers-reduced-motion:reduce){.research-process-panel:not(.is-restored)[open]>.research-step-body,.research-process-item.is-current>.research-process-mark{animation:none}.research-process-detail>summary::before{transition:none}}
-@media(max-width:760px){.research-process-panel,.research-process-panel.research-live{padding:9px 8px}.research-process-panel .research-process-item{padding-left:17px}.research-process-heading{gap:4px 8px}}
+/* Keep the original compact live card and saved-turn process disclosure. */
+.research-process-panel.research-live>summary{display:flex;flex-wrap:wrap;gap:0 4px;margin:0;font-size:14px;font-weight:600;line-height:1.7;color:var(--ink)}
+.research-process-panel.research-live[open]>summary{margin-bottom:8px}
+.research-process-panel.research-live>summary::before{display:none}
+.research-process-panel .research-live-copy{min-width:0;overflow-wrap:anywhere}
+.research-process-panel .research-live-copy>small{display:block;margin-top:2px;font-size:12px;font-weight:400;line-height:1.7;color:var(--muted)}
+.research-process-panel .research-live-step.is-waiting,.research-process-panel .research-live-step.is-unknown,.research-process-panel .research-live-step.is-recorded{color:var(--muted)}
+.research-process-panel .research-live-step.is-partial .research-live-mark,.research-process-panel .research-live-step.is-cancelled .research-live-mark{color:var(--danger);border-color:var(--danger)}
+.research-process-panel .research-process-tools,.research-process-panel .research-process-links{margin:6px 0;padding-left:20px;line-height:1.7;overflow-wrap:anywhere}
+.research-process-panel .research-process-links a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.research-process-panel summary:focus-visible,.research-process-panel a:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.research-process-panel.research-live{max-width:min(640px,100%);min-width:0}
+@media(prefers-reduced-motion:reduce){.research-process-panel>summary::after{transition:none}}
