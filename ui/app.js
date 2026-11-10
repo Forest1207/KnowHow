@@ -30,10 +30,11 @@ function clearMessages(){feedbackSequence++;globalThis.clearTimeout?.(feedbackTi
 function notify(t,error=false){clearMessages();if(!t)return;const sequence=feedbackSequence,e=$(error?'#error':'#notice');e.textContent=t;e.className='feedback-toast';e.setAttribute('popover','manual');e.setAttribute('aria-live',error?'assertive':'polite');const close=btn('',clearMessages,'feedback-close');close.setAttribute('aria-label','关闭提示');e.append(close);const host=document.querySelector('dialog[open]')||document.body;host.append(e);e.hidden=false;try{e.showPopover?.()}catch{}feedbackTimer=setTimeout(()=>{if(sequence===feedbackSequence)clearMessages()},error?6000:3000);feedbackTimer?.unref?.()}
 
 function lock(v){busy=v;document.querySelectorAll('button,input[type=file],#providerForm input,#providerForm select').forEach(b=>b.disabled=b.className==='feedback-close'?false:v||b.dataset.uiDisabled==='true');$('#connection').textContent=v?'正在与云端同步…':state?'已连接':'云端未连接'}
-let sessionUser=null,sessionExpired=false;
-function expireSession(){clearWebReader();globalThis.clearTimeout?.(noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();sessionExpired=true;const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
+let sessionUser=null,sessionExpired=false,sessionEpoch=0;
+function expireSession(){sessionEpoch++;clearWebReader();globalThis.clearTimeout?.(noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();sessionExpired=true;const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
 async function checkSession(){const d=await api('/api/session',{},true);if(!d.user?.id)throw Error('无法确认登录状态');if(sessionUser&&sessionUser.id!==d.user.id){expireSession();throw Error('登录账号已变化，请重新打开页面后继续')}sessionUser=d.user;sessionExpired=false;const banner=$('#sessionNotice');if(banner)banner.hidden=true;for(const [id,value] of [['accountName',d.user.displayName],['accountLabel',d.user.displayName],['accountEmail',d.user.email],['settingsAccountName',d.user.displayName],['settingsAccountEmail',d.user.email],['accountMethod',d.user.method==='password'?'邮箱和密码':'ChatGPT'],['accountRole',d.user.role==='owner'?'所有者':'成员']]){const node=$('#'+id);if(node)node.textContent=value||'—'}for(const id of ['openInvitations','ownerInvitationRow']){const node=$('#'+id);if(node)node.hidden=d.user.role!=='owner'}clearPendingInvite();return d.user}
-async function api(path,options={},sessionCheck=false){if(sessionExpired&&!sessionCheck)throw Error('登录已失效。请先复制未保存的内容，再重新登录。');let r;try{r=await fetch(path,{...options,credentials:'same-origin',redirect:'manual',headers:{...(options.body instanceof File?{}:{'Content-Type':'application/json'}),...options.headers,...(sessionUser?{'X-PKM-User':sessionUser.id}:{})}})}catch{throw Object.assign(Error(path==='/api/research/chat'?'本轮请求结果尚未确认，可能已产生费用。请先恢复对话，不要重复发送。':'无法连接云端。请检查网络后重试；当前操作没有保存。'),{uncertain:path==='/api/research/chat'})}if(r.status===401||r.type==='opaqueredirect'||(r.status>=300&&r.status<400)){expireSession();throw Error('登录已失效。请先复制未保存的内容，再重新登录。')}let d;try{d=await r.json()}catch{throw Error('云端返回了无法识别的响应；请刷新核实后重试。')}if(r.status===403&&d.code==='invitation_required'){expireSession();throw Error('此账户的访问权限已失效。请先复制未保存的内容，再重新登录。')}if(d.code==='account_changed'){expireSession();throw Error('登录账号已变化，请先复制未保存的内容，再重新打开页面。')}if(!r.ok&&/^\/api\/account\/link-(password|chatgpt)$/.test(path))throw Error(d.error||d.message||'关联未完成，请刷新登录方式后重试');if(r.status===409&&path==='/api/state')throw Object.assign(Error('云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'),{status:409});if(!r.ok&&path.startsWith('/api/research/'))throw Object.assign(Error(d.error||d.message||`请求失败（${r.status}）`),{status:r.status,code:d.code});if(!r.ok)throw Error(r.status===403?'当前账号无权访问，或请求被安全校验拒绝。':r.status===409?((path==='/api/search'||path==='/api/ai'||path==='/api/ai/template')?(d.error||d.message||'数据已更新，请刷新核实'):'云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'):d.error||d.message||`请求失败（${r.status}）`);return d}
+function sessionRequestCurrent(epoch,owner){return epoch===sessionEpoch&&(!owner||owner===sessionUser?.id)}
+async function api(path,options={},sessionCheck=false){if(sessionExpired&&!sessionCheck)throw Error('登录已失效。请先复制未保存的内容，再重新登录。');const epoch=sessionEpoch,owner=sessionUser?.id;let r;try{r=await fetch(path,{...options,credentials:'same-origin',redirect:'manual',headers:{...(options.body instanceof File?{}:{'Content-Type':'application/json'}),...options.headers,...(sessionUser?{'X-PKM-User':sessionUser.id}:{})}})}catch{throw Object.assign(Error(path==='/api/research/chat'?'本轮请求结果尚未确认，可能已产生费用。请先恢复对话，不要重复发送。':'无法连接云端。请检查网络后重试；当前操作没有保存。'),{uncertain:path==='/api/research/chat'})}if(!sessionRequestCurrent(epoch,owner))throw Error('登录已失效。请先复制未保存的内容，再重新登录。');if(r.status===401||r.type==='opaqueredirect'||(r.status>=300&&r.status<400)){expireSession();throw Error('登录已失效。请先复制未保存的内容，再重新登录。')}let d;try{d=await r.json()}catch{throw Error('云端返回了无法识别的响应；请刷新核实后重试。')}if(!sessionRequestCurrent(epoch,owner))throw Error('登录已失效。请先复制未保存的内容，再重新登录。');if(r.status===403&&d.code==='invitation_required'){expireSession();throw Error('此账户的访问权限已失效。请先复制未保存的内容，再重新登录。')}if(d.code==='account_changed'){expireSession();throw Error('登录账号已变化，请先复制未保存的内容，再重新打开页面。')}if(!r.ok&&/^\/api\/account\/link-(password|chatgpt)$/.test(path))throw Error(d.error||d.message||'关联未完成，请刷新登录方式后重试');if(r.status===409&&path==='/api/state')throw Object.assign(Error('云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'),{status:409});if(!r.ok&&path.startsWith('/api/research/'))throw Object.assign(Error(d.error||d.message||`请求失败（${r.status}）`),{status:r.status,code:d.code});if(!r.ok)throw Error(r.status===403?'当前账号无权访问，或请求被安全校验拒绝。':r.status===409?((path==='/api/search'||path==='/api/ai'||path==='/api/ai/template')?(d.error||d.message||'数据已更新，请刷新核实'):'云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'):d.error||d.message||`请求失败（${r.status}）`);return d}
 let libraryUndoStack=[],libraryRedoStack=[],libraryUndoBusy=false,libraryClipboard=null;
 let autoBulletin=null,autoBulletinBusy=false,autoBulletinSaveTimer=null;
 function autoBulletinKey(){return 'zhiyu-bulletin-auto-v1:'+(sessionUser?.id||'anonymous')}
@@ -267,7 +268,7 @@ async function undoLibraryChange(){
  libraryUndoStack.pop();libraryUndoBusy=true;
  try{
   const ok=await mutate(snapshot.state,'已撤销上一步');
-  if(ok){libraryRedoStack.push(current);if(libraryRedoStack.length>30)libraryRedoStack.shift();if(libraryUndoStack.length)libraryUndoStack.at(-1).afterRevision=revision}
+  if(ok){current.afterRevision=revision;libraryRedoStack.push(current);if(libraryRedoStack.length>30)libraryRedoStack.shift();if(libraryUndoStack.length)libraryUndoStack.at(-1).afterRevision=revision}
   return ok;
  }finally{libraryUndoBusy=false}
 }
@@ -275,11 +276,12 @@ async function redoLibraryChange(){
  if(busy||sessionExpired||!libraryRedoStack.length)return false;
  const snapshot=libraryRedoStack.at(-1);
  if(snapshot.owner!==sessionUser?.id){libraryRedoStack=[];notify('账号已变化，重做记录已清除',true);return false}
+ if(snapshot.afterRevision!==revision){libraryRedoStack=[];return false}
  const current={state:clone(state),revision,owner:sessionUser?.id};
  libraryRedoStack.pop();libraryUndoBusy=true;
  try{
   const ok=await mutate(snapshot.state,'已重做下一步');
-  if(ok){libraryUndoStack.push(current);if(libraryUndoStack.length>30)libraryUndoStack.shift();if(libraryRedoStack.length)libraryRedoStack.at(-1).afterRevision=revision}
+  if(ok){current.afterRevision=revision;libraryUndoStack.push(current);if(libraryUndoStack.length>30)libraryUndoStack.shift();if(libraryRedoStack.length)libraryRedoStack.at(-1).afterRevision=revision}
   return ok;
  }finally{libraryUndoBusy=false}
 }
@@ -552,12 +554,12 @@ async function saveNote(){
  const notes=state.notes||[],current=notes.find(n=>n.id===draft.id);
  if(!current&&!draft.isNew){draft.error='这篇笔记已在其他页面删除，正文仍保留在这里';draft.conflict=true;noteStatus();return false}
  if(current&&current.updatedAt!==draft.base.updatedAt){draft.error='这篇笔记已在其他页面修改，你的输入仍保留';draft.conflict=true;noteStatus();return false}
- const now=new Date().toISOString(),sent={id:draft.id,body:draft.body,createdAt:current?.createdAt||draft.base.createdAt||now,updatedAt:now},generation=draft.generation,owner=sessionUser?.id,next=clone(state);
+ const now=new Date().toISOString(),sent={id:draft.id,body:draft.body,createdAt:current?.createdAt||draft.base.createdAt||now,updatedAt:now},owner=sessionUser?.id,next=clone(state);
  next.notes=[sent,...(next.notes||[]).filter(n=>n.id!==draft.id)];
  noteSaving=true;lock(true);noteStatus();
- try{const d=await api('/api/state',{method:'PUT',body:JSON.stringify({state:next,revision})});if(sessionExpired||sessionUser?.id!==owner)return false;if(!d.state||d.revision===undefined)throw Error('保存响应不完整，请刷新核实');state=d.state;revision=d.revision;const saved=(state.notes||[]).find(n=>n.id===draft.id);if(!saved||saved.body!==sent.body)throw Error('保存已提交，读回不一致；请刷新核实');draft.base=clone(saved);draft.isNew=false;if(draft.generation===generation)draft.dirty=false;return true}
+ try{const d=await api('/api/state',{method:'PUT',body:JSON.stringify({state:next,revision})});if(sessionExpired||sessionUser?.id!==owner)return false;if(!d.state||d.revision===undefined)throw Error('保存响应不完整，请刷新核实');state=d.state;revision=d.revision;const saved=(state.notes||[]).find(n=>n.id===draft.id);if(!saved||saved.body!==sent.body)throw Error('保存已提交，读回不一致；请刷新核实');draft.base=clone(saved);draft.isNew=false;draft.dirty=draft.body!==saved.body;return true}
  catch(error){if(sessionExpired||sessionUser?.id!==owner)return false;draft.error=error.message||'保存失败，输入已保留';if(error.status===409){draft.needsRefresh=true;await refreshNoteConflict(draft,owner)}return false}
- finally{noteSaving=false;lock(false);if(noteDraft===draft){noteStatus();renderNoteList();if(draft.dirty&&!draft.error){globalThis.clearTimeout?.(noteTimer);noteTimer=setTimeout(()=>saveNote(),800)}}}
+ finally{noteSaving=false;lock(false);if(noteDraft===draft){noteStatus();renderNoteList();globalThis.clearTimeout?.(noteTimer);if(draft.dirty&&!draft.error&&!sessionExpired&&sessionUser?.id===owner)noteTimer=setTimeout(()=>saveNote(),800)}}
 }
 async function refreshNoteConflict(draft,owner=draft.owner){
  if(draft.refreshing||sessionExpired||sessionUser?.id!==owner||noteDraft!==draft)return false;draft.refreshing=true;
@@ -689,7 +691,7 @@ async function deleteNote(n){
  const next=clone(state);next.notes=(next.notes||[]).filter(x=>x.id!==n.id);
  if(!await mutate(next,'已删除笔记')&&draft){noteDraft=draft;activeNoteId=draft.id;render()}
 }
-async function flushNote(){if(!noteDraft)return true;globalThis.clearTimeout?.(noteTimer);if(noteDraft.error){notify('当前笔记未保存：'+noteDraft.error,true);return false}if(noteDraft.dirty&&!await saveNote()){if(noteDraft?.error)notify('当前笔记未保存：'+noteDraft.error,true);return !noteDraft?.dirty}return true}
+async function flushNote(){const draft=noteDraft;if(!draft)return true;globalThis.clearTimeout?.(noteTimer);if(draft.error){notify('当前笔记未保存：'+draft.error,true);return false}if(draft.dirty)await saveNote();if(draft.error)notify('当前笔记未保存：'+draft.error,true);return noteDraft===draft&&!draft.dirty&&!draft.error&&!sessionExpired&&draft.owner===sessionUser?.id}
 async function switchNote(id){if(id===noteDraft?.id){window.closeMobileSidebar?.();return}if(!await flushNote())return;const note=(state.notes||[]).find(n=>n.id===id);if(!note)return;openNoteDraft(note);noteSource=false;render()}
 async function newNote(){if(!state||sessionExpired)return;if(view!=='notes')view='notes';if(noteDraft?.isNew&&!noteDraft.dirty){noteDraft.active=0;render();return}if(!await flushNote())return;const now=new Date().toISOString();openNoteDraft({id:uid(),body:'',createdAt:now,updatedAt:now},true);noteDraft.active=0;noteSource=false;render()}
 function toggleNoteSource(){if(!noteDraft)return;if(noteSource){noteSource=false;openNoteDraftBlocks()}else{normalizeNoteBlocks(-1);noteDraft.blocks=[noteJoin(noteDraft.blocks)];noteSource=true}render()}

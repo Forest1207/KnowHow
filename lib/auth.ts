@@ -1,3 +1,4 @@
+import {readJsonBody} from './request-body.mjs';
 import { betterAuth } from 'better-auth/minimal';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { drizzle } from 'drizzle-orm/d1';
@@ -7,7 +8,7 @@ const responseHeaders={'Cache-Control':'no-store','X-Content-Type-Options':'nosn
 const json=(data:any,status=200)=>Response.json(data,{status,headers:responseHeaders});
 function fail(message:string,status=400):never{throw Object.assign(new Error(message),{status})}
 export function strictOrigin(r:Request){const u=new URL(r.url);if(r.headers.get('origin')!==u.origin||r.headers.get('sec-fetch-site')==='cross-site')fail('跨站请求已拒绝',403)}
-async function body(r:Request){if(!r.headers.get('content-type')?.startsWith('application/json'))fail('请求需要 JSON',415);if(Number(r.headers.get('content-length'))>8192)fail('请求过大',413);const t=await r.text();if(t.length>8192)fail('请求过大',413);try{const b=JSON.parse(t);if(!b||typeof b!=='object'||Array.isArray(b))fail('请求无效');return b}catch{fail('请求无效')}}
+async function body(r:Request){if(!r.headers.get('content-type')?.startsWith('application/json'))fail('请求需要 JSON',415);return readJsonBody(r,8192,{invalidJson:'请求无效',invalidObject:'请求无效'})}
 const email=(v:unknown)=>typeof v==='string'?v.trim().toLowerCase():'';
 const validEmail=(v:string)=>v.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 async function hash(v:string){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)))].map(x=>x.toString(16).padStart(2,'0')).join('')}

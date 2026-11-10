@@ -79,34 +79,45 @@ class JobStore:
         # The only retained request reference is in the live coroutine. Job
         # records never contain a request, model configuration or API key.
         payload = {'request': request, 'runner': runner}
-        job.task = asyncio.create_task(self._run(job, payload), name='literature-job')
-        # Also clear on pre-start cancellation, where coroutine finally never runs.
-        job.task.add_done_callback(lambda _task: payload.clear())
+        deadline = asyncio.get_running_loop().time() + request.budgetSeconds + self.timeout_reserve
+        job.task = asyncio.create_task(self._run(job, payload, deadline), name='literature-job')
+        job.task.add_done_callback(lambda task: self._release(job, task, payload))
         return self.view(key)
 
-    async def _run(self, job: Job, payload):
+    @staticmethod
+    def _finish(job: Job, status: str, *, result=None, error=None):
+        job.status, job.result, job.error = status, result, error
+        if job.finished_at is None:
+            job.finished_at = time.monotonic()
+
+    def _release(self, job: Job, task: asyncio.Task, payload):
+        # A task cancelled before its first step never enters _run's finally.
+        payload.clear()
+        if job.status == 'running' and task.cancelled():
+            self._finish(job, 'cancelled')
+        if job.task is task:
+            job.task = None
+
+    async def _run(self, job: Job, payload, deadline: float):
         def update_progress(value):
-            job.progress = {**value, 'sequence': (job.progress or {}).get('sequence', 0) + 1}
+            # Child tasks inherit the sink, but cannot update a terminal job.
+            if job.status == 'running' and job.task is not None and not job.task.cancelling():
+                job.progress = {**value, 'sequence': (job.progress or {}).get('sequence', 0) + 1}
         token = progress_sink.set(update_progress)
         try:
-            async with asyncio.timeout(payload['request'].budgetSeconds + self.timeout_reserve):
+            async with asyncio.timeout_at(deadline):
                 result = await payload['runner'](payload['request'])
-            job.result = result
-            job.status = 'completed'
+            self._finish(job, 'completed', result=result)
         except asyncio.CancelledError:
-            job.status = 'cancelled'
-            job.result = None
+            self._finish(job, 'cancelled')
         except TimeoutError:
-            job.status = 'failed'
-            job.error = 'job_timeout'
+            self._finish(job, 'failed', error='job_timeout')
         except Exception:
             # Do not retain an exception/traceback: its frames can hold credentials.
-            job.status = 'failed'
-            job.error = 'job_failed'
+            self._finish(job, 'failed', error='job_failed')
         finally:
             progress_sink.reset(token)
             payload.clear()
-            job.finished_at = time.monotonic()
             job.task = None
 
     def view(self, key: str) -> dict:
@@ -140,8 +151,7 @@ class JobStore:
                 if not task.done():
                     raise
             job.task = None
-        job.status, job.result, job.error = 'cancelled', None, None
-        job.finished_at = job.finished_at or time.monotonic()
+        self._finish(job, 'cancelled')
         return self.view(key)
 
     async def close(self):
