@@ -115,7 +115,7 @@
       $('#loginControls').hidden = false;
       setMode(inviteToken && config.passwordEnabled ? 'register' : 'login');
       if (config.chatgptSignedIn && !inviteToken && !config.bootstrapAvailable) message('此 ChatGPT 账户尚未获得邀请。请打开邀请链接，或联系邀请人。', false);
-      if (!config.passwordEnabled && !config.chatgptSignedIn) $('#loginTitle').textContent = '登录知域';
+      if (!config.passwordEnabled && !config.chatgptSignedIn) $('#loginTitle').textContent = '登录 KnowHow';
     } catch (error) { message(error.message); $('#retryLoginConfig').hidden = false; }
     finally { $('#loginLoading').hidden = true; setPending(false); }
   }
@@ -166,7 +166,7 @@
   };
   $('#bootstrapOwner').onclick = async () => {
     if (pending || !config?.bootstrapAvailable) return;
-    if (!confirm('将当前 ChatGPT 账户设为知域的所有者，并启用资料库与邀请管理？')) return;
+    if (!confirm('将当前 ChatGPT 账户设为 KnowHow 的所有者，并启用资料库与邀请管理？')) return;
     message(''); setPending(true);
     try { await request('/api/auth/sign-out', {}); await request('/api/owner/bootstrap', { confirmed: true }); await enterWorkspace(); }
     catch (error) { message(error.message, true, true); }
