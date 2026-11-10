@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {requestDeadline, fetchWithSignal, readResponseText, cancelResponse} from '../lib/response-lifecycle.mjs';
+import {requestDeadline, fetchWithSignal, readResponseText, readResponseBytes, cancelResponse} from '../lib/response-lifecycle.mjs';
 
 const encode = value => new TextEncoder().encode(value);
 const pending = () => new Promise(() => {});
@@ -98,4 +98,23 @@ test('abort between transport resolution and its consumer still cancels the rece
   transport.then(() => queueMicrotask(() => controller.abort()));
   await assert.rejects(fetchWithSignal(() => transport, 'https://unit.test', {signal: controller.signal}), {name: 'AbortError'});
   assert.equal(cancelled, 1);
+});
+
+
+test('bounded binary reader preserves every byte and exact byte limits', async () => {
+  const response = streamed([Uint8Array.of(0, 255), Uint8Array.of(128, 13)]);
+  assert.deepEqual(await readResponseBytes(response, {maxBytes: 4}), Uint8Array.of(0, 255, 128, 13));
+  assert.equal(response.body.locked, false);
+  assert.deepEqual(await readResponseBytes(new Response(null), {maxBytes: 0}), new Uint8Array());
+});
+
+test('strict text decoding fails on invalid UTF-8 without keeping a stream locked', async () => {
+  let cancelled = 0;
+  const response = streamed([Uint8Array.of(0xff), encode('unread')], {cancel: () => {cancelled++;}});
+  await assert.rejects(readResponseText(response, {maxBytes: 100, fatal: true}), {name: 'TypeError'});
+  assert.equal(cancelled, 1);
+  assert.equal(response.body.locked, false);
+  const incomplete = streamed([Uint8Array.of(0xe4, 0xb8)]);
+  await assert.rejects(readResponseText(incomplete, {maxBytes: 2, fatal: true}), {name: 'TypeError'});
+  assert.equal(incomplete.body.locked, false);
 });
