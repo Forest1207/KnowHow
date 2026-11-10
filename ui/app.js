@@ -1370,6 +1370,8 @@ let researchConversation=null,researchHistory=[],researchInitialized=false,resea
 let researchFollowupsOpen=true;
 let researchLive=null,researchLiveStarted=0;
 const researchProgressPolls=new Set();
+let researchObserver=null;
+const RESEARCH_OBSERVE_MS=4*60*1000,RESEARCH_PENDING_TTL_MS=10*60*1000;
 // Render only public execution receipts. Do not infer unseen stages or read model reasoning.
 function researchProcessState(value,live=false){
  if(['complete','completed','ok','success','empty'].includes(value))return 'done';
@@ -1460,20 +1462,84 @@ function researchProcessPanel(process,{live=false,citations=[],key=''}={}){
 }
 function researchLiveView(){return researchProcessPanel(researchLive,{live:true,key:'live:'+(researchRetry?.requestId||researchLiveStarted)})}
 async function pollResearchProgress(epoch,owner,requestId,id){
- const current=()=>researchPending&&researchCurrent(epoch,owner)&&researchRetry?.requestId===requestId;
+ const current=()=>researchPending&&researchRequestCurrent(epoch,owner,requestId,id);
  if(!current())return;
  const key=JSON.stringify([epoch,owner,requestId,id]);if(researchProgressPolls.has(key))return;
  researchProgressPolls.add(key);
- try{const result=await api('/api/research/conversations/'+encodeURIComponent(id));if(current()&&result.conversation?.pending?.requestId===requestId){researchLive=result.conversation.pending.process||null}}catch{}
+ try{const result=await api('/api/research/conversations/'+encodeURIComponent(id),{cache:'no-store',signal:AbortSignal.timeout(15000)});if(!current())return;if(adoptResearchResult(result,epoch,owner,requestId,id))return;if(result.conversation?.id===id&&result.conversation.pending?.requestId===requestId)researchLive=result.conversation.pending.process||null}catch{}
  finally{researchProgressPolls.delete(key)}
  if(current())researchRefresh();
+}
+function researchRequestCurrent(epoch,owner,requestId,id){
+ return researchCurrent(epoch,owner)&&(!researchConversation||researchConversation.id===id)
+  &&(researchRetry?.requestId||researchConversation?.pending?.requestId)===requestId;
+}
+function stopResearchObservation(){
+ const observer=researchObserver;researchObserver=null;
+ if(observer)clearTimeout(observer.timer);
+ // Stop local observation only. Never cancel or resubmit the existing job.
+}
+function adoptResearchResult(result,epoch,owner,requestId,id){
+ if(!researchRequestCurrent(epoch,owner,requestId,id))return false;
+ const conversation=result?.conversation,turn=Array.isArray(conversation?.turns)?conversation.turns.find(t=>t?.requestId===requestId):null;
+ if(conversation?.id!==id||!Array.isArray(conversation.turns)||conversation.pending||!turn||!['complete','error'].includes(turn.status))return false;
+ const retry=researchRetry;
+ if(turn.status!=='error'&&retry?.requestId===requestId&&researchQuestion.trim()===(retry.rawQuestion??retry.question)&&researchFile===(retry.file??null)){researchQuestion='';researchFile=null}
+ researchConversation=conversation;researchSetSession(result.session||null);researchPlan=result.plan||result.session?.plan||null;
+ researchHistory=[{id,title:conversation.title,updatedAt:conversation.updatedAt},...researchHistory.filter(c=>c.id!==id)];
+ // Recovery can finish while an attachment upload/provider change is pending.
+ // Only release the original research send's lock, never that unrelated work.
+ if(researchStage==='responding'){researchPending=false;researchStage=''}
+ researchLive=null;researchRetry=null;researchUncertainId='';researchError='';researchMode='auto';researchScrollToEnd=true;
+ stopResearchObservation();rememberResearchConversation();researchRefresh();return true;
+}
+function startResearchObservation(epoch,owner,requestId,id){
+ if(!researchRequestCurrent(epoch,owner,requestId,id))return;
+ if(researchObserver?.epoch===epoch&&researchObserver.owner===owner&&researchObserver.requestId===requestId&&researchObserver.id===id)return;
+ stopResearchObservation();
+ const observer={epoch,owner,requestId,id,deadline:Date.now()+RESEARCH_OBSERVE_MS,attempts:0,timer:null};researchObserver=observer;
+ observer.timer=setTimeout(()=>void observeResearchResult(observer),0);
+}
+async function observeResearchResult(observer){
+ const {epoch,owner,requestId,id}=observer;
+ const current=()=>researchObserver===observer&&researchRequestCurrent(epoch,owner,requestId,id);
+ if(!current()){if(researchObserver===observer)stopResearchObservation();return}
+ const paused=()=>{if(current()){stopResearchObservation();researchError='恢复已暂停';researchRefresh()}};
+ if(Date.now()>=observer.deadline){paused();return}
+ const options=()=>({cache:'no-store',signal:AbortSignal.timeout(Math.max(1,Math.min(15000,observer.deadline-Date.now())))});
+ try{
+  // A fresh revision is required for every recovery attempt. These reads never
+  // dispatch a search/model call, even when the original HTTP request was lost.
+  let result=await api('/api/research/conversations/'+encodeURIComponent(id),options());
+  if(!current())return;if(Date.now()>=observer.deadline){paused();return}
+  if(adoptResearchResult(result,epoch,owner,requestId,id))return;
+  const conversation=result.conversation;
+  if(conversation?.id!==id||!Array.isArray(conversation.turns)||conversation.pending?.requestId!==requestId){stopResearchObservation();researchError='对话状态已变化，请刷新结果';researchRefresh();return}
+  researchConversation=conversation;researchLive=conversation.pending.process||null;rememberResearchConversation();
+  if(!researchPending&&researchPendingIsStale()){
+   result=await api('/api/research/conversations/'+encodeURIComponent(id)+'/recover',{...options(),method:'POST',body:JSON.stringify({revision:conversation.revision,requestId})});
+   if(!current())return;if(Date.now()>=observer.deadline){paused();return}
+   if(adoptResearchResult(result,epoch,owner,requestId,id))return;
+   if(result.conversation?.id===id&&result.conversation.pending?.requestId===requestId){researchConversation=result.conversation;researchLive=result.conversation.pending.process||null}
+  }
+  researchError='';researchRefresh();
+ }catch{
+  // A lost/contended recovery response is safe to observe again. Its next step
+  // is another conversation GET, never another /chat or sidecar submission.
+ }finally{
+  if(current()){
+   if(Date.now()>=observer.deadline)paused();
+   else{const delay=Math.min(15000,3000*2**Math.min(observer.attempts++,3));observer.timer=setTimeout(()=>void observeResearchResult(observer),Math.min(delay,observer.deadline-Date.now()))}
+  }
+  else if(researchObserver===observer)stopResearchObservation();
+ }
 }
 function researchBulbIcon(){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('class','research-followups-icon');svg.setAttribute('aria-hidden','true');const path=document.createElementNS(ns,'path');path.setAttribute('d','M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z');svg.append(path);return svg}
 const researchSourceNames={pubmed:'PubMed',europepmc:'Europe PMC',arxiv:'arXiv',crossref:'Crossref',openalex:'OpenAlex'};
 function researchStorageKey(){return 'knowhow-research-conversation-v1:'+String(sessionUser?.id||'')}
 function rememberResearchConversation(){if(!sessionUser?.id)return;try{if(researchUncertainId||researchConversation?.id)localStorage.setItem(researchStorageKey(),researchUncertainId||researchConversation.id);else localStorage.removeItem(researchStorageKey())}catch{}}
 function researchCurrent(epoch,owner){return epoch===researchEpoch&&!sessionExpired&&owner===sessionUser?.id}
-function resetResearch(){researchProgressPolls.clear();researchLive=null;researchLiveStarted=0;researchEpoch++;researchProviderLoad++;researchQuestion='';researchPlan=null;researchSession=null;researchSelection.clear();researchTypes={};researchPending=false;researchError='';researchTopic='';researchCollection='';researchRelation='补充';researchConsent=false;researchStage='';researchFile=null;researchMenu='';researchProviders=null;researchProviderLoading=false;researchConversation=null;researchHistory=[];researchInitialized=false;researchLoading=false;researchMode='auto';researchFocus.clear();researchRetry=null;researchUncertainId='';researchPapersOpen=false;researchScrollToEnd=false;researchOwner=sessionUser?.id||null;$('#researchHistoryPanel')?.replaceChildren();$('#researchThread')?.replaceChildren();$('#researchForm')?.replaceChildren();$('#researchResults')?.replaceChildren();$('#researchPlan')?.replaceChildren()}
+function resetResearch(){stopResearchObservation();researchProgressPolls.clear();researchLive=null;researchLiveStarted=0;researchEpoch++;researchProviderLoad++;researchQuestion='';researchPlan=null;researchSession=null;researchSelection.clear();researchTypes={};researchPending=false;researchError='';researchTopic='';researchCollection='';researchRelation='补充';researchConsent=false;researchStage='';researchFile=null;researchMenu='';researchProviders=null;researchProviderLoading=false;researchConversation=null;researchHistory=[];researchInitialized=false;researchLoading=false;researchMode='auto';researchFocus.clear();researchRetry=null;researchUncertainId='';researchPapersOpen=false;researchScrollToEnd=false;researchOwner=sessionUser?.id||null;$('#researchHistoryPanel')?.replaceChildren();$('#researchThread')?.replaceChildren();$('#researchForm')?.replaceChildren();$('#researchResults')?.replaceChildren();$('#researchPlan')?.replaceChildren()}
 function researchRefresh(){
  if(view!=='subscriptions')return;
  const scroller=$('#researchScroll'),paperScroll=$('#researchPapers'),scroll=scroller?.scrollTop||0,paperTop=paperScroll?.scrollTop||0,expanded=new Map([...document.querySelectorAll('[data-research-key]')].map(node=>[node.dataset.researchKey,node.open]));
@@ -1485,7 +1551,7 @@ function researchRefresh(){
  if(focusId){const next=document.getElementById(focusId);if(next&&!next.disabled){next.focus({preventScroll:true});if(typeof selection==='number')next.setSelectionRange?.(selection,selection)}}
 }
 function researchSetSession(session){if(researchSession?.id!==session?.id){researchSelection.clear();researchTypes={};researchFocus.clear();researchConsent=false}researchSession=session}
-function newResearchConversation(){if(researchPending||researchLoading)return;researchEpoch++;researchConversation=null;researchSetSession(null);researchPapersOpen=false;researchPlan=null;researchError='';researchQuestion='';researchFile=null;researchMode='auto';researchRetry=null;researchUncertainId='';rememberResearchConversation();researchRefresh()}
+function newResearchConversation(){if(researchPending||researchLoading)return;stopResearchObservation();researchEpoch++;researchConversation=null;researchSetSession(null);researchPapersOpen=false;researchPlan=null;researchError='';researchQuestion='';researchFile=null;researchMode='auto';researchRetry=null;researchUncertainId='';rememberResearchConversation();researchRefresh()}
 function researchFromTopic(topic){if(researchPending||researchLoading)return;if(researchOwner!==(sessionUser?.id||null))resetResearch();newResearchConversation();researchInitialized=true;researchQuestion=topic.question||topic.title;researchTopic=topic.id;$('#editor')?.close();view='subscriptions';render()}
 function subscriptions(p){renderResearch(p)}
 function researchField(parent,label,tag,value,id){const wrapper=el('label','research-field',label),input=el(tag);input.value=value??'';input.id=id;input.setAttribute('aria-label',label);wrapper.append(input);parent.append(wrapper);return input}
@@ -1574,7 +1640,7 @@ function renderResearch(p){
  for(const turn of researchConversation?.turns||[])thread.append(researchTurnView(turn));
  if(researchPending&&researchStage==='responding')thread.append(researchBubble(researchRetry?.question||researchQuestion,researchFile?.name||''));
  if(researchPending&&researchStage==='responding')thread.append(researchLiveView());else if(researchPending||researchLoading){const status=el('p','research-status',researchLoading?'正在恢复对话…':researchStage==='reading'?'正在提取附件文字…':researchStage==='importing'?'正在入库…':researchMode==='search'?'正在检索并整理文献…':'正在回复…');status.setAttribute('role','status');status.setAttribute('aria-live','polite');thread.append(status)}
- if(researchConversation?.pending&&!researchPending){const pending=el('div');const refreshPending=btn('刷新结果',()=>void restoreResearchConversation(researchConversation.id),'outline');refreshPending.disabled=researchLoading;pending.append(el('p','hint','正在处理上一条消息'),refreshPending);if(researchPendingIsStale()){const recover=btn('恢复结果',()=>void recoverResearchPending(),'outline');recover.disabled=researchLoading;pending.append(recover)}thread.append(pending)}
+ if(researchConversation?.pending&&!researchPending){const pending=el('div');const refreshPending=btn('刷新结果',()=>void restoreResearchConversation(researchConversation.id),'outline');refreshPending.disabled=researchLoading;pending.append(el('p','hint',researchObserver?'正在恢复结果…':'正在处理上一条消息'),refreshPending);if(researchObserver&&researchConversation.pending.process)pending.append(researchProcessPanel(researchConversation.pending.process,{live:true,key:'pending:'+researchConversation.pending.requestId}));if(researchPendingIsStale()){const recover=btn('恢复结果',()=>void recoverResearchPending(),'outline');recover.disabled=researchLoading||Boolean(researchObserver);pending.append(recover)}thread.append(pending)}
  if(researchError){const error=el('div','research-error');error.setAttribute('role','alert');error.append(el('p','',researchError));const settings=btn('管理 AI 服务',()=>window.openSettingsPanel?.('ai'),'text-btn');error.append(settings);if(researchUncertainId||researchConversation?.id)error.append(btn('刷新结果',()=>void restoreResearchConversation(researchUncertainId||researchConversation.id),'text-btn'));thread.append(error)}
  scroll.append(thread);workspace.append(scroll);
  if(researchSession&&researchPapersOpen){const papers=el('aside','research-papers');papers.id='researchPapers';papers.tabIndex=-1;papers.setAttribute('aria-label','本次文献');const paperHead=el('div','research-papers-head'),close=btn('×',()=>{researchPapersOpen=false;researchRefresh()},'icon-button');close.setAttribute('aria-label','关闭文献面板');paperHead.append(el('strong','',`文献 · ${researchSession.candidates?.length||0} 篇`),close);papers.append(paperHead);renderResearchResults(papers);papers.querySelectorAll('details').forEach((node,index)=>node.dataset.researchKey='papers:'+researchSession.id+':'+index);workspace.append(papers)}
@@ -1596,17 +1662,59 @@ function renderResearch(p){
  if(!researchInitialized&&!sessionExpired){researchInitialized=true;void loadResearchHistory(true)}
 }
 async function loadResearchHistory(restore=false){if(researchLoading||researchPending||sessionExpired)return;const epoch=researchEpoch,owner=sessionUser?.id;researchLoading=true;researchRefresh();let saved='';try{const result=await api('/api/research/conversations',{cache:'no-store'});if(!researchCurrent(epoch,owner))return;if(!Array.isArray(result.conversations))throw Error('对话列表响应不完整');researchHistory=result.conversations;if(restore&&!researchConversation){try{saved=localStorage.getItem(researchStorageKey())||''}catch{}}}catch(error){if(researchCurrent(epoch,owner))researchError='读取历史失败：'+error.message}finally{if(researchCurrent(epoch,owner)){researchLoading=false;researchRefresh()}}if(saved&&researchCurrent(epoch,owner))await restoreResearchConversation(saved)}
-async function restoreResearchConversation(id){if(researchPending||researchLoading||sessionExpired)return;const epoch=++researchEpoch,owner=sessionUser?.id,keepDraft=id===researchUncertainId||id===researchConversation?.id;researchLoading=true;researchError='';researchRefresh();try{const result=await api('/api/research/conversations/'+encodeURIComponent(id),{cache:'no-store'});if(!researchCurrent(epoch,owner))return;if(!result.conversation?.id||!Array.isArray(result.conversation.turns))throw Error('对话响应不完整');if(!keepDraft){researchQuestion='';researchFile=null;researchFocus.clear()}researchConversation=result.conversation;researchMode='auto';researchSetSession(result.session||null);researchPlan=result.session?.plan||null;researchScrollToEnd=true;const recovered=researchRetry&&result.conversation.turns.find(t=>t.requestId===researchRetry.requestId);if(recovered&&recovered.status!=='error'){researchQuestion='';researchFile=null}researchRetry=null;researchUncertainId='';rememberResearchConversation()}catch(error){if(researchCurrent(epoch,owner)){researchError='无法恢复对话：'+error.message+'。可新建对话继续。';if(error.status===404){researchUncertainId='';researchRetry=null;if(researchConversation?.id===id){researchConversation=null;researchSetSession(null);researchPlan=null}rememberResearchConversation()}}}finally{if(researchCurrent(epoch,owner)){researchLoading=false;researchRefresh()}}}
-function researchPendingIsStale(){const pending=researchConversation?.pending;if(/^[a-f0-9]{64}$/.test(pending?.process?.search?.agentJob?.jobId||''))return true;const started=pending?.startedAt;const time=typeof started==='number'?started:Date.parse(started);return Number.isFinite(time)&&Date.now()-time>=5*60*1000}
-async function recoverResearchPending(){if(researchPending||researchLoading||sessionExpired||!researchPendingIsStale())return;const epoch=researchEpoch,owner=sessionUser?.id,conversation=researchConversation;researchLoading=true;researchError='';researchRefresh();try{const result=await api('/api/research/conversations/'+encodeURIComponent(conversation.id)+'/recover',{method:'POST',body:JSON.stringify({revision:conversation.revision,requestId:conversation.pending.requestId})});if(!researchCurrent(epoch,owner))return;if(!result.conversation?.id||!Array.isArray(result.conversation.turns))throw Error('恢复响应不完整，请重新读取对话确认');researchConversation=result.conversation;researchSetSession(result.session||null);researchPlan=result.plan||result.session?.plan||null;researchRetry=null;researchUncertainId='';rememberResearchConversation()}catch(error){if(researchCurrent(epoch,owner))researchError='恢复结果尚未确认：'+error.message+' 请重新读取对话。'}finally{if(researchCurrent(epoch,owner)){researchLoading=false;researchRefresh()}}}
+async function restoreResearchConversation(id){
+ if(researchPending||researchLoading||sessionExpired)return;
+ stopResearchObservation();const epoch=++researchEpoch,owner=sessionUser?.id,keepDraft=id===researchUncertainId||id===researchConversation?.id;
+ researchLoading=true;researchError='';researchRefresh();let restored=false;
+ try{
+  const result=await api('/api/research/conversations/'+encodeURIComponent(id),{cache:'no-store'});
+  if(!researchCurrent(epoch,owner))return;if(result.conversation?.id!==id||!Array.isArray(result.conversation.turns))throw Error('对话响应不完整');
+  if(!keepDraft){researchQuestion='';researchFile=null;researchFocus.clear()}
+  researchConversation=result.conversation;researchMode='auto';researchSetSession(result.session||null);researchPlan=result.session?.plan||null;researchScrollToEnd=true;
+  const retry=researchRetry,recovered=retry&&result.conversation.turns.find(t=>t.requestId===retry.requestId);
+  if(recovered&&recovered.status!=='error'&&researchQuestion.trim()===(retry.rawQuestion??retry.question)&&researchFile===(retry.file??null)){researchQuestion='';researchFile=null}
+  if(retry?.requestId!==result.conversation.pending?.requestId)researchRetry=null;
+  researchUncertainId='';rememberResearchConversation();restored=true;
+ }catch(error){if(researchCurrent(epoch,owner)){researchError='无法恢复对话：'+error.message+'。可新建对话继续。';if(error.status===404){researchUncertainId='';researchRetry=null;if(researchConversation?.id===id){researchConversation=null;researchSetSession(null);researchPlan=null}rememberResearchConversation()}}}
+ finally{if(researchCurrent(epoch,owner)){researchLoading=false;if(restored&&researchConversation?.pending)startResearchObservation(epoch,owner,researchConversation.pending.requestId,id);researchRefresh()}}
+}
+function researchPendingIsStale(){const pending=researchConversation?.pending;if(/^[a-f0-9]{64}$/.test(pending?.process?.search?.agentJob?.jobId||''))return true;const started=pending?.startedAt;const time=typeof started==='number'?started:Date.parse(started);return Number.isFinite(time)&&Date.now()-time>=RESEARCH_PENDING_TTL_MS}
+async function recoverResearchPending(){
+ if(researchPending||researchLoading||researchObserver||sessionExpired||!researchPendingIsStale())return;
+ const epoch=researchEpoch,owner=sessionUser?.id,conversation=researchConversation,requestId=conversation.pending.requestId,id=conversation.id;
+ researchLoading=true;researchError='';researchRefresh();let waiting=false;
+ try{
+  const result=await api('/api/research/conversations/'+encodeURIComponent(id)+'/recover',{method:'POST',signal:AbortSignal.timeout(20000),body:JSON.stringify({revision:conversation.revision,requestId})});
+  if(!researchRequestCurrent(epoch,owner,requestId,id))return;
+  if(adoptResearchResult(result,epoch,owner,requestId,id))return;
+  if(result.conversation?.id!==id||!Array.isArray(result.conversation.turns)||result.conversation.pending?.requestId!==requestId)throw Error('恢复响应不完整，请重新读取对话确认');
+  researchConversation=result.conversation;researchLive=result.conversation.pending.process||null;researchUncertainId='';rememberResearchConversation();waiting=true;
+ }catch(error){if(researchRequestCurrent(epoch,owner,requestId,id)){researchError='恢复结果尚未确认：'+error.message+' 请重新读取对话。';waiting=true}}
+ finally{if(researchCurrent(epoch,owner)){researchLoading=false;if(waiting)startResearchObservation(epoch,owner,requestId,id);researchRefresh()}}
+}
 async function loadResearchProviders(){const n=++researchProviderLoad,epoch=researchEpoch,owner=sessionUser?.id;researchProviderLoading=true;try{const config=await readProviderConfig();if(n!==researchProviderLoad||!researchCurrent(epoch,owner))return;researchProviders=config.secureStorage?config.providers:[]}catch{if(n===researchProviderLoad&&researchCurrent(epoch,owner))researchProviders=[]}finally{if(n===researchProviderLoad){researchProviderLoading=false;researchRefresh()}}}
 async function switchResearchProvider(p){researchMenu='';if(p.active||researchPending||researchLoading){researchRefresh();return}const epoch=researchEpoch,owner=sessionUser?.id;researchPending=true;researchRefresh();try{await api('/api/providers/activate',{method:'POST',body:JSON.stringify({id:p.id})});if(!researchCurrent(epoch,owner))return;researchProviders=null;await loadResearchProviders()}catch(e){if(researchCurrent(epoch,owner))notify(e.message,true)}finally{if(researchCurrent(epoch,owner)){researchPending=false;researchRefresh()}}}
 async function attachResearchFile(file){if(researchPending||researchLoading||sessionExpired)return;if(file.size>20*1024*1024){notify('文件超过 20 MB',true);return}const epoch=researchEpoch,owner=sessionUser?.id;researchPending=true;researchStage='reading';researchRefresh();try{const result=await api('/api/research/file-text',{method:'POST',body:file,headers:{'X-Filename':encodeURIComponent(file.name),'Content-Type':'application/octet-stream'}});if(!researchCurrent(epoch,owner))return;if(!result?.text)throw Error('文件中没有可提取的文字');researchFile={name:result.name||file.name,text:result.text}}catch(e){if(researchCurrent(epoch,owner))notify(e.message,true)}finally{if(researchCurrent(epoch,owner)){researchPending=false;researchStage='';researchRefresh()}}}
 async function aiResearchSearch(){if(researchPending||researchLoading||busy||sessionExpired)return;if(!researchQuestion.trim()&&!researchFile){researchError='请先输入消息';researchRefresh();return}if(researchUncertainId){researchError='请先刷新本轮结果';researchRefresh();return}if(researchConversation?.pending){researchError='上一条消息仍在处理';researchRefresh();return}
  const epoch=researchEpoch,owner=sessionUser?.id,file=researchFile,question=researchQuestion.trim()||(file?'请介绍附件中的研究问题，并建议相关文献方向。':'');const provider=researchProviders?.find(p=>p.active&&p.hasKey);if(!provider){researchError='请先选择模型';researchRefresh();return}
- const payload={question,mode:researchMode,candidateIds:[...researchFocus].slice(0,8),confirmed:true,...providerSnapshot(provider),...(researchConversation?{conversationId:researchConversation.id,revision:researchConversation.revision}:{}),...(file?{context:file.text,fileName:file.name}:{})};const fingerprint=JSON.stringify(payload);const requestId=researchRetry?.fingerprint===fingerprint?researchRetry.requestId:crypto.randomUUID();researchRetry={fingerprint,requestId,question};try{localStorage.setItem(researchStorageKey(),researchConversation?.id||'chat-'+requestId)}catch{}researchPending=true;researchError='';researchStage='responding';researchMenu='';researchScrollToEnd=true;researchLive=null;researchLiveStarted=Date.now();researchRefresh();
- const liveId=researchConversation?.id||'chat-'+requestId,liveTimer=setInterval(()=>void pollResearchProgress(epoch,owner,requestId,liveId),2500);
- try{const result=await api('/api/research/chat',{method:'POST',body:JSON.stringify({...payload,requestId})});if(!researchCurrent(epoch,owner))return;if(!result.conversation?.id||!Array.isArray(result.conversation.turns)||!result.turn)throw Error('对话响应不完整，请重新读取后再发送');researchConversation=result.conversation;researchSetSession(result.session||null);researchPlan=result.plan||result.session?.plan||null;rememberResearchConversation();researchHistory=[{id:researchConversation.id,title:researchConversation.title,updatedAt:researchConversation.updatedAt},...researchHistory.filter(c=>c.id!==researchConversation.id)];researchRetry=null;researchUncertainId='';if(result.turn.status!=='error'){researchQuestion='';researchMode='auto';researchFile=null;researchRetry=null}else researchError=''}catch(error){if(researchCurrent(epoch,owner)){if(!error.status||error.status>=500){researchUncertainId=researchConversation?.id||'chat-'+requestId;rememberResearchConversation();researchError='连接中断，请刷新本轮结果'}else{researchRetry=null;researchError=error.message}}}finally{clearInterval(liveTimer);if(researchCurrent(epoch,owner)){researchLive=null;researchPending=false;researchStage='';researchScrollToEnd=true;researchRefresh()}}
+ const payload={question,mode:researchMode,candidateIds:[...researchFocus].slice(0,8),confirmed:true,...providerSnapshot(provider),...(researchConversation?{conversationId:researchConversation.id,revision:researchConversation.revision}:{}),...(file?{context:file.text,fileName:file.name}:{})};const fingerprint=JSON.stringify(payload);const requestId=researchRetry?.fingerprint===fingerprint?researchRetry.requestId:crypto.randomUUID();researchRetry={fingerprint,requestId,question,rawQuestion:researchQuestion.trim(),file};try{localStorage.setItem(researchStorageKey(),researchConversation?.id||'chat-'+requestId)}catch{}stopResearchObservation();researchPending=true;researchError='';researchStage='responding';researchMenu='';researchScrollToEnd=true;researchLive=null;researchLiveStarted=Date.now();researchRefresh();
+ const liveId=researchConversation?.id||'chat-'+requestId,liveTimer=setInterval(()=>{if(!researchPending||!researchRequestCurrent(epoch,owner,requestId,liveId)){clearInterval(liveTimer);return}void pollResearchProgress(epoch,owner,requestId,liveId)},2500);
+ let knownFailure=false;
+ try{
+  const result=await api('/api/research/chat',{method:'POST',body:JSON.stringify({...payload,requestId})});
+  if(!researchRequestCurrent(epoch,owner,requestId,liveId))return;
+  if(!adoptResearchResult(result,epoch,owner,requestId,liveId))throw Error('对话响应不完整，请重新读取后再发送');
+ }catch(error){if(researchRequestCurrent(epoch,owner,requestId,liveId)){if(!error.status||error.status>=500||[408,409].includes(error.status)){researchUncertainId=liveId;rememberResearchConversation();researchError='连接中断，正在恢复结果…'}else{knownFailure=true;researchError=error.message}}}
+ finally{
+  clearInterval(liveTimer);
+  // A polling response may already have completed this turn and enabled the
+  // next one. The older POST must not clear that newer turn's state or timer.
+  if(researchRequestCurrent(epoch,owner,requestId,liveId)){
+   researchLive=null;researchPending=false;researchStage='';researchScrollToEnd=true;
+   if(knownFailure)researchRetry=null;else if(researchUncertainId===liveId)startResearchObservation(epoch,owner,requestId,liveId);
+   researchRefresh();
+  }
+ }
 }
 function renderResearchPlan(p){
  const step=researchStep((researchPlan.method==='ai_assisted'?'已生成检索策略':'已制定检索计划')+` · ${(researchPlan.blocks||[]).length} 个概念`);step.id='researchPlan';const body=el('div','research-step-body');
