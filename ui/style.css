@@ -6478,3 +6478,42 @@ body[data-view=subscriptions] .sidebar-scroll{min-height:0;overflow-y:auto;flex:
 .research-process-panel summary:focus-visible,.research-process-panel a:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 .research-process-panel.research-live{max-width:min(640px,100%);min-width:0}
 @media(prefers-reduced-motion:reduce){.research-process-panel>summary::after{transition:none}}
+
+/* Canvas interaction surfaces share the viewport's world coordinates. */
+.canvas-scene{width:1px;height:1px;overflow:visible}
+.canvas-viewport.space-pan,.canvas-viewport.space-pan *{cursor:grab!important}
+.canvas-viewport.is-panning,.canvas-viewport.is-panning *{cursor:grabbing!important}
+.canvas-viewport.is-connecting,.canvas-viewport.is-connecting *{cursor:crosshair!important}
+.canvas-node{box-sizing:border-box;cursor:grab;touch-action:none}
+.canvas-node.editing{cursor:auto}
+.canvas-node.connection-target{outline:3px solid var(--accent);outline-offset:5px}
+.canvas-edge-label{paint-order:stroke fill;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round;pointer-events:all;cursor:pointer}
+.canvas-edge-hit{stroke-width:16px}
+.canvas-edge{pointer-events:none}
+.canvas-edge-preview{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:6 4;pointer-events:none}
+.canvas-port{position:absolute;z-index:4;width:13px;height:13px;min-width:0;padding:0;border:2px solid var(--accent);border-radius:50%;background:var(--bg);opacity:0;cursor:crosshair;touch-action:none;transition:opacity .12s}
+.canvas-port-left{left:-7px;top:calc(50% - 6px)}
+.canvas-port-right{right:-7px;top:calc(50% - 6px)}
+.canvas-port-top{top:-7px;left:calc(50% - 6px)}
+.canvas-port-bottom{bottom:-7px;left:calc(50% - 6px)}
+.canvas-node:hover .canvas-port,.canvas-node.selected .canvas-port,.canvas-node:focus-within .canvas-port,.canvas-port:focus-visible{opacity:1}
+.canvas-node.editing .canvas-port{display:none}
+.canvas-port:focus-visible{outline:2px solid var(--text);outline-offset:3px}
+.canvas-resize:focus-visible,.canvas-group-resize:focus-visible{outline:2px solid var(--accent);outline-offset:3px;opacity:1}
+.canvas-inline-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;font-size:11px}
+.canvas-inline-status{margin-right:auto;color:var(--muted)}
+.canvas-inline-actions .text-btn{padding:3px 6px;font-size:11px}
+.canvas-selection-status{color:var(--muted);font-size:12px;white-space:nowrap}
+.canvas-zoom-status{padding:4px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer}
+.canvas-minimap{width:176px;height:112px;padding:0;box-sizing:border-box;touch-action:none}
+.canvas-mini-group,.canvas-mini-node,.canvas-mini-viewport{box-sizing:border-box;pointer-events:none}
+.canvas-mini-viewport{position:absolute;z-index:2;border:1.5px solid var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent);border-radius:2px}
+.canvas-empty-overlay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:max-content;max-width:90%;padding:24px;border:0;background:var(--bg);cursor:default}
+.canvas-node-tools[hidden],.canvas-minimap[hidden],.canvas-hint[hidden]{display:none}
+@media(pointer:coarse){.canvas-port{width:20px;height:20px;opacity:1}.canvas-port-left{left:-10px;top:calc(50% - 10px)}.canvas-port-right{right:-10px;top:calc(50% - 10px)}.canvas-port-top{top:-10px;left:calc(50% - 10px)}.canvas-port-bottom{bottom:-10px;left:calc(50% - 10px)}}
+@media(max-width:700px){.canvas-selection-status{display:none}.canvas-topbar{gap:5px}.canvas-crumbs{min-width:100px}.canvas-minimap{display:none}}
+
+.canvas-orphan-drafts{max-height:min(40dvh,320px);overflow:auto;overscroll-behavior:contain;margin:0 0 10px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:12px}
+.canvas-orphan-drafts summary{cursor:pointer;color:var(--muted)}
+.canvas-orphan-draft{margin-top:8px;max-width:640px}
+.canvas-orphan-draft>.canvas-inline-title,.canvas-orphan-draft>.canvas-inline-note{display:block;margin-top:6px}
