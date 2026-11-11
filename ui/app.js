@@ -41,10 +41,10 @@ function notify(t,error=false){clearMessages();if(!t)return;const sequence=feedb
 
 function lock(v){busy=v;document.querySelectorAll('button,input[type=file],#providerForm input,#providerForm select').forEach(b=>b.disabled=b.className==='feedback-close'?false:v||b.dataset.uiDisabled==='true');$('#connection').textContent=v?'正在与云端同步…':state?'已连接':'云端未连接'}
 let sessionUser=null,sessionExpired=false,sessionEpoch=0;
-function expireSession(){canvasDispose?.();sessionEpoch++;clearWebReader();globalThis.clearTimeout?.(noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();sessionExpired=true;const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
+function expireSession(){canvasDispose?.();sessionEpoch++;clearWebReader();globalThis.clearTimeout?.(noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();sessionExpired=true;canvasImportSyncMemory();const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
 async function checkSession(){const d=await api('/api/session',{},true);if(!d.user?.id)throw Error('无法确认登录状态');if(sessionUser&&sessionUser.id!==d.user.id){expireSession();throw Error('登录账号已变化，请重新打开页面后继续')}sessionUser=d.user;sessionExpired=false;const banner=$('#sessionNotice');if(banner)banner.hidden=true;for(const [id,value] of [['accountName',d.user.displayName],['accountLabel',d.user.displayName],['accountEmail',d.user.email],['settingsAccountName',d.user.displayName],['settingsAccountEmail',d.user.email],['accountMethod',d.user.method==='password'?'邮箱和密码':'ChatGPT'],['accountRole',d.user.role==='owner'?'所有者':'成员']]){const node=$('#'+id);if(node)node.textContent=value||'—'}for(const id of ['openInvitations','ownerInvitationRow']){const node=$('#'+id);if(node)node.hidden=d.user.role!=='owner'}clearPendingInvite();return d.user}
 function sessionRequestCurrent(epoch,owner){return epoch===sessionEpoch&&(!owner||owner===sessionUser?.id)}
-async function api(path,options={},sessionCheck=false){if(sessionExpired&&!sessionCheck)throw Error('登录已失效。请先复制未保存的内容，再重新登录。');const epoch=sessionEpoch,owner=sessionUser?.id;let r;try{r=await fetch(path,{...options,credentials:'same-origin',redirect:'manual',headers:{...(options.body instanceof File?{}:{'Content-Type':'application/json'}),...options.headers,...(path==='/api/state'&&String(options.method).toUpperCase()==='PUT'?{'X-PKM-Canvas-Membership':'canvas-membership-v1'}:{}),...(sessionUser?{'X-PKM-User':sessionUser.id}:{})}})}catch{throw Object.assign(Error(path==='/api/research/chat'?'本轮请求结果尚未确认，可能已产生费用。请先恢复对话，不要重复发送。':'无法连接云端。请检查网络后重试；当前操作没有保存。'),{uncertain:path==='/api/research/chat'})}if(!sessionRequestCurrent(epoch,owner))throw Error('登录已失效。请先复制未保存的内容，再重新登录。');if(r.status===401||r.type==='opaqueredirect'||(r.status>=300&&r.status<400)){expireSession();throw Error('登录已失效。请先复制未保存的内容，再重新登录。')}let d;try{d=await r.json()}catch{throw Error('云端返回了无法识别的响应；请刷新核实后重试。')}if(!sessionRequestCurrent(epoch,owner))throw Error('登录已失效。请先复制未保存的内容，再重新登录。');if(r.status===403&&d.code==='invitation_required'){expireSession();throw Error('此账户的访问权限已失效。请先复制未保存的内容，再重新登录。')}if(d.code==='account_changed'){expireSession();throw Error('登录账号已变化，请先复制未保存的内容，再重新打开页面。')}if(!r.ok&&/^\/api\/account\/link-(password|chatgpt)$/.test(path))throw Error(d.error||d.message||'关联未完成，请刷新登录方式后重试');if(r.status===409&&path==='/api/state')throw Object.assign(Error(d.code==='canvas_membership_client_required'?'此页面不支持画布成员操作，请刷新后重试；本次改动未保存。':'云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'),{status:409,code:d.code});if(!r.ok&&path.startsWith('/api/research/'))throw Object.assign(Error(d.error||d.message||`请求失败（${r.status}）`),{status:r.status,code:d.code});if(!r.ok)throw Error(r.status===403?'当前账号无权访问，或请求被安全校验拒绝。':r.status===409?((path==='/api/search'||path==='/api/ai'||path==='/api/ai/template')?(d.error||d.message||'数据已更新，请刷新核实'):'云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'):d.error||d.message||`请求失败（${r.status}）`);return d}
+async function api(path,options={},sessionCheck=false){if(sessionExpired&&!sessionCheck)throw Error('登录已失效。请先复制未保存的内容，再重新登录。');const epoch=sessionEpoch,owner=sessionUser?.id;let r;try{r=await fetch(path,{...options,credentials:'same-origin',redirect:'manual',headers:{...(options.body instanceof File?{}:{'Content-Type':'application/json'}),...options.headers,...(path==='/api/state'&&String(options.method).toUpperCase()==='PUT'?{'X-PKM-Canvas-Membership':'canvas-membership-v1','X-PKM-Canvas-Source':'json-canvas-source-v1'}:{}),...(sessionUser?{'X-PKM-User':sessionUser.id}:{})}})}catch{throw Object.assign(Error(path==='/api/research/chat'?'本轮请求结果尚未确认，可能已产生费用。请先恢复对话，不要重复发送。':'无法连接云端。请检查网络后重试；当前操作没有保存。'),{uncertain:path==='/api/research/chat'})}if(!sessionRequestCurrent(epoch,owner))throw Error('登录已失效。请先复制未保存的内容，再重新登录。');if(r.status===401||r.type==='opaqueredirect'||(r.status>=300&&r.status<400)){expireSession();throw Error('登录已失效。请先复制未保存的内容，再重新登录。')}let d;try{d=await r.json()}catch{throw Error('云端返回了无法识别的响应；请刷新核实后重试。')}if(!sessionRequestCurrent(epoch,owner))throw Error('登录已失效。请先复制未保存的内容，再重新登录。');if(r.status===403&&d.code==='invitation_required'){expireSession();throw Error('此账户的访问权限已失效。请先复制未保存的内容，再重新登录。')}if(d.code==='account_changed'){expireSession();throw Error('登录账号已变化，请先复制未保存的内容，再重新打开页面。')}if(!r.ok&&/^\/api\/account\/link-(password|chatgpt)$/.test(path))throw Error(d.error||d.message||'关联未完成，请刷新登录方式后重试');if(r.status===409&&path==='/api/state')throw Object.assign(Error(d.code==='canvas_source_client_required'?'此页面不支持导入画布内容，请刷新后重试；本次改动未保存。':d.code==='canvas_membership_client_required'?'此页面不支持画布成员操作，请刷新后重试；本次改动未保存。':'云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'),{status:409,code:d.code});if(!r.ok&&path.startsWith('/api/research/'))throw Object.assign(Error(d.error||d.message||`请求失败（${r.status}）`),{status:r.status,code:d.code});if(!r.ok)throw Error(r.status===403?'当前账号无权访问，或请求被安全校验拒绝。':r.status===409?((path==='/api/search'||path==='/api/ai'||path==='/api/ai/template')?(d.error||d.message||'数据已更新，请刷新核实'):'云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'):d.error||d.message||`请求失败（${r.status}）`);if(path==='/api/state'&&r.ok)canvasImportRememberCapabilities(d,epoch,owner);return d}
 let libraryUndoStack=[],libraryRedoStack=[],libraryUndoBusy=false,libraryClipboard=null;
 let autoBulletin=null,autoBulletinBusy=false,autoBulletinSaveTimer=null;
 function autoBulletinKey(){return 'zhiyu-bulletin-auto-v1:'+(sessionUser?.id||'anonymous')}
@@ -1157,7 +1157,7 @@ function openMacFilePicker(item,{onSubmit=null}={}){
 async function uploadAttachment(id,file){if(!file||busy)return;let uploaded=null;lock(true);try{const d=await api('/api/attachments?itemId='+encodeURIComponent(id),{method:'POST',body:file,headers:{'X-Filename':encodeURIComponent(file.name),'Content-Type':file.type||'application/octet-stream'}});if(!d.state||d.revision===undefined)throw Error('上传响应不完整，请刷新核实');state=d.state;revision=d.revision;uploaded=d.attachment;render();notify('附件已上传到云端')}catch(e){notify(e.message,true)}finally{lock(false)}if(uploaded&&/\.pdf$/i.test(uploaded.name||'')&&state&&!sessionExpired){const item=state.items.find(x=>x.id===id);if(item)await identifyAttachment(item,uploaded,{auto:true})}}
 let editorReturn=null;
 function openLibraryEditor(name,handler){openEditor(name,handler);$('#editor').dataset.surface='library'}
-function openEditor(name,handler){editorReturn=null;$('#editor').dataset.surface='';const submit=$('#saveEditor');if(submit){submit.hidden=false;submit.textContent='保存'};$('#cancelEditor').textContent='取消';$('#editor').dataset.mode='edit';$('#editor').scrollTop=0;$('#modalTitle').textContent=name;$('#fields').replaceChildren();editing=handler;$('#editor').showModal()}
+function openEditor(name,handler){canvasImportDismiss();editorReturn=null;$('#editor').dataset.surface='';const submit=$('#saveEditor');if(submit){submit.hidden=false;submit.textContent='保存'};$('#cancelEditor').textContent='取消';$('#editor').dataset.mode='edit';$('#editor').scrollTop=0;$('#modalTitle').textContent=name;$('#fields').replaceChildren();editing=handler;$('#editor').showModal()}
 function field(name,label,value='',type='text',wide=false){const l=el('label',wide?'wide':'',label);const i=el(type==='textarea'?'textarea':'input');i.name=name;if(type!=='textarea')i.type=type;i.value=value??'';l.append(i);$('#fields').append(l);return i}
 function itemEditor(x=null){if(!state||busy)return;let readLinks=()=>clone(x?.links||[]);openEditor(x?'编辑条目':'新建条目',async f=>{const next=clone(state),v={...(x||{}),id:x?.id||uid(),title:f.get('title').trim(),authors:f.get('authors').trim(),date:f.get('date'),type:f.get('type').trim()||'文献',doi:f.get('doi').trim(),url:f.get('url').trim(),abstract:f.get('abstract'),note:f.get('note'),tags:f.get('tags').split(/[,，]/).map(t=>t.trim()).filter(Boolean),collectionIds:f.getAll('collections'),links:readLinks(),version:f.get('version'),provenance:x?.provenance||{source:'manual',retrievedAt:new Date().toISOString()},versions:x?.versions||[],ai:x?.ai||{status:'not_connected'},attachments:x?.attachments||[]};if(!v.title)throw Error('请填写标题');if(v.url&&!safeURL(v.url))throw Error('链接只支持 http 或 https');if(x)next.items[next.items.findIndex(i=>i.id===x.id)]=v;else next.items.unshift(v);if(await mutate(next)){selected=v.id;$('#editor').close();render()}});field('title','标题',x?.title,'text',true).required=true;field('authors','作者',x?.authors);field('date','发表日期',x?.date);field('type','类型',x?.type||'文献');field('version','版本',x?.version);field('doi','DOI',x?.doi);field('url','原文链接',x?.url);field('tags','标签（逗号分隔）',(x?.tags||[]).join(', '),'text',true);field('abstract','摘要',x?.abstract,'textarea',true);field('note','笔记',x?.note,'textarea',true);$('#fields').append(el('div','wide hint','所属收藏集（可多选）'));const checks=el('div','checks');state.collections.forEach(c=>{const l=el('label','check');const i=el('input');i.type='checkbox';i.name='collections';i.value=c.id;i.checked=(x?.collectionIds||(filedIn())).includes(c.id);append(l,i,el('span','',c.name));checks.append(l)});$('#fields').append(checks);readLinks=itemLinkFields(x?.links||[])}
 
@@ -1192,7 +1192,7 @@ function topicReader(t){
  if(!state||busy)return;openEditor(t.title,null);$('#editor').dataset.mode='read';const submit=$('#saveEditor');if(submit)submit.hidden=true;$('#cancelEditor').textContent='关闭';
  const body=el('div','wide topic-reading');body.append(btn('编辑知识域',()=>topicEditor(t,true),'text-btn'),btn('检索相关文献',()=>researchFromTopic(t),'text-btn'));if(t.field)body.append(el('p','hint',t.field));
  for(const [heading,text]of [['我的理解',t.note],['待探索的问题',t.question]])if(text){const section=block(body,heading);section.append(el('p','',text))}
- const edges=state.edges.filter(e=>e.from===t.id||e.to===t.id);if(edges.length){const section=block(body,'知识连接');edges.forEach(e=>{const other=state.topics.find(x=>x.id===(e.from===t.id?e.to:e.from));if(!other)return;section.append(btn((e.from===t.id?'→ ':'← ')+(e.label||e.relation)+' · '+other.title,()=>topicReader(other),'topic-connection text-btn'));if(e.note)section.append(el('p','hint',e.note))})}
+ const edges=state.edges.filter(e=>e.from===t.id||e.to===t.id);if(edges.length){const section=block(body,'知识连接');edges.forEach(e=>{const other=state.topics.find(x=>x.id===(e.from===t.id?e.to:e.from));if(!other)return;section.append(btn((e.from===t.id?'→ ':'← ')+(canvasEdgeLabel(e))+' · '+other.title,()=>topicReader(other),'topic-connection text-btn'));if(e.note)section.append(el('p','hint',e.note))})}
  const linked=liveItems().filter(x=>(x.links||[]).some(l=>l.topic===t.id));for(const [heading,records]of [['研究问题',linked.filter(x=>x.type==='研究问题')],['文献与资料',linked.filter(x=>x.type!=='研究问题')]]){if(!records.length)continue;const section=block(body,heading);records.forEach(x=>{section.append(btn(x.title,()=>{$('#editor').close();view='library';collection='all';query='';tag='';selected=x.id;detailTab='reading';render()},'topic-connection text-btn'));(x.links||[]).filter(l=>l.topic===t.id).forEach(l=>section.append(el('p','hint',l.relation+(l.note?' · '+l.note:''))))})}
  $('#fields').append(body);
 }
@@ -1227,7 +1227,7 @@ function networkContext(parent,topic){
  if(topic.field)card.append(el('p','network-eyebrow',topic.field));card.append(el('h2','network-context-title',topic.title));
  const actions=el('div','network-context-actions');append(actions,btn('阅读',()=>topicReader(topic),'outline'),btn('编辑',()=>topicEditor(topic),'text-btn'));card.append(actions);
  if(topic.note)card.append(el('p','network-summary',topic.note));if(topic.question){const question=block(card,'待探索的问题');question.append(el('p','network-question',topic.question))}
- const edges=state.edges.filter(e=>e.from===topic.id||e.to===topic.id);if(edges.length){const connections=block(card,'知识连接');edges.forEach(e=>{const other=state.topics.find(t=>t.id===(e.from===topic.id?e.to:e.from));if(!other)return;const row=btn('',()=>selectNetworkTopic(other.id),'network-neighbor');append(row,el('span','network-neighbor-title',(e.from===topic.id?'→ ':'← ')+other.title),el('span','network-neighbor-label',e.label||e.relation));connections.append(row)})}
+ const edges=state.edges.filter(e=>e.from===topic.id||e.to===topic.id);if(edges.length){const connections=block(card,'知识连接');edges.forEach(e=>{const other=state.topics.find(t=>t.id===(e.from===topic.id?e.to:e.from));if(!other)return;const row=btn('',()=>selectNetworkTopic(other.id),'network-neighbor');append(row,el('span','network-neighbor-title',(e.from===topic.id?'→ ':'← ')+other.title),el('span','network-neighbor-label',canvasEdgeLabel(e)));connections.append(row)})}
  const linked=liveItems().filter(x=>(x.links||[]).some(l=>l.topic===topic.id));if(linked.length){const materials=block(card,'关联资料');linked.slice(0,6).forEach(x=>{const row=btn('',()=>{view='library';collection='all';query='';tag='';selected=x.id;detailTab='reading';render()},'network-material');append(row,el('span','network-neighbor-title',x.title),el('span','network-neighbor-label',itemDisplayType(x)));materials.append(row)});if(linked.length>6)materials.append(btn('查看全部 '+linked.length+' 条',()=>topicReader(topic),'text-btn'))}
 }
 function legacyNetwork(p){
@@ -1248,7 +1248,7 @@ function legacyNetwork(p){
  const visibleTopics=(focused?[focused,...state.topics.filter(t=>t.id!==networkFocus&&neighbors.has(t.id))]:state.topics).slice(0,80),peripheral=visibleTopics.filter(t=>t.id!==networkFocus);
  const positions=new Map(peripheral.map((t,i)=>{const angle=2*Math.PI*i/peripheral.length-Math.PI/2;return[t.id,{x:450+Math.cos(angle)*300,y:240+Math.sin(angle)*165}]}));if(focused)positions.set(focused.id,{x:450,y:240});
  const visibleEdges=state.edges.filter(e=>!networkFocus||e.from===networkFocus||e.to===networkFocus);
- visibleEdges.forEach(e=>{const shape=graphEdgeGeometry(e,positions,visibleEdges);if(!shape)return;const path=document.createElementNS(ns,'path');path.setAttribute('d',shape.path);path.setAttribute('class','graph-edge');path.setAttribute('marker-end','url(#knowledge-arrow)');svg.append(path);const label=document.createElementNS(ns,'text');label.setAttribute('x',shape.x);label.setAttribute('y',shape.y);label.setAttribute('class','edge-label');label.setAttribute('visibility',networkFocus?'visible':'hidden');label.textContent=e.relation;const fullLabel=document.createElementNS(ns,'title');fullLabel.textContent=e.label||e.relation;label.append(fullLabel);svg.append(label)});
+ visibleEdges.forEach(e=>{const shape=graphEdgeGeometry(e,positions,visibleEdges);if(!shape)return;const path=document.createElementNS(ns,'path');path.setAttribute('d',shape.path);path.setAttribute('class','graph-edge');path.setAttribute('marker-end','url(#knowledge-arrow)');svg.append(path);const label=document.createElementNS(ns,'text');label.setAttribute('x',shape.x);label.setAttribute('y',shape.y);label.setAttribute('class','edge-label'+(canvasSourceEdge(e)?' canvas-source-label':''));label.setAttribute('visibility',networkFocus?'visible':'hidden');label.textContent=canvasEdgeLabel(e,true);const fullLabel=document.createElementNS(ns,'title');fullLabel.textContent=canvasEdgeLabel(e);label.append(fullLabel);svg.append(label)});
  visibleTopics.forEach(t=>{const a=positions.get(t.id);if(!a)return;const g=document.createElementNS(ns,'g');g.setAttribute('class','graph-node');g.setAttribute('data-focused',String(t.id===networkFocus));if(t.id===networkFocus)g.id='networkFocusNode';g.setAttribute('aria-pressed',String(t.id===networkFocus));g.setAttribute('role','button');g.setAttribute('tabindex','0');g.setAttribute('aria-label','查看知识域：'+t.title);g.onclick=()=>selectNetworkTopic(t.id);g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectNetworkTopic(t.id)}};const c=document.createElementNS(ns,'circle');c.setAttribute('cx',a.x);c.setAttribute('cy',a.y);c.setAttribute('r',t.id===networkFocus?18:11+Math.min(6,state.edges.filter(e=>e.from===t.id||e.to===t.id).length));const label=document.createElementNS(ns,'text');label.setAttribute('x',a.x);label.setAttribute('y',a.y+34);label.textContent=t.title.length>9?t.title.slice(0,9)+'…':t.title;const full=document.createElementNS(ns,'title');full.textContent=t.title;g.append(full,c,label);svg.append(g)});
  const updateViewport=()=>{const width=900/networkViewport.zoom,height=480/networkViewport.zoom;networkViewport.x=Math.max(width/2,Math.min(900-width/2,networkViewport.x));networkViewport.y=Math.max(height/2,Math.min(480-height/2,networkViewport.y));svg.setAttribute('viewBox',`${networkViewport.x-width/2} ${networkViewport.y-height/2} ${width} ${height}`)};
  const zoom=delta=>{networkViewport.zoom=Math.max(1,Math.min(2.5,networkViewport.zoom+delta));updateViewport()},controls=el('div','network-zoom');
@@ -1256,12 +1256,751 @@ function legacyNetwork(p){
  let drag=null;svg.addEventListener('pointerdown',event=>{if(event.button!==0||event.target.closest?.('.graph-node'))return;drag={x:event.clientX,y:event.clientY,cx:networkViewport.x,cy:networkViewport.y};svg.setPointerCapture?.(event.pointerId)});svg.addEventListener('pointermove',event=>{if(!drag)return;const box=svg.getBoundingClientRect();networkViewport.x=drag.cx-(event.clientX-drag.x)*900/networkViewport.zoom/box.width;networkViewport.y=drag.cy-(event.clientY-drag.y)*480/networkViewport.zoom/box.height;updateViewport()});const stopDrag=()=>{drag=null};svg.addEventListener('pointerup',stopDrag);svg.addEventListener('pointercancel',stopDrag);svg.addEventListener('lostpointercapture',stopDrag);
  svg.addEventListener('keydown',event=>{if(event.target!==svg)return;if(event.key==='+'||event.key==='='){event.preventDefault();zoom(.25)}else if(event.key==='-'){event.preventDefault();zoom(-.25)}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();networkViewport.x+=event.key==='ArrowLeft'?-35:event.key==='ArrowRight'?35:0;networkViewport.y+=event.key==='ArrowUp'?-25:event.key==='ArrowDown'?25:0;updateViewport()}});
  updateViewport();panel.append(svg,controls);networkContext(workspace,focused);if(!visibleEdges.length)return;
- const list=el('section','network-index');list.append(el('h2','',focused?'相关关系':'关系索引'));visibleEdges.forEach(e=>{const row=el('div','relationship');const content=el('div','relationship-content');content.append(el('span','',`${state.topics.find(t=>t.id===e.from)?.title||e.from}　→ ${e.label||e.relation} →　${state.topics.find(t=>t.id===e.to)?.title||e.to}`));if(e.note){const detail=el('details','relationship-note');append(detail,el('summary','','说明'),el('p','',e.note));content.append(detail)}append(row,content,btn('编辑',()=>edgeEditor(e),'text-btn'));list.append(row)});p.append(list);
+ const list=el('section','network-index');list.append(el('h2','',focused?'相关关系':'关系索引'));visibleEdges.forEach(e=>{const row=el('div','relationship');const content=el('div','relationship-content');content.append(el('span','',`${state.topics.find(t=>t.id===e.from)?.title||e.from}　→ ${canvasEdgeLabel(e)} →　${state.topics.find(t=>t.id===e.to)?.title||e.to}`));if(e.note){const detail=el('details','relationship-note');append(detail,el('summary','','说明'),el('p','',e.note));content.append(detail)}append(row,content,btn('编辑',()=>edgeEditor(e),'text-btn'));list.append(row)});p.append(list);
 }
 let canvasEditing='',canvasKeyFocus=false,canvasForward=[],canvasParent='',canvasSelected='',canvasViewport={x:40,y:20,zoom:.9},canvasConnect=null,canvasSelection=new Set(),canvasDragEndedAt=0,canvasMinimapVisible=false;
 let canvasDispose=null,canvasRuntime=null,canvasMemoryOwner=null,canvasViewParent='',canvasInputFocus=null,canvasTouchSelect=false;
 const canvasViews=new Map(),canvasDrafts=new Map();
+/*
+ * Bounded JSON Canvas 1.0 append planner for KnowHow, schemaVersion 2.
+ * Spec: https://jsoncanvas.org/spec/1.0/ (2024-03-11).
+ * Static source review only. Runtime and interoperability are unverified.
+ * No invocation, DOM, network, storage, clock, randomness, or owner/session access.
+ * All objects passed to this API must be ordinary immutable JSON data, not Proxies.
+ */
+function createKnowHowCanvasImportPlanner() {
+  const MAX_BYTES = 6 * 1024 * 1024;
+  const MAX_ENVELOPE_BYTES = 7 * 1024 * 1024;
+  const MAX_RECORDS = 10000, MAX_DEPTH = 64, MAX_DIAGNOSTICS = 200;
+  const PALETTE = new Set(['#f7e8a4', '#cfe8ff', '#d9f2d9', '#f6d5e8', '#e5dcff']);
+  const NODE_BASE_KEYS = ['id', 'type', 'x', 'y', 'width', 'height', 'color'];
+  const NODE_KEYS = new Map([
+    ['text', new Set([...NODE_BASE_KEYS, 'text'])],
+    ['group', new Set([...NODE_BASE_KEYS, 'label', 'background', 'backgroundStyle'])],
+    ['file', new Set([...NODE_BASE_KEYS, 'file', 'subpath'])],
+    ['link', new Set([...NODE_BASE_KEYS, 'url'])],
+  ]);
+  const EDGE_KEYS = new Set(['id', 'fromNode', 'toNode', 'fromSide', 'toSide', 'fromEnd', 'toEnd', 'color', 'label']);
+  const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
+  const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const boundedText = (value, max) => typeof value === 'string' && value.length <= max;
+  const identity = value => boundedText(value, 200) && value.trim().length > 0;
+  const bytes = value => new TextEncoder().encode(value).byteLength;
+  const pathKey = (path, key) => path + '[' + JSON.stringify(key.slice(0, 100)) + ']';
+
+  function report() {
+    return {
+      stage: 'json-canvas-append-plan', ok: false, status: 'blocked',
+      verification: 'static-source-review-only; runtime-and-interoperability-unverified',
+      mutationPermission: 'not-evaluated',
+      blockerCount: 0, noticeCount: 0, blockers: [], notices: [],
+      blockersTruncated: false, noticesTruncated: false,
+      counts: {
+        source: {nodes: 0, text: 0, group: 0, file: 0, link: 0, other: 0, edges: 0},
+        existing: null, added: null, resulting: null,
+      },
+      sourceByteLength: null, baseStateByteLength: null,
+      candidateByteLength: null, envelopeByteLength: null,
+      candidate: null, added: null, allocatedIds: null, idMap: null,
+      hasAdditions: false, parentId: null, expectedRevision: null,
+      allocation: null,
+    };
+  }
+  function diagnostic(result, severity, code, path, message) {
+    const countKey = severity === 'blocker' ? 'blockerCount' : 'noticeCount';
+    const listKey = severity === 'blocker' ? 'blockers' : 'notices';
+    result[countKey]++;
+    if (result[listKey].length < MAX_DIAGNOSTICS) result[listKey].push({code, path, message});
+    else result[listKey + 'Truncated'] = true;
+  }
+  const block = (result, code, path, message) => diagnostic(result, 'blocker', code, path, message);
+  const notice = (result, code, path, message) => diagnostic(result, 'notice', code, path, message);
+
+  function unknownKeys(value, allowed, path, result) {
+    for (const key of Object.keys(value)) {
+      if (!allowed.has(key)) block(result, 'unsupported_property', pathKey(path, key),
+        'This property has no supported destination. The entire file is blocked; it will not be discarded.');
+    }
+  }
+
+  // Every numeric field in the supported source subset is integer geometry.
+  // Check the decimal token itself: JSON.parse can otherwise turn a fraction
+  // into an integer through rounding or underflow. This permits exact integral
+  // forms such as decimal/exponent spellings without a huge BigInt allocation.
+  // null means invalid number grammar; the full JSON parser reports syntax.
+  function exactIntegerToken(token) {
+    const match = /^(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?(?:[eE]([+-]?)([0-9]+))?$/.exec(token);
+    if (!match) return null;
+    const fraction = match[3] || '', digits = match[2] + fraction;
+    let first = 0, end = digits.length;
+    while (first < end && digits[first] === '0') first++;
+    if (first === end) return true;
+    while (end > first && digits[end - 1] === '0') end--;
+    const exponentDigits = (match[5] || '0').replace(/^0+/, '') || '0';
+    // At most MAX_BYTES coefficient digits can offset an exponent. A larger
+    // magnitude cannot yield a nonzero safe integer within this input bound.
+    if (exponentDigits.length > 7) return false;
+    const magnitude = Number(exponentDigits);
+    if (magnitude > MAX_BYTES + 16) return false;
+    const exponent = match[4] === '-' ? -magnitude : magnitude;
+    const scale = exponent - fraction.length + digits.length - end;
+    const integerLength = end - first + scale;
+    if (scale < 0 || integerLength > 16) return false;
+    const integerDigits = digits.slice(first, end) + '0'.repeat(scale);
+    return integerLength < 16 || integerDigits <= '9007199254740991';
+  }
+
+  function parseSource(source, result) {
+    if (typeof source !== 'string' || source.length > MAX_BYTES) {
+      block(result, 'input_size', '$', 'Expected a JSON string of at most 6 MiB UTF-8.');
+      return null;
+    }
+    result.sourceByteLength = bytes(source);
+    if (result.sourceByteLength > MAX_BYTES) {
+      block(result, 'input_size', '$', 'The source exceeds 6 MiB UTF-8.');
+      return null;
+    }
+    // Scan nesting, decoded object keys, and exact numeric values before the
+    // full parse. JSON.parse still determines syntax. Nothing is repaired.
+    const stack = [];
+    try {
+      for (let i = 0; i < source.length; i++) {
+        const char = source[i];
+        if (char === '"') {
+          const start = i;
+          for (i++; i < source.length; i++) {
+            if (source[i] === '\\') i++;
+            else if (source[i] === '"') break;
+          }
+          const frame = stack[stack.length - 1];
+          if (frame && frame.keys && frame.keyExpected) {
+            const key = JSON.parse(source.slice(start, i + 1));
+            if (frame.keys.has(key)) {
+              block(result, 'duplicate_property', '$', 'A JSON object repeats a decoded property name near character ' + start + '.');
+              return null;
+            }
+            frame.keys.add(key);
+            frame.keyExpected = false;
+          }
+        } else if (char === '-' || (char >= '0' && char <= '9')) {
+          const start = i;
+          while (i + 1 < source.length && '0123456789.eE+-'.includes(source[i + 1])) i++;
+          if (exactIntegerToken(source.slice(start, i + 1)) === false) {
+            block(result, 'numeric_precision', '$', 'A numeric token near character ' + start + ' is not an exact safe integer. Fractional, rounded, overflowed, or underflowed geometry is not imported.');
+            return null;
+          }
+        } else if (char === '{' || char === '[') {
+          stack.push(char === '{' ? {keys: new Set(), keyExpected: true} : {});
+          if (stack.length > MAX_DEPTH) {
+            block(result, 'json_depth', '$', 'JSON nesting exceeds 64 container levels.');
+            return null;
+          }
+        } else if (char === '}' || char === ']') stack.pop();
+        else if (char === ',' && stack.length && stack[stack.length - 1].keys) {
+          stack[stack.length - 1].keyExpected = true;
+        }
+      }
+      const value = JSON.parse(source);
+      if (!record(value)) {
+        block(result, 'root_object', '$', 'JSON Canvas requires an object root.');
+        return null;
+      }
+      return value;
+    } catch {
+      block(result, 'invalid_json', '$', 'The source is not valid JSON.');
+      return null;
+    }
+  }
+
+  // Establish a bounded, side-effect-free JSON-data contract before stringify.
+  // This is not backend schema validation. It rejects accessors, custom objects,
+  // sparse arrays and cycles instead of invoking getters/toJSON or losing data.
+  // Count the compact serialized size while walking, stopping at the byte cap.
+  function measurePlainJSON(value, result, path) {
+    const ancestors = new Set();
+    let total = 0;
+    function add(length) {
+      total += length;
+      if (total > MAX_BYTES) throw {code: 'state_size', path, message: 'The state exceeds 6 MiB UTF-8.'};
+    }
+    function fail(at, message) { throw {code: 'state_json_data', path: at, message}; }
+    function stringSize(text, at) {
+      if (text.length > MAX_BYTES) fail(at, 'A state string exceeds the bounded JSON-data limit.');
+      add(bytes(JSON.stringify(text)));
+    }
+    function visit(item, at, depth) {
+      if (item === null) { add(4); return; }
+      if (typeof item === 'string') { stringSize(item, at); return; }
+      if (typeof item === 'boolean') { add(item ? 4 : 5); return; }
+      if (typeof item === 'number') {
+        if (!Number.isFinite(item)) fail(at, 'State numbers must be finite JSON numbers.');
+        add(JSON.stringify(item).length); return;
+      }
+      if (typeof item !== 'object') fail(at, 'State must contain only JSON data, without undefined, functions, symbols, or BigInt.');
+      if (depth >= MAX_DEPTH) fail(at, 'State JSON nesting exceeds 64 container levels.');
+      if (ancestors.has(item)) fail(at, 'State must not contain a cyclic reference.');
+      const isArray = Array.isArray(item), proto = Object.getPrototypeOf(item);
+      if (isArray ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) {
+        fail(at, 'State must contain only plain objects and arrays.');
+      }
+      const descriptors = Object.getOwnPropertyDescriptors(item);
+      const keys = Reflect.ownKeys(descriptors);
+      for (const key of keys) {
+        const descriptor = descriptors[key];
+        if (typeof key !== 'string' || !own(descriptor, 'value')) fail(at, 'State symbols and accessors are not supported.');
+        if (isArray && key === 'length') continue;
+        if (!descriptor.enumerable) fail(at, 'Non-enumerable state data is not supported.');
+      }
+      ancestors.add(item);
+      add(2);
+      if (isArray) {
+        if (item.length > MAX_BYTES || keys.length !== item.length + 1) fail(at, 'State arrays must be dense and have no custom properties.');
+        for (let index = 0; index < item.length; index++) {
+          if (!own(descriptors, String(index))) fail(at, 'State arrays must not have holes or custom properties.');
+          if (index) add(1);
+          visit(descriptors[index].value, at + '[' + index + ']', depth + 1);
+        }
+      } else {
+        let index = 0;
+        for (const key of keys) {
+          if (index++) add(1);
+          stringSize(key, at); add(1);
+          visit(descriptors[key].value, pathKey(at, key), depth + 1);
+        }
+      }
+      ancestors.delete(item);
+    }
+    try { visit(value, path, 0); return total; }
+    catch (error) {
+      block(result, error && error.code || 'state_json_data', error && error.path || path,
+        error && error.message || 'The state is not a bounded plain JSON snapshot.');
+      return null;
+    }
+  }
+
+  function inspectState(state, parentId, result) {
+    if (!record(state)) {
+      block(result, 'state_object', '$state', 'Expected an immutable backend-validated schemaVersion 2 state object.');
+      return null;
+    }
+    result.baseStateByteLength = measurePlainJSON(state, result, '$state');
+    if (result.baseStateByteLength === null) return null;
+    if (state.schemaVersion !== 2 || !Array.isArray(state.topics) || !Array.isArray(state.edges)) {
+      block(result, 'state_shape', '$state', 'Expected schemaVersion 2 with topics and edges arrays.');
+      return null;
+    }
+    const groups = state.canvasGroups == null ? [] : state.canvasGroups;
+    if (!Array.isArray(groups)) {
+      block(result, 'state_groups', '$state.canvasGroups', 'Existing canvasGroups must be an array, absent, or null.');
+      return null;
+    }
+    if (state.topics.length > MAX_RECORDS || state.edges.length > MAX_RECORDS) {
+      block(result, 'state_capacity', '$state', 'Existing topics or edges already exceed 10,000 records.');
+    }
+    const used = new Set(), topics = new Map(), edgeIds = new Set();
+    for (let i = 0; i < state.topics.length; i++) {
+      const topic = state.topics[i];
+      if (!record(topic) || !identity(topic.id) || topics.has(topic.id)) {
+        block(result, 'state_topic_id', '$state.topics[' + i + ']', 'An existing topic ID is invalid or duplicated.');
+      } else { topics.set(topic.id, topic); used.add(topic.id); }
+    }
+    for (let i = 0; i < groups.length; i++) {
+      const group = groups[i];
+      // Keep valid legacy group IDs, including duplicates or whitespace-only
+      // IDs, reserved. Do not newly invalidate the old group identity rules.
+      if (!record(group) || !boundedText(group.id, 200) || !group.id) {
+        block(result, 'state_group_id', '$state.canvasGroups[' + i + ']', 'An existing group ID is invalid.');
+      } else used.add(group.id);
+    }
+    for (let i = 0; i < state.edges.length; i++) {
+      const edge = state.edges[i];
+      if (!record(edge) || !identity(edge.id) || edgeIds.has(edge.id)) {
+        block(result, 'state_edge_id', '$state.edges[' + i + ']', 'An existing edge ID is invalid or duplicated.');
+      } else { edgeIds.add(edge.id); used.add(edge.id); }
+    }
+    if (typeof parentId !== 'string' || (parentId !== '' && (!identity(parentId) || !topics.has(parentId)))) {
+      block(result, 'missing_parent', '$parentId', 'Choose the root canvas (empty string) or an existing topic as the parent.');
+    }
+    result.counts.existing = {topics: state.topics.length, groups: groups.length, edges: state.edges.length};
+    return {topics: state.topics, groups, edges: state.edges, used};
+  }
+
+  function geometry(node, kind, path, result) {
+    const bounds = kind === 'group' ? {width: [120, 8000], height: [100, 8000]} : {width: [180, 640], height: [80, 8000]};
+    for (const key of ['x', 'y', 'width', 'height']) {
+      const value = node[key];
+      if (!Number.isSafeInteger(value)) {
+        block(result, 'integer_geometry', path + '.' + key, 'Geometry must use safe integer pixel values. No rounding is performed.');
+      } else if (key === 'x' || key === 'y') {
+        if (Math.abs(value) > 1000000) block(result, 'coordinate_limit', path + '.' + key, 'Coordinates must be within ±1,000,000 pixels.');
+      } else if (value < bounds[key][0] || value > bounds[key][1]) {
+        block(result, 'dimension_limit', path + '.' + key, 'Supported ' + key + ' is ' + bounds[key][0] + '–' + bounds[key][1] + ' pixels. No resize is performed.');
+      }
+    }
+  }
+  function inspectColor(node, path, result) {
+    if (!own(node, 'color')) return;
+    if (typeof node.color !== 'string' || !PALETTE.has(node.color.toLowerCase())) {
+      block(result, typeof node.color === 'string' && /^[1-6]$/.test(node.color) ? 'preset_color' : 'unsupported_color', path + '.color',
+        'Only an omitted color or one of the five exact local palette hex values is supported. Preset RGB values are undefined by the standard.');
+    } else if (node.color !== node.color.toLowerCase()) {
+      notice(result, 'hex_case_normalized', path + '.color', 'Hexadecimal letter case is normalized without changing the RGB value.');
+    }
+  }
+  function inspectLabel(object, max, path, result) {
+    if (own(object, 'label') && (!boundedText(object.label, max) || /[\r\n]/.test(object.label))) {
+      block(result, 'label_value', path + '.label', 'An optional label must be a string of at most ' + max + ' UTF-16 code units without CR or LF. Empty and absent labels are distinct and supported.');
+    }
+  }
+
+  function inspectSource(document, result) {
+    unknownKeys(document, new Set(['nodes', 'edges']), '$', result);
+    const nodes = own(document, 'nodes') ? document.nodes : [];
+    const edges = own(document, 'edges') ? document.edges : [];
+    for (const [key, value] of [['nodes', nodes], ['edges', edges]]) {
+      if (!Array.isArray(value) || value.length > MAX_RECORDS) {
+        block(result, 'source_record_limit', '$.' + key, 'Expected an array containing at most 10,000 records.');
+      }
+    }
+    if (!Array.isArray(nodes) || !Array.isArray(edges) || nodes.length > MAX_RECORDS || edges.length > MAX_RECORDS) return null;
+    result.counts.source.nodes = nodes.length;
+    result.counts.source.edges = edges.length;
+    const nodeById = new Map(), edgeIds = new Set();
+    let sawNonGroup = false, previousGroupArea = Infinity;
+    for (let index = 0; index < nodes.length; index++) {
+      const node = nodes[index], path = '$.nodes[' + index + ']';
+      if (!record(node)) {
+        result.counts.source.other++;
+        block(result, 'node_object', path, 'A node must be an object.');
+        sawNonGroup = true; continue;
+      }
+      const kind = NODE_KEYS.has(node.type) ? node.type : 'other';
+      result.counts.source[kind]++;
+      if (!identity(node.id)) block(result, 'node_id', path + '.id', 'A node ID must be nonblank and at most 200 UTF-16 code units.');
+      else if (nodeById.has(node.id)) block(result, 'duplicate_node_id', path + '.id', 'Source node IDs must be unique; ambiguous references cannot be remapped.');
+      else nodeById.set(node.id, node);
+      unknownKeys(node, NODE_KEYS.get(kind) || new Set(NODE_BASE_KEYS), path, result);
+      inspectColor(node, path, result);
+      if (kind === 'text' || kind === 'group') geometry(node, kind, path, result);
+      if (kind === 'group') {
+        inspectLabel(node, 300, path, result);
+        if (own(node, 'background') || own(node, 'backgroundStyle')) {
+          block(result, 'group_background', path, 'Group backgrounds and background styles have no supported persistence/rendering contract.');
+        }
+        const area = Number.isSafeInteger(node.width) && Number.isSafeInteger(node.height) ? node.width * node.height : NaN;
+        if (sawNonGroup || (Number.isFinite(area) && area > previousGroupArea)) {
+          block(result, 'stacking_order', path, 'All groups must precede all text nodes and already be in descending area order. Equal-area source order is preserved.');
+        }
+        if (Number.isFinite(area)) previousGroupArea = area;
+      } else {
+        sawNonGroup = true;
+        if (kind === 'text') {
+          if (!boundedText(node.text, 100000)) block(result, 'text_value', path + '.text', 'Text must be a string of at most 100,000 UTF-16 code units. Empty text is supported.');
+        } else if (kind === 'file' || kind === 'link') {
+          block(result, kind === 'file' ? 'unresolved_file_node' : 'unsupported_link_node', path,
+            'This node type has no supported destination. It will not be converted into a note or silently omitted.');
+        } else block(result, 'node_type', path + '.type', 'Only JSON Canvas text and group nodes can be imported.');
+      }
+    }
+    for (let index = 0; index < edges.length; index++) {
+      const edge = edges[index], path = '$.edges[' + index + ']';
+      if (!record(edge)) { block(result, 'edge_object', path, 'An edge must be an object.'); continue; }
+      unknownKeys(edge, EDGE_KEYS, path, result);
+      if (!identity(edge.id)) block(result, 'edge_id', path + '.id', 'An edge ID must be nonblank and at most 200 UTF-16 code units.');
+      else if (edgeIds.has(edge.id)) block(result, 'duplicate_edge_id', path + '.id', 'Source edge IDs must be unique within the edge list.');
+      else edgeIds.add(edge.id);
+      for (const key of ['fromNode', 'toNode']) {
+        if (!identity(edge[key]) || !nodeById.has(edge[key])) block(result, 'missing_endpoint', path + '.' + key, 'The endpoint does not identify a source node.');
+        else if (nodeById.get(edge[key]).type !== 'text') block(result, 'nontext_endpoint', path + '.' + key, 'Only source text-to-text edges are supported, not group/file/link endpoints.');
+      }
+      if (edge.fromNode === edge.toNode) block(result, 'self_edge', path, 'Self-edges are not supported.');
+      for (const key of ['fromSide', 'toSide']) {
+        if (own(edge, key)) block(result, 'edge_port', path + '.' + key, 'Explicit edge sides cannot be preserved by automatic routing.');
+      }
+      for (const [key, expected] of [['fromEnd', 'none'], ['toEnd', 'arrow']]) {
+        if (own(edge, key) && edge[key] !== expected) block(result, 'edge_end', path + '.' + key, 'Only absent or explicit default none → arrow endpoints are supported.');
+      }
+      if (own(edge, 'color')) block(result, 'edge_color', path + '.color', 'Per-edge color is not supported.');
+      inspectLabel(edge, 80, path, result);
+    }
+    return {nodes, edges};
+  }
+
+  function inspectOptions(options, result) {
+    if (!record(options) || (Object.getPrototypeOf(options) !== Object.prototype && Object.getPrototypeOf(options) !== null)) {
+      block(result, 'options', '$options', 'Provide plain options with allocationPrefix, allocationSeed, and expectedRevision.');
+      return false;
+    }
+    const descriptors = Object.getOwnPropertyDescriptors(options);
+    if (Reflect.ownKeys(descriptors).some(key => typeof key !== 'string' || !own(descriptors[key], 'value') || !descriptors[key].enumerable)) {
+      block(result, 'options', '$options', 'Options must contain only enumerable JSON data properties.');
+      return false;
+    }
+    unknownKeys(options, new Set(['allocationPrefix', 'allocationSeed', 'expectedRevision', 'additionalReservedIds']), '$options', result);
+    for (const key of ['allocationPrefix', 'allocationSeed']) {
+      if (typeof options[key] !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(options[key])) {
+        block(result, 'allocation_input', '$options.' + key, 'Use a fixed 1–64 character ASCII letter/digit/underscore/hyphen token for this import attempt.');
+      }
+    }
+    if (!Number.isSafeInteger(options.expectedRevision) || options.expectedRevision < 0) {
+      block(result, 'revision', '$options.expectedRevision', 'The exact save-envelope revision must be a nonnegative safe integer.');
+    }
+    if (own(options, 'additionalReservedIds')) {
+      const ids = options.additionalReservedIds;
+      if (!Array.isArray(ids) || Object.getPrototypeOf(ids) !== Array.prototype || ids.length > MAX_RECORDS) {
+        block(result, 'additional_reservations', '$options.additionalReservedIds', 'Additional ID reservations must be an array of at most 10,000 IDs.');
+      } else {
+        const fields = Object.getOwnPropertyDescriptors(ids), keys = Reflect.ownKeys(fields);
+        let valid = keys.length === ids.length + 1;
+        for (const key of keys) {
+          const field = fields[key];
+          if (typeof key !== 'string' || !own(field, 'value') || (key !== 'length' && !field.enumerable)) valid = false;
+        }
+        for (let index = 0; index < ids.length; index++) {
+          if (!own(fields, String(index)) || !identity(fields[index].value)) valid = false;
+        }
+        if (!valid) block(result, 'additional_reservations', '$options.additionalReservedIds', 'Additional reservations must be a dense array of nonblank IDs, at most 200 UTF-16 code units each, without accessors or extra properties.');
+      }
+    }
+    return result.blockerCount === 0;
+  }
+
+  function localTitle(source, fallback) {
+    const lines = source.split(/\r\n|[\r\n\u2028\u2029]/);
+    let title = '';
+    for (const line of lines) {
+      if (line.trim()) { title = line.trim().replace(/^#{1,6}[ \t]+/, '').trim(); break; }
+    }
+    if (!title) return fallback;
+    // Truncate only a separately derived local title, never source text/label.
+    // Do not split a surrogate pair at the 300-code-unit title limit.
+    if (title.length > 300) {
+      title = title.slice(0, 300);
+      const last = title.charCodeAt(title.length - 1);
+      if (last >= 0xd800 && last <= 0xdbff) title = title.slice(0, -1);
+    }
+    return title.trim() || fallback;
+  }
+
+  function makeAllocator(existingIds, nodes, edges, options) {
+    const used = new Set(existingIds), reserved = new Set(existingIds);
+    for (const id of options.additionalReservedIds || []) { used.add(id); reserved.add(id); }
+    for (const source of nodes) reserved.add(source.id);
+    for (const source of edges) reserved.add(source.id);
+    const maxAttempts = reserved.size + nodes.length + edges.length + 1;
+    let serial = 0;
+    return function allocate(preferred, kind) {
+      if (!used.has(preferred)) { used.add(preferred); return preferred; }
+      let id;
+      do {
+        if (++serial > maxAttempts) return null;
+        id = options.allocationPrefix + '-' + options.allocationSeed + '-' + kind + '-' + serial.toString(36);
+      } while (reserved.has(id) || used.has(id));
+      used.add(id);
+      return id;
+    };
+  }
+
+  function planImport(sourceJSON, currentState, parentId, options) {
+    const result = report();
+    const optionsOK = inspectOptions(options, result);
+    const document = parseSource(sourceJSON, result);
+    const source = document ? inspectSource(document, result) : null;
+    const existing = inspectState(currentState, parentId, result);
+    if (!optionsOK || !source || !existing || result.blockerCount) return result;
+
+    const addCount = {topics: result.counts.source.text, groups: result.counts.source.group, edges: source.edges.length};
+    const total = {topics: existing.topics.length + addCount.topics, groups: existing.groups.length + addCount.groups, edges: existing.edges.length + addCount.edges};
+    if (total.topics > MAX_RECORDS || total.edges > MAX_RECORDS) {
+      block(result, 'result_capacity', '$state', 'The complete append would exceed 10,000 topics or 10,000 edges.');
+    }
+    if (total.groups > Math.max(existing.groups.length, MAX_RECORDS)) {
+      block(result, 'group_capacity', '$state.canvasGroups', 'The append would exceed 10,000 groups or add to a legacy workspace already above that count. An import adding zero groups remains allowed.');
+    }
+    if (result.blockerCount) return result;
+
+    const added = {topics: [], canvasGroups: [], edges: []};
+    const allocatedIds = {topics: [], groups: [], edges: []};
+    const idMap = {nodes: [], edges: []};
+    const nodeTargets = new Map();
+    const allocate = makeAllocator(existing.used, source.nodes, source.edges, options);
+    for (let index = 0; index < source.nodes.length; index++) {
+      const node = source.nodes[index], kind = node.type === 'text' ? 'topic' : 'group';
+      const id = allocate(node.id, kind);
+      if (id === null) { block(result, 'allocation_exhausted', '$', 'The bounded deterministic allocator could not produce a collision-free ID.'); return result; }
+      nodeTargets.set(node.id, id);
+      idMap.nodes.push({sourceIndex: index, sourceId: node.id, sourceType: node.type, targetId: id});
+      if (id !== node.id) notice(result, 'id_remapped', '$.nodes[' + index + '].id', 'A preferred ID was already reserved in the destination shared namespace. The mapping records its deterministic replacement.');
+      if (node.type === 'text') {
+        const topic = {
+          id, title: localTitle(node.text, 'Canvas 文本 ' + (added.topics.length + 1)),
+          field: '', note: node.text, question: '', level: 0,
+          parentId: parentId === '' ? null : parentId,
+          canvasKind: 'note', canvasSourceKind: 'json-canvas-text',
+          canvasX: node.x, canvasY: node.y, canvasW: node.width, canvasH: node.height,
+        };
+        if (own(node, 'color')) topic.canvasColor = node.color.toLowerCase();
+        added.topics.push(topic); allocatedIds.topics.push(id);
+      } else {
+        const group = {
+          id, title: localTitle(own(node, 'label') ? node.label : '', 'Canvas 分组 ' + (added.canvasGroups.length + 1)),
+          parentId, x: node.x, y: node.y, w: node.width, h: node.height,
+          canvasSourceKind: 'json-canvas-group',
+        };
+        if (own(node, 'label')) group.canvasLabel = node.label;
+        if (own(node, 'color')) group.color = node.color.toLowerCase();
+        added.canvasGroups.push(group); allocatedIds.groups.push(id);
+      }
+    }
+    for (let index = 0; index < source.edges.length; index++) {
+      const sourceEdge = source.edges[index], id = allocate(sourceEdge.id, 'edge');
+      if (id === null) { block(result, 'allocation_exhausted', '$', 'The bounded deterministic allocator could not produce a collision-free ID.'); return result; }
+      const edge = {id, from: nodeTargets.get(sourceEdge.fromNode), to: nodeTargets.get(sourceEdge.toNode), canvasSourceKind: 'json-canvas-edge'};
+      if (own(sourceEdge, 'label')) edge.canvasLabel = sourceEdge.label;
+      added.edges.push(edge); allocatedIds.edges.push(id);
+      idMap.edges.push({sourceIndex: index, sourceId: sourceEdge.id, targetId: id});
+      if (id !== sourceEdge.id) notice(result, 'id_remapped', '$.edges[' + index + '].id', 'The source edge ID collides in the destination shared namespace. Node and edge source namespaces remain independent.');
+    }
+
+    // Append only. Existing record objects and unrelated root properties are
+    // retained. In particular, null/absent legacy groups stay so when none add.
+    const candidate = {...currentState, topics: existing.topics.concat(added.topics), edges: existing.edges.concat(added.edges)};
+    if (added.canvasGroups.length) candidate.canvasGroups = existing.groups.concat(added.canvasGroups);
+    let encoded, envelope;
+    try {
+      encoded = JSON.stringify(candidate);
+      result.candidateByteLength = bytes(encoded);
+      envelope = JSON.stringify({state: candidate, revision: options.expectedRevision});
+      result.envelopeByteLength = bytes(envelope);
+    } catch {
+      block(result, 'candidate_serialization', '$state', 'The complete candidate or exact mutation envelope cannot be serialized.');
+      return result;
+    }
+    if (result.candidateByteLength > MAX_BYTES) block(result, 'result_size', '$state', 'The complete candidate state exceeds 6 MiB UTF-8.');
+    if (result.envelopeByteLength > MAX_ENVELOPE_BYTES) block(result, 'envelope_size', '$envelope', 'The exact {state, revision} request envelope exceeds 7 MiB UTF-8.');
+    if (result.blockerCount) return result;
+
+    if (added.topics.length) notice(result, 'local_titles_derived', '$.nodes', 'The full source Markdown, including empty text, is retained unchanged in note. Separate bounded local titles are derived or use Canvas 文本 N.');
+    if (added.canvasGroups.length) notice(result, 'geometric_groups', '$.nodes', 'Group label absence, empty text, and exact strings are retained in canvasLabel; local titles are separate. No memberIds or containment-based hierarchy is inferred.');
+    if (added.edges.length) notice(result, 'ordinary_edges', '$.edges', 'Edges retain ordinary none → arrow direction with automatic routing and exact optional labels. No native relation type or fallback native label is invented.');
+    notice(result, 'rendering_contract', '$', 'Positions, dimensions, and source stacking within the supported subset are retained. Markdown rendering, overflow, and automatic edge routing can differ between applications; interoperability is unverified.');
+    if (!source.nodes.length && !source.edges.length) notice(result, 'empty_import', '$', 'The valid source contains no records. This plan makes no additions and should not be saved as an import.');
+    result.counts.added = addCount; result.counts.resulting = total;
+    result.candidate = candidate; result.added = added; result.allocatedIds = allocatedIds; result.idMap = idMap;
+    result.hasAdditions = Boolean(source.nodes.length || source.edges.length);
+    result.parentId = parentId; result.expectedRevision = options.expectedRevision;
+    result.allocation = {prefix: options.allocationPrefix, seed: options.allocationSeed,
+      additionalReservedIds: (options.additionalReservedIds || []).slice()};
+    result.ok = true; result.status = 'planned';
+    return result;
+  }
+
+  return {planImport};
+}
+
+// Session-only import state. No receipt is persisted across reloads.
+let canvasImportModal=null,canvasImportAttempt=null,canvasImportOwner=null,canvasImportEpoch=-1,canvasImportCapability=null;
+const canvasImportMaxBytes=6*1024*1024;
+function canvasImportContext(value){return Boolean(value)&&!sessionExpired&&value.owner===sessionUser?.id&&value.epoch===sessionEpoch}
+function canvasImportRememberCapabilities(result,epoch,owner){if(sessionRequestCurrent(epoch,owner)&&owner===sessionUser?.id)canvasImportCapability={owner,epoch,supported:result?.capabilities?.canvasSource==='json-canvas-source-v1'}}
+function canvasImportSupported(){return canvasImportContext(canvasImportCapability)&&canvasImportCapability.supported}
+function canvasImportVisible(modal){return canvasImportModal===modal&&canvasImportContext(modal)&&modal.dialog.open&&modal.dialog.dataset.surface==='canvas-import'&&view==='map'&&canvasParent===modal.parentId}
+function canvasImportAttemptCurrent(attempt){return canvasImportAttempt===attempt&&canvasImportContext(attempt)}
+function canvasImportPaintAttempt(attempt){if(canvasImportAttemptCurrent(attempt)&&canvasImportVisible(canvasImportModal))canvasImportPaint(canvasImportModal)}
+function canvasImportReady(modal=null){return Boolean(state)&&view==='map'&&!busy&&!sessionExpired&&!canvasEditing&&![...canvasDrafts.values()].some(draft=>draft.saving)&&Boolean(canvasRuntime?.importReady?.(modal?.dialog||null))}
+function canvasImportSame(left,right){
+ const work=[[left,right]];
+ while(work.length){const [a,b]=work.pop();if(a===b)continue;if(a===null||b===null||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;const keys=Object.keys(a);if(keys.length!==Object.keys(b).length)return false;for(const key of keys){if(!Object.hasOwn(b,key))return false;work.push([a[key],b[key]])}}
+ return true
+}
+function canvasImportStopRead(modal){const reader=modal?.reader;if(!reader)return;modal.reader=null;reader.onload=reader.onerror=reader.onabort=null;if(reader.readyState===1)reader.abort()}
+function canvasImportDismiss(closeDialog=true){
+ const modal=canvasImportModal;if(!modal)return;
+ canvasImportModal=null;canvasImportStopRead(modal);if(modal.source&&modal.source!==canvasImportAttempt?.source)modal.source.text=null;modal.source=null;modal.preview=null;modal.base=null;modal.sourceToken=null;modal.destination='';modal.input.onchange=null;modal.input.value='';modal.body.replaceChildren();modal.actions.replaceChildren();
+ modal.dialog.removeEventListener('close',modal.onclose);
+ if(closeDialog&&modal.dialog.open&&modal.dialog.dataset.surface==='canvas-import')modal.dialog.close();
+ if(canvasImportAttempt?.status==='present')canvasImportAttempt=null;
+}
+function canvasImportSyncMemory(){
+ const owner=sessionUser?.id||'',epoch=sessionEpoch;
+ if(!canvasImportContext(canvasImportCapability))canvasImportCapability=null;
+ if(canvasImportOwner!==owner||canvasImportEpoch!==epoch||sessionExpired){const attempt=canvasImportAttempt;canvasImportDismiss();if(attempt){if(attempt.source)attempt.source.text=null;attempt.source=null;attempt.sourceToken=null;attempt.base=null;attempt.plan=null;attempt.summary=null;attempt.filename='';attempt.destination='';attempt.ids=[];attempt.checkToken=null}canvasImportAttempt=null;canvasImportOwner=owner;canvasImportEpoch=epoch;return}
+ const modal=canvasImportModal;if(!modal)return;
+ if(!canvasImportVisible(modal)){canvasImportDismiss();return}
+ if(canvasImportAttempt?.status==='retry'&&(revision!==canvasImportAttempt.expectedRevision||!canvasImportSame(state,canvasImportAttempt.base))){canvasImportAttempt.status='uncertain';canvasImportAttempt.error='资料已变化，请再次只读核实。'}
+ if(modal.preview&&modal.preview.expectedRevision!==revision){modal.status='stale';modal.error='资料版本已变化，请重新预览。'}
+ if(modal.reader&&modal.readRevision!==revision){canvasImportStopRead(modal);modal.sourceToken=null;modal.status='error';modal.error='读取期间资料已变化，请重新选择文件。'}
+ canvasImportPaint(modal)
+}
+function canvasImportButton(text,action,disabled=false,primary=false){const button=btn(text,action,primary?'primary':'outline');button.disabled=disabled||busy;button.dataset.uiDisabled=String(disabled);return button}
+function canvasImportBlocker(diagnostic){
+ const names={
+  input_size:'文件须为 UTF-8 JSON，且不超过 6 MiB。',invalid_json:'JSON 无效，请修复后重新导出。',numeric_precision:'数字无法精确保留，请改为支持范围内的整数。',duplicate_property:'存在重复属性，请修复 JSON。',json_depth:'JSON 层级超过 64 层，请简化文件。',root_object:'顶层须为 JSON 对象。',source_record_limit:'nodes 和 edges 须为数组，各不超过 10,000 条。',
+  node_object:'节点须为对象。',edge_object:'连线须为对象。',node_id:'节点 ID 须非空且不超过 200 字符。',edge_id:'连线 ID 须非空且不超过 200 字符。',duplicate_node_id:'节点 ID 重复，请修复后重试。',duplicate_edge_id:'连线 ID 重复，请修复后重试。',node_type:'仅支持 text 和 group 节点；请另存受支持的副本。',text_value:'文本须为字符串且不超过 100,000 字符。',
+  unsupported_property:'此属性无法保留，请先在副本中明确处理。',unresolved_file_node:'暂不支持文件节点，请另存受支持的副本。',unsupported_link_node:'暂不支持链接节点，请另存受支持的副本。',integer_geometry:'位置和尺寸须为整数，不会自动取整。',coordinate_limit:'坐标须在 ±1,000,000 像素内。',dimension_limit:'文本宽 180–640、高 80–8,000；分组宽 120–8,000、高 100–8,000 像素。',
+  preset_color:'预设色无法精确保留，请移除或改为受支持的十六进制色。',unsupported_color:'颜色不在本应用的五色调色板中，请在副本中处理。',group_background:'暂不支持分组背景，请在副本中处理。',stacking_order:'堆叠顺序无法保留，请先整理源文件的分组顺序。',label_value:'标签须为单行文本；分组最多 300、连线最多 80 字符。',edge_color:'暂不支持连线颜色，请在副本中处理。',edge_port:'暂不支持指定连线端口，请在副本中处理。',edge_end:'仅支持普通起点和箭头终点，请在副本中处理。',missing_endpoint:'连线端点不存在，请修复源文件。',nontext_endpoint:'连线两端须为文本节点。',self_edge:'暂不支持自连接，请在副本中处理。',
+  missing_parent:'目标画布已不存在，请返回后重新预览。',result_capacity:'导入后卡片或连线将超过 10,000 条，请缩小文件。',group_capacity:'目标分组数量已达上限，请缩小文件。',result_size:'合并后的资料超过 6 MiB，请缩小文件。',envelope_size:'保存请求超过 7 MiB，请缩小文件。',allocation_exhausted:'无法安全分配 ID，请关闭后重新预览。',additional_reservations:'草稿 ID 无法安全预留，请检查草稿后重试。'
+ };
+ return names[diagnostic.code]||(diagnostic.code.startsWith('state_')?'当前资料结构不符合导入要求，请先核查云端资料。':'无法安全生成导入计划，请检查文件或重新预览。')
+}
+function canvasImportSummary(modal,plan){
+ const counts=plan?.counts?.source;if(!counts)return;
+ const remapped=plan.idMap?[...plan.idMap.nodes,...plan.idMap.edges].filter(row=>row.sourceId!==row.targetId).length:0;
+ modal.body.append(el('p','canvas-import-counts',`文本 ${counts.text} · 分组 ${counts.group} · 连线 ${counts.edges}`));
+ if(plan.ok)modal.body.append(el('p','hint',`ID 重映射 ${remapped} 项`));
+ if(plan.blockerCount){modal.body.append(el('p','canvas-import-error',`整份文件未导入：${plan.blockerCount} 项需要处理`));const list=el('ul','canvas-import-blockers');for(const diagnostic of plan.blockers.slice(0,12))list.append(el('li','',diagnostic.path+'：'+canvasImportBlocker(diagnostic)));if(plan.blockerCount>12)list.append(el('li','',`另有 ${plan.blockerCount-12} 项，请修正后重新预览。`));modal.body.append(list)}
+}
+function canvasImportPaint(modal){
+ if(!canvasImportVisible(modal))return;
+ const attempt=canvasImportAttempt,plan=attempt?.plan||modal.preview,working=attempt&&['saving','checking'].includes(attempt.status),ready=canvasImportReady(modal),supported=canvasImportSupported();
+ modal.body.replaceChildren();modal.actions.replaceChildren();modal.input.disabled=Boolean(attempt)||working||busy||!supported;modal.input.dataset.uiDisabled=String(Boolean(attempt)||working||!supported);
+ const destination=attempt?.destination||modal.destination;
+ modal.body.append(el('p','canvas-import-destination','目标：'+destination));
+ if(attempt?.filename||modal.source?.name)modal.body.append(el('p','canvas-import-filename',attempt?.filename||modal.source.name));
+ canvasImportSummary(modal,plan||attempt?.summary);
+ const add=(text,fn,disabled=false,primary=false)=>modal.actions.append(canvasImportButton(text,fn,disabled,primary));
+ if(attempt){
+  const messages={saving:'正在保存并核实…',checking:'正在只读核实…',uncertain:'保存结果未确认。请先读取云端，勿重复导入。',retry:'当前未见本批记录，版本仍未变化。可重新确认同一计划。',advanced:'当前未见本批记录，但版本已变化。请核查后决定是否重新预览。',review:'发现部分记录或内容冲突。请核查画布，不会再次提交此计划。',present:'已确认导入。'};
+  modal.body.append(el('p',attempt.status==='present'?'canvas-import-status':'canvas-import-error',attempt.error||messages[attempt.status]));
+  if(attempt.status==='present'){
+   add('定位导入内容',()=>canvasImportLocate(modal,attempt),!ready);add('选择其他文件',()=>canvasImportReset(modal,attempt),!ready||!supported);
+  }else if(!working){
+   add('只读核实',()=>void canvasImportRecover(modal,attempt),!ready,true);
+   if(attempt.status==='retry')add('确认同一计划',()=>canvasImportReconsider(modal,attempt),!ready||!supported||canvasParent!==attempt.parentId);
+   if(attempt.status==='advanced')add('核查后重新预览',()=>canvasImportReview(modal,attempt,true),!ready||!supported||canvasParent!==attempt.parentId);
+   if(attempt.status==='review'||attempt.status==='uncertain'&&attempt.checked)add('人工核查后结束',()=>canvasImportReview(modal,attempt,false),!ready);
+   if(canvasParent!==attempt.parentId&&(!attempt.parentId||state.topics.some(topic=>topic.id===attempt.parentId)))add('返回目标画布',()=>{if(!canvasImportVisible(modal)||!canvasImportAttemptCurrent(attempt)||!canvasImportReady(modal))return;canvasImportDismiss();canvasOpen(attempt.parentId);canvasOpenImport()});
+  }
+  if(attempt.status!=='present')modal.body.append(el('p','hint','刷新会清除本批核实记录。'));
+ }else{
+  if(modal.status==='reading')modal.body.append(el('p','canvas-import-status','正在读取文件…'));
+  else if(modal.error)modal.body.append(el('p','canvas-import-error',modal.error));
+  else if(plan?.ok&&!plan.hasAdditions)modal.body.append(el('p','hint','文件为空，无需保存。'));
+  else if(!plan)modal.body.append(el('p','hint','文本、分组与普通连线 · 最多 6 MiB'));
+  if(modal.status==='stale'&&modal.source)add('重新预览',()=>canvasImportPreview(modal,modal.source),!ready||!supported,true);
+  else if(plan?.ok&&plan.hasAdditions)add('导入当前画布',()=>void canvasImportApply(modal),!ready||!supported||modal.status!=='preview',true);
+ }
+ if(!supported)modal.body.append(el('p','canvas-import-error','云端未确认支持导入；请重新连接后再试。'));
+ if(!ready&&!busy)modal.body.append(el('p','hint','请先结束画布手势、连接或编辑，再继续。'));
+}
+function canvasOpenImport(){
+ canvasImportSyncMemory();if(canvasImportModal){canvasImportModal.dialog.focus();return}
+ if(!canvasImportAttempt&&!canvasImportSupported()){notify('云端未确认支持 Canvas 导入，请重新连接后再试',true);return}
+ if(!canvasImportReady()){notify('请先结束画布手势、连接或编辑，并关闭其他窗口',true);return}
+ const dialog=$('#editor'),modal={dialog,owner:sessionUser.id,epoch:sessionEpoch,parentId:canvasParent,destination:canvasAncestors(canvasParent).map(topic=>topic.title).join(' / ')||'根画布',source:null,sourceToken:null,preview:null,status:'choose',reader:null,error:''};
+ openEditor('导入 Canvas',null);dialog.dataset.surface='canvas-import';$('#saveEditor').hidden=true;$('#cancelEditor').textContent='关闭';
+ modal.input=el('input');modal.input.type='file';modal.input.accept='.canvas';modal.input.setAttribute('aria-label','选择 Canvas 文件');
+ const label=el('label','wide canvas-import-picker','文件');label.append(modal.input);modal.body=el('div','wide canvas-import-body');modal.body.setAttribute('aria-live','polite');modal.actions=el('div','wide canvas-import-actions');$('#fields').append(label,modal.body,modal.actions);
+ modal.input.onchange=()=>{const file=modal.input.files?.[0];modal.input.value='';if(file)canvasImportRead(modal,file)};
+ modal.onclose=()=>{if(canvasImportModal===modal&&!dialog.open)canvasImportDismiss(false)};dialog.addEventListener('close',modal.onclose);canvasImportModal=modal;canvasImportPaint(modal);modal.input.focus()
+}
+function canvasImportRead(modal,file){
+ if(!canvasImportVisible(modal)||canvasImportAttempt||!canvasImportReady(modal)||!canvasImportSupported())return;
+ canvasImportStopRead(modal);if(modal.source)modal.source.text=null;modal.source=null;modal.preview=null;modal.base=null;modal.error='';
+ if(!/\.canvas$/i.test(file.name)||file.size>canvasImportMaxBytes){modal.status='error';modal.error='请选择不超过 6 MiB 的 .canvas 文件。';canvasImportPaint(modal);return}
+ const token={},source={name:file.name,size:file.size,lastModified:file.lastModified,text:null,token},reader=new FileReader();modal.sourceToken=token;modal.readRevision=revision;modal.reader=reader;modal.status='reading';canvasImportPaint(modal);
+ const current=()=>canvasImportVisible(modal)&&modal.reader===reader&&modal.sourceToken===token&&!canvasImportAttempt;
+ reader.onload=()=>{if(!current())return;modal.reader=null;if(revision!==modal.readRevision){modal.status='error';modal.error='资料已变化，请重新选择文件。';canvasImportPaint(modal);return}try{if(!(reader.result instanceof ArrayBuffer)||reader.result.byteLength>canvasImportMaxBytes)throw Error();source.text=new TextDecoder('utf-8',{fatal:true}).decode(reader.result);modal.source=source;canvasImportPreview(modal,source)}catch{modal.status='error';modal.error='无法读取 UTF-8 JSON，请检查文件后重新选择。';canvasImportPaint(modal)}};
+ reader.onerror=()=>{if(!current())return;modal.reader=null;modal.status='error';modal.error='文件读取失败，请重新选择。';canvasImportPaint(modal)};
+ reader.onabort=()=>{if(!current())return;modal.reader=null;modal.status='choose';canvasImportPaint(modal)};
+ try{reader.readAsArrayBuffer(file)}catch{if(current()){modal.reader=null;modal.status='error';modal.error='无法读取文件，请重新选择。';canvasImportPaint(modal)}}
+}
+function canvasImportPreview(modal,source){
+ if(!canvasImportVisible(modal)||canvasImportAttempt||modal.source!==source||modal.sourceToken!==source.token)return;
+ if(!canvasImportReady(modal)||!canvasImportSupported()){modal.status='stale';modal.error='画布或服务状态正在变化，请稍后重新预览。';canvasImportPaint(modal);return}
+ modal.preview=null;modal.error='';
+ try{
+  const base=clone(state),expectedRevision=revision,plan=createKnowHowCanvasImportPlanner().planImport(source.text,base,modal.parentId,{allocationPrefix:'canvas-import',allocationSeed:uid(),expectedRevision,additionalReservedIds:[...canvasDrafts.keys()]});
+  if(!canvasImportVisible(modal)||modal.source!==source||revision!==expectedRevision)return;
+  modal.base=base;modal.preview=plan;modal.status=plan.ok?'preview':'blocked';canvasImportPaint(modal)
+ }catch{modal.status='error';modal.error='无法生成安全的导入计划，请检查文件后重新选择。';canvasImportPaint(modal)}
+}
+function canvasImportPlanCurrent(modal,plan,base){
+ if(!canvasImportVisible(modal)||!canvasImportReady(modal)||!canvasImportSupported()||!plan?.ok||!plan.hasAdditions||canvasParent!==plan.parentId||revision!==plan.expectedRevision||!canvasImportSame(state,base))return false;
+ return !canvasImportDraftCollision(plan)
+}
+function canvasImportDraftCollision(plan){const ids=new Set([...plan.allocatedIds.topics,...plan.allocatedIds.groups,...plan.allocatedIds.edges]);return [...canvasDrafts.keys()].some(id=>ids.has(id))}
+async function canvasImportApply(modal){
+ if(canvasImportAttempt||!modal.source||modal.sourceToken!==modal.source.token||modal.status!=='preview')return;
+ const plan=modal.preview;if(!canvasImportPlanCurrent(modal,plan,modal.base)){if(canvasImportVisible(modal)){modal.status='stale';modal.error='画布、版本或草稿已变化，请重新预览。';canvasImportPaint(modal)}return}
+ const attempt={owner:modal.owner,epoch:modal.epoch,parentId:modal.parentId,destination:modal.destination,expectedRevision:plan.expectedRevision,source:modal.source,sourceToken:modal.source.token,filename:modal.source.name,plan,base:modal.base,status:'saving',error:'',ids:[...plan.allocatedIds.topics,...plan.allocatedIds.groups],summary:{ok:true,counts:plan.counts,idMap:plan.idMap}};
+ canvasImportAttempt=attempt;await canvasImportSubmit(modal,attempt)
+}
+async function canvasImportSubmit(modal,attempt){
+ if(!canvasImportAttemptCurrent(attempt))return;
+ if(!canvasImportPlanCurrent(modal,attempt.plan,attempt.base)||attempt.sourceToken!==attempt.source?.token){attempt.status='uncertain';attempt.error='上下文已变化，请先只读核实。';canvasImportPaintAttempt(attempt);return}
+ attempt.status='saving';attempt.error='';canvasImportPaint(modal);
+ // Exactly one CAS/Undo operation per explicit confirmation. false may mean
+ // the PUT committed but its readback failed; never remap or retry here.
+ let ok=false;try{ok=await mutate(attempt.plan.candidate,'Canvas 已导入')}catch{/* The outcome remains uncertain, including unexpected save/readback errors. */}
+ if(!canvasImportAttemptCurrent(attempt))return;
+ if(ok)canvasImportPresent(attempt);else{attempt.status='uncertain';attempt.error='';}
+ canvasImportPaintAttempt(attempt)
+}
+function canvasImportPresent(attempt){attempt.status='present';attempt.error='';attempt.source=null;attempt.sourceToken=null;attempt.base=null;attempt.plan=null;const modal=canvasImportModal;if(modal){modal.source=null;modal.sourceToken=null;modal.preview=null;modal.base=null}}
+function canvasImportPresence(attempt,workspace){
+ const byId=new Map();for(const key of ['topics','canvasGroups','edges'])for(const record of workspace[key]||[]){if(!byId.has(record.id))byId.set(record.id,[]);byId.get(record.id).push({key,record})}
+ let matching=0,present=0,total=0;
+ for(const key of ['topics','canvasGroups','edges'])for(const record of attempt.plan.added[key]){total++;const found=byId.get(record.id)||[];if(found.length)present++;if(found.length===1&&found[0].key===key&&canvasImportSame(record,found[0].record))matching++}
+ return {total,matching,present}
+}
+async function canvasImportRecover(modal,attempt){
+ if(!canvasImportVisible(modal)||!canvasImportAttemptCurrent(attempt)||!attempt.plan||!canvasImportReady(modal)||['saving','checking'].includes(attempt.status))return;
+ const token={};attempt.checkToken=token;attempt.checked=true;attempt.status='checking';attempt.error='';canvasImportPaint(modal);
+ const current=()=>canvasImportVisible(modal)&&canvasImportAttemptCurrent(attempt)&&attempt.checkToken===token;
+ try{
+  const latest=await api('/api/state',{method:'GET',cache:'no-store'});if(!current())return;
+  if(!canvasImportReady(modal))throw Error('画布正在变化，请稍后再次只读核实。');
+  if(!latest?.state||!['items','topics','edges','collections','subscriptions','runs'].every(key=>Array.isArray(latest.state[key]))||(latest.state.canvasGroups!=null&&!Array.isArray(latest.state.canvasGroups))||!Number.isSafeInteger(latest.revision)||latest.revision<0)throw Error('云端响应不完整，请再次只读核实。');
+  if(latest.revision<revision||latest.revision===revision&&!canvasImportSame(latest.state,state))throw Error('资料已再次变化，请重新读取核实。');
+  const presence=canvasImportPresence(attempt,latest.state);
+  // Install only this fresh GET; never install the attempted candidate here.
+  state=latest.state;revision=latest.revision;
+  if(presence.matching===presence.total)canvasImportPresent(attempt);
+  else if(presence.present){attempt.status='review';attempt.error=`发现 ${presence.present}/${presence.total} 项记录，部分缺失或内容不符。请核查画布。`}
+  else if(latest.revision===attempt.expectedRevision&&canvasImportSame(latest.state,attempt.base)){attempt.status=canvasImportDraftCollision(attempt.plan)?'review':'retry';attempt.error=attempt.status==='review'?'本批 ID 已被本地草稿占用。请核查草稿后结束此批核实。':''}
+  else if(latest.revision>attempt.expectedRevision){attempt.status='advanced';attempt.error=''}
+  else{attempt.status='review';attempt.error='云端版本与原计划不一致，请人工核查。'}
+  render()
+ }catch(error){if(current()){attempt.status='uncertain';attempt.error=error.message||'核实失败，请稍后再次读取。'}}
+ finally{if(canvasImportAttemptCurrent(attempt)&&attempt.checkToken===token){attempt.checkToken=null;if(attempt.status==='checking')attempt.status='uncertain';canvasImportPaintAttempt(attempt)}}
+}
+function canvasImportReconsider(modal,attempt){
+ if(!canvasImportAttemptCurrent(attempt)||attempt.status!=='retry')return;
+ if(!canvasImportPlanCurrent(modal,attempt.plan,attempt.base)){attempt.status='uncertain';attempt.error='资料或草稿已变化，请先再次只读核实。';canvasImportPaintAttempt(attempt);return}
+ if(!confirm('以原 ID 和原计划再次提交？若期间资料变化，保存会被拒绝。'))return;
+ if(!canvasImportAttemptCurrent(attempt)||attempt.status!=='retry'||!canvasImportPlanCurrent(modal,attempt.plan,attempt.base))return;
+ void canvasImportSubmit(modal,attempt)
+}
+function canvasImportReview(modal,attempt,repreview){
+ if(!canvasImportVisible(modal)||!canvasImportAttemptCurrent(attempt)||!canvasImportReady(modal)||(repreview?!canvasImportSupported()||attempt.status!=='advanced':attempt.status!=='review'&&!(attempt.status==='uncertain'&&attempt.checked)))return;
+ if(!confirm(repreview?'此前保存仍无法确认。确认已核查画布，并重新预览？新计划可能造成重复。':'确认已人工核查并结束此批核实？此前保存仍无法确认，刷新后也没有防重复记录。'))return;
+ if(!canvasImportVisible(modal)||!canvasImportAttemptCurrent(attempt)||!canvasImportReady(modal))return;
+ const source=attempt.source;canvasImportAttempt=null;modal.source=null;modal.sourceToken=null;modal.preview=null;modal.base=null;modal.status='choose';modal.error='';
+ if(repreview&&source&&canvasParent===attempt.parentId){modal.source=source;modal.sourceToken=source.token;canvasImportPreview(modal,source)}else canvasImportPaint(modal)
+}
+function canvasImportReset(modal,attempt){if(!canvasImportVisible(modal)||!canvasImportAttemptCurrent(attempt)||attempt.status!=='present'||!canvasImportReady(modal)||!canvasImportSupported())return;canvasImportAttempt=null;modal.status='choose';modal.error='';canvasImportPaint(modal);modal.input.focus()}
+function canvasImportLocate(modal,attempt){
+ if(!canvasImportVisible(modal)||!canvasImportAttemptCurrent(attempt)||attempt.status!=='present'||!canvasImportReady(modal))return;
+ const ids=attempt.ids,parentId=attempt.parentId;canvasImportDismiss();if(canvasParent!==parentId)canvasOpen(parentId);if(!canvasRuntime?.locateImported?.(ids))notify('导入内容当前不可定位，请在目标画布查看',true)
+}
+
 function canvasActionReady(){return Boolean(state)&&!busy&&!sessionExpired&&(!canvasRuntime||canvasRuntime.ready())}
+function canvasSourceText(topic){return topic?.canvasSourceKind==='json-canvas-text'}
+function canvasSourceGroup(group){return group?.canvasSourceKind==='json-canvas-group'}
+function canvasSourceEdge(edge){return edge?.canvasSourceKind==='json-canvas-edge'}
+function canvasHasLabel(record){return Object.prototype.hasOwnProperty.call(record,'canvasLabel')}
+function canvasRawLabel(record){return canvasHasLabel(record)?record.canvasLabel:''}
+function canvasEdgeLabel(edge,relationOnly=false){return canvasSourceEdge(edge)?canvasRawLabel(edge):relationOnly?edge.relation:(edge.label||edge.relation||'')}
+function canvasGroupLabel(group){return canvasSourceGroup(group)?canvasRawLabel(group):group.title+(canvasHasMembers(group)?' · '+group.memberIds.length:'')}
+function canvasExportLabel(record,nativeLabel){return canvasSourceGroup(record)||canvasSourceEdge(record)?canvasHasLabel(record)?{label:record.canvasLabel}:{}:{label:nativeLabel}}
+function canvasFixedHeight(topic){return Number.isInteger(topic?.canvasH)&&topic.canvasH>=80&&topic.canvasH<=8000?topic.canvasH:null}
+// A present empty label and an absent label remain distinct in storage/export.
+function canvasLabelField(record,maxLength){
+ const wrapper=el('div','wide canvas-label-field'),toggle=el('label','canvas-label-toggle'),enabled=el('input'),input=el('input');
+ enabled.type='checkbox';enabled.name='canvasLabelEnabled';enabled.checked=canvasHasLabel(record);input.name='canvasLabel';input.type='text';input.value=canvasRawLabel(record);input.maxLength=maxLength;input.setAttribute('aria-label','原始标签');
+ const sync=()=>{input.disabled=!enabled.checked};enabled.onchange=sync;toggle.append(enabled,el('span','','设置标签'));wrapper.append(toggle,input);$('#fields').append(wrapper);sync();return {enabled,input}
+}
 const canvasEditFields=['title','note'];
 const canvasKindOptions=[['topic','知识卡片'],['note','笔记卡片'],['canvas','画布卡片'],['drawing','绘图卡片'],['link','链接卡片']];
 function canvasTopicValues(topic){return {title:topic.title||'',note:topic.note||''}}
@@ -1293,6 +2032,7 @@ function canvasSyncMemory(){
  const owner=sessionUser?.id||'';
  if(canvasMemoryOwner!==owner){canvasViews.clear();canvasDrafts.clear();canvasMemoryOwner=owner;canvasParent='';canvasViewParent='';canvasForward=[];canvasEditing='';canvasSelected='';canvasSelection=new Set();canvasConnect=null;canvasViewport={x:40,y:20,zoom:.9};canvasKeyFocus=false;canvasMinimapVisible=false;canvasInputFocus=null;canvasTouchSelect=false}
  if(canvasViewParent!==canvasParent){canvasViewParent=canvasParent;canvasViewport={...(canvasViews.get(canvasParent)||{x:40,y:20,zoom:.9})}}
+ canvasImportSyncMemory();
 }
 function canvasChildren(parentId){return state.topics.filter(topic=>(topic.parentId||'')===(parentId||''))}
 function canvasGroups(parentId){return (state.canvasGroups||[]).filter(group=>(group.parentId||'')===(parentId||''))}
@@ -1357,18 +2097,30 @@ function canvasAddGroup(){
  const group={id:canvasRecordId(),title,parentId:canvasParent||'',...bounds,color:'#cfe8ff',memberIds:[]},next=clone(state);
  next.canvasGroups=[...(next.canvasGroups||[]),group];canvasAssignMembers(next,group,ids);void mutate(next,'成员分组已创建')
 }
-function canvasGroupTitle(group){if(!canvasActionReady())return;const current=canvasScopeGroup(group.id);if(!current)return;const title=prompt('分组名称',current.title);if(!title?.trim())return;const next=clone(state),saved=canvasScopeGroup(group.id,next);if(!saved)return;saved.title=title.trim();void mutate(next,'分组已重命名')}
+function canvasGroupTitle(group){if(!canvasActionReady())return;const current=canvasScopeGroup(group.id);if(!current)return;if(canvasSourceGroup(current)){canvasGroupLabelEditor(current);return}const title=prompt('分组名称',current.title);if(!title?.trim())return;const next=clone(state),saved=canvasScopeGroup(group.id,next);if(!saved)return;saved.title=title.trim();void mutate(next,'分组已重命名')}
+function canvasGroupLabelEditor(group){
+ const owner=sessionUser?.id,epoch=sessionEpoch,parentId=canvasParent,signature=JSON.stringify(group);
+ openEditor('编辑分组标签',async form=>{
+  if(owner!==sessionUser?.id||epoch!==sessionEpoch||parentId!==canvasParent||!canvasActionReady())throw Error('画布或账号已变化，请重新打开分组');
+  const next=clone(state),saved=canvasScopeGroup(group.id,next);if(!saved)throw Error('分组已移除');if(JSON.stringify(saved)!==signature)throw Error('分组已有更新，请重新打开');
+  if(form.has('canvasLabelEnabled')){const label=form.get('canvasLabel');if(typeof label!=='string'||label.length>300||/[\r\n]/.test(label))throw Error('标签最多 300 字，不能包含换行');saved.canvasLabel=label}else delete saved.canvasLabel;
+  if(JSON.stringify(saved)===signature){$('#editor').close();return}if(await mutate(next,'分组标签已保存'))$('#editor').close()
+ });canvasLabelField(group,300)
+}
 function canvasGroupColor(group,color){if(!canvasActionReady())return;const next=clone(state),saved=canvasScopeGroup(group.id,next);if(!saved||(saved.color||'')===color)return;saved.color=color;void mutate(next,'分组颜色已更新')}
 function canvasActivate(topic){if(!canvasActionReady())return;const kind=topic.canvasKind||'topic';if(kind==='canvas'||kind==='drawing'||canvasChildren(topic.id).length){canvasOpen(topic.id);return}canvasEditTopic(topic)}
 function canvasInlineEditor(topic){
  const owner=sessionUser?.id,epoch=sessionEpoch,parentId=canvasParent,draft=canvasDraftFor(topic);
  const form=el('div','canvas-inline-editor'),title=el('input','canvas-inline-title'),note=el('textarea','canvas-inline-note'),status=el('span','canvas-inline-status');
  title.value=draft.title;title.maxLength=300;title.placeholder='标题';title.setAttribute('aria-label','卡片标题');note.value=draft.note;note.placeholder='输入内容…';note.setAttribute('aria-label','卡片内容');status.setAttribute('role','status');
- const inputs={title,note};
+ const inputs={title,note},controlValues={title:title.value,note:note.value};
+ if(canvasSourceText(topic)){title.placeholder='导航标题';title.setAttribute('aria-label','本地导航标题');note.setAttribute('aria-label','Markdown 原文')}
  const current=()=>owner===sessionUser?.id&&epoch===sessionEpoch&&canvasDrafts.get(topic.id)===draft;
  const visible=()=>current()&&view==='map'&&canvasParent===parentId&&canvasEditing===topic.id;
  const update=()=>{for(const input of Object.values(inputs))if(input.readOnly!==draft.saving)input.readOnly=draft.saving;status.textContent=draft.saving?'保存中…':draft.error;status.hidden=!status.textContent;saveButton.disabled=cancelButton.disabled=draft.saving;saveButton.dataset.uiDisabled=cancelButton.dataset.uiDisabled=String(draft.saving)};
- const remember=()=>{if(!current()||draft.saving)return;for(const [key,input]of Object.entries(inputs)){if(draft.attemptedInput&&input.value!==draft[key]){draft.reapply??={};draft.reapply[key]=true}draft[key]=input.value}draft.error='';update()};
+ // Compare against DOM display values, not raw draft strings: textarea.value
+ // normalizes CRLF on assignment even when the user has made no edit.
+ const remember=key=>{if(!current()||draft.saving)return;for(const field of key?[key]:canvasEditFields){const value=inputs[field].value;if(value===controlValues[field])continue;if(draft.attemptedInput&&value!==draft[field]){draft.reapply??={};draft.reapply[field]=true}draft[field]=value;controlValues[field]=value}draft.error='';update()};
  const finish=async(save,discard=false)=>{
   if(!current()||draft.saving)return;
   remember();
@@ -1380,7 +2132,7 @@ function canvasInlineEditor(topic){
   if(draft.needsRefresh){
    draft.saving=true;update();lock(true);
    try{if(!await canvasRefreshDraft(topic.id,draft,current))return}catch(error){if(current()){draft.error=error.message;draft.saving=false;update()}return}finally{draft.saving=false;lock(false)}
-   if(!current())return;for(const key of canvasEditFields)inputs[key].value=draft[key];values={...canvasTopicValues(draft),title:draft.title.trim()};
+   if(!current())return;for(const key of canvasEditFields){inputs[key].value=draft[key];controlValues[key]=inputs[key].value}values={...canvasTopicValues(draft),title:draft.title.trim()};
   }
   const savedTopic=state?.topics.find(item=>item.id===topic.id),creating=Boolean(draft.isNew);
   if(!creating&&!savedTopic){draft.error='卡片已移除';update();return}
@@ -1398,7 +2150,7 @@ function canvasInlineEditor(topic){
  };
  const saveButton=btn('保存',()=>void finish(true),'text-btn'),cancelButton=btn('取消',()=>void finish(false,true),'text-btn'),actions=el('div','canvas-inline-actions');actions.append(status,cancelButton,saveButton);
  const key=event=>{event.stopPropagation();if(event.isComposing)return;if(event.key==='Escape'){event.preventDefault();void finish(false)}else if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();void finish(true)}else if(event.key==='Enter'&&event.target===title){event.preventDefault();note.focus()}};
- for(const input of Object.values(inputs)){input.oninput=remember;input.onchange=remember}form.onkeydown=key;
+ for(const [key,input]of Object.entries(inputs)){input.oninput=input.onchange=()=>remember(key)}form.onkeydown=key;
  // Dismissal keeps the draft; Cancel discards it. Only Save writes data.
  form.onpointerdown=event=>event.stopPropagation();form.onclick=event=>event.stopPropagation();form.ondblclick=event=>event.stopPropagation();
  form.canvasDraft=draft;form.refreshCanvasDraft=update;append(form,title,note,actions);update();setTimeout(()=>{if(form.isConnected&&visible()&&!draft.saving){const input=draft.isNew?title:note;input.focus();input.setSelectionRange?.(input.value.length,input.value.length)}},0);return form
@@ -1449,12 +2201,12 @@ function canvasExportJSON(){
  // for legacy group collisions. Node and edge ID namespaces are separate.
  const allocateIds=(originals,used=new Set())=>{const reserved=new Set(originals);let serial=1;return(id,kind)=>{if(typeof id==='string'&&!used.has(id)){used.add(id);return id}let next;do{next='knowhow-'+kind+'-'+serial++}while(used.has(next)||reserved.has(next));used.add(next);return next}};
  const ids=new Set(topics.map(topic=>topic.id)),nodeId=allocateIds([...ids,...groups.map(group=>group.id)],new Set(ids));
- const nodes=groups.map(group=>({id:nodeId(group.id,'group'),type:'group',label:group.title,x:integer(group.x),y:integer(group.y),width:integer(group.w),height:integer(group.h),...(group.color?{color:group.color}:{})}));
- topics.forEach((topic,index)=>{const box=boxes[index];nodes.push({id:topic.id,type:'text',text:[topic.title,topic.field,topic.note].filter(Boolean).join('\n\n'),x:integer(box.x),y:integer(box.y),width:integer(box.w),height:integer(box.h),...(topic.canvasColor?{color:topic.canvasColor}:{})})});
+ const nodes=groups.map(group=>({id:nodeId(group.id,'group'),type:'group',...canvasExportLabel(group,group.title),x:integer(group.x),y:integer(group.y),width:integer(group.w),height:integer(group.h),...(group.color?{color:group.color}:{})}));
+ topics.forEach((topic,index)=>{const box=boxes[index];nodes.push({id:topic.id,type:'text',text:canvasSourceText(topic)?topic.note:[topic.title,topic.field,topic.note].filter(Boolean).join('\n\n'),x:integer(box.x),y:integer(box.y),width:integer(box.w),height:integer(box.h),...(topic.canvasColor?{color:topic.canvasColor}:{})})});
  const visibleEdges=state.edges.filter(edge=>ids.has(edge.from)&&ids.has(edge.to)),edgeId=allocateIds(visibleEdges.map(edge=>edge.id));
- const edges=visibleEdges.map(edge=>({id:edgeId(edge.id,'edge'),fromNode:edge.from,toNode:edge.to,label:edge.label||edge.relation}));canvasDownload((parent?.title||'知识域')+'.canvas',JSON.stringify({nodes,edges},null,2),'application/json')
+ const edges=visibleEdges.map(edge=>({id:edgeId(edge.id,'edge'),fromNode:edge.from,toNode:edge.to,...canvasExportLabel(edge,canvasEdgeLabel(edge))}));canvasDownload((parent?.title||'知识域')+'.canvas',JSON.stringify({nodes,edges},null,2),'application/json')
 }
-function canvasExportMarkdown(){if(!canvasActionReady())return;const parent=state.topics.find(topic=>topic.id===canvasParent),topics=canvasChildren(canvasParent),lines=['# '+(parent?.title||'知识域'),''];if(parent?.note)lines.push(parent.note,'');const walk=(topic,level=2)=>{lines.push('#'.repeat(level)+' '+topic.title);if(topic.note)lines.push('',topic.note);lines.push('');for(const child of canvasChildren(topic.id))walk(child,Math.min(level+1,6))};topics.forEach(topic=>walk(topic));const related=state.edges.filter(edge=>topics.some(topic=>topic.id===edge.from)&&topics.some(topic=>topic.id===edge.to));if(related.length){lines.push('## 关系','');for(const edge of related)lines.push('- '+state.topics.find(topic=>topic.id===edge.from)?.title+' → '+(edge.label||edge.relation)+' → '+state.topics.find(topic=>topic.id===edge.to)?.title)}canvasDownload((parent?.title||'知识域')+'.md',lines.join('\n'),'text/markdown')}
+function canvasExportMarkdown(){if(!canvasActionReady())return;const parent=state.topics.find(topic=>topic.id===canvasParent),topics=canvasChildren(canvasParent),lines=['# '+(parent?.title||'知识域'),''];if(parent?.note)lines.push(parent.note,'');const walk=(topic,level=2)=>{lines.push('#'.repeat(level)+' '+topic.title);if(topic.note)lines.push('',topic.note);lines.push('');for(const child of canvasChildren(topic.id))walk(child,Math.min(level+1,6))};topics.forEach(topic=>walk(topic));const related=state.edges.filter(edge=>topics.some(topic=>topic.id===edge.from)&&topics.some(topic=>topic.id===edge.to));if(related.length){lines.push('## 关系','');for(const edge of related)lines.push('- '+state.topics.find(topic=>topic.id===edge.from)?.title+' → '+(canvasEdgeLabel(edge))+' → '+state.topics.find(topic=>topic.id===edge.to)?.title)}canvasDownload((parent?.title||'知识域')+'.md',lines.join('\n'),'text/markdown')}
 function canvasDeleteTopic(topic){
  if(!canvasActionReady()||!confirm('删除「'+topic.title+'」及其子节点？关联资料不会被删除。'))return;
  const {next,doomed}=canvasRemoveTopics([topic.id]);
@@ -1493,7 +2245,7 @@ function openCanvasMenu(event,topic){
 function deleteCanvasEdge(edge){if(!canvasActionReady()||!confirm('删除这条关系？'))return;const next=clone(state);next.edges=next.edges.filter(item=>item.id!==edge.id);void mutate(next,'关系已删除')}
 function openCanvasEdgeMenu(event,edge,guard=null){if(!canvasActionReady()||(guard&&!guard()))return;event.preventDefault();event.stopPropagation();closeCanvasMenu();const menu=el('aside','canvas-context-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','关系操作');menu.append(canvasMenuItem('编辑关系',()=>{const live=state.edges.find(item=>item.id===edge.id);if(live)edgeEditor(live,null,null,null,guard)},'','↔'),canvasMenuItem('删除关系',()=>{const live=state.edges.find(item=>item.id===edge.id);if(live)deleteCanvasEdge(live)},true,'🗑'));document.body.append(menu);const box=menu.getBoundingClientRect();menu.style.left=Math.min(event.clientX,innerWidth-box.width-8)+'px';menu.style.top=Math.min(event.clientY,innerHeight-box.height-8)+'px';mountCanvasMenu(menu,event.currentTarget||document.activeElement)}
 function openCanvasGroupMenu(event,group){if(!canvasActionReady())return;event.preventDefault();event.stopPropagation();closeCanvasMenu();const menu=el('aside','canvas-context-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','分组操作');const current=canvasScopeGroup(group.id);if(!current)return;const ids=canvasChosenIds(),explicit=canvasHasMembers(current),transfers=ids.some(id=>{const owner=canvasMemberOwner(id);return owner&&owner.id!==current.id});
- menu.append(canvasMenuItem('重命名分组',()=>canvasGroupTitle(current),'','✎'));
+ menu.append(canvasMenuItem(canvasSourceGroup(current)?'编辑分组标签':'重命名分组',()=>canvasGroupTitle(current),'','✎'));
  if(explicit){
   menu.append(canvasMenuItem('选择成员（'+current.memberIds.length+'）',()=>canvasSelectGroupMembers(current.id),'','▦'));
   if(ids.some(id=>!current.memberIds.includes(id)))menu.append(canvasMenuItem(transfers?'将所选卡片转入此组':'将所选卡片加入此组',()=>canvasChangeGroupMembers(current.id,'add',ids),'','＋'));
@@ -1659,7 +2411,7 @@ function map(p){
  let graphSnapshot=graphVersion(state),sourceState=state,sourceRevision=revision,reconciling=false,graphGeneration=0;
  let scope=canvasResolveScope(state.topics,state.edges,parentId),{topicIndex,childCounts}=scope;
  let parent=scope.parent,topics=scope.topics,groups=canvasGroups(parentId).map(group=>({...group})).sort((a,b)=>b.w*b.h-a.w*a.h);
- const positions=new Map(topics.map((topic,index)=>[topic.id,canvasPosition(topic,index)])),sizes=new Map(topics.map(topic=>[topic.id,{w:canvasWidth(topic),h:128}]));
+ const positions=new Map(topics.map((topic,index)=>[topic.id,canvasPosition(topic,index)])),sizes=new Map(topics.map(topic=>[topic.id,{w:canvasWidth(topic),h:canvasFixedHeight(topic)??128}]));
  const cards=new Map(),groupFrames=new Map(),groupIndex=new Map(groups.map(group=>[group,group])),edgeNodes=new Map(),adjacent=new Map(),miniNodes=new Map(),miniGroups=new Map();
  // Only geometry uses projected card IDs. Every action below keeps the source edge.
  let visible=scope.drawableEdges;
@@ -1697,7 +2449,7 @@ function map(p){
  const updateHint=()=>{hint.hidden=!canvasConnect;hint.textContent=canvasConnect&&canvasConnect!=='pending'?'选择目标卡片':'选择起点卡片'};
  let paintedSelection=new Set(canvasSelection);
  const select=(ids,focused='')=>{const next=new Set([...ids].filter(id=>positions.has(id))),changed=new Set([...paintedSelection,...next]);canvasSelection=next;canvasSelected=focused&&next.has(focused)?focused:[...next].at(-1)||'';for(const id of changed){if(paintedSelection.has(id)===next.has(id))continue;const card=cards.get(id),picked=next.has(id);card?.classList.toggle('selected',picked);card?.setAttribute('aria-label',(picked?'已选，':'')+'知识域节点：'+(topicIndex.get(id)?.title||''));miniNodes.get(id)?.classList.toggle('selected',picked)}paintedSelection=new Set(next);schedule()};
- const nativeInput=target=>Boolean(target.closest?.('input,textarea,select,[contenteditable=true],.canvas-inline-editor,.canvas-new-draft,.canvas-parent-editor,.canvas-relations-panel,a'));
+ const nativeInput=target=>Boolean(target.closest?.('input,textarea,select,[contenteditable=true],.canvas-inline-editor,.canvas-new-draft,.canvas-parent-editor,.canvas-relations-panel,.canvas-source-text-body,a'));
  let paintedFocusRecord=null;
  const setFocusTab=(record,chosen)=>{if(!record)return;record.element.tabIndex=chosen?0:-1;for(const control of record.element.querySelectorAll('.canvas-port,.canvas-resize,.canvas-group-resize,.canvas-node-relation-count'))control.tabIndex=chosen?0:-1};
  const syncFocus=()=>{if(paintedFocusRecord!==focusedRecord){setFocusTab(paintedFocusRecord,false);setFocusTab(focusedRecord,true);paintedFocusRecord=focusedRecord}};
@@ -1726,10 +2478,10 @@ function map(p){
  const edgeIndex=new Map(visible.map(relation=>[relation.edgeId,relation]));
  function updateEdge(relation){
   const nodes=edgeNodes.get(relation.edgeId),edge=relation.edge,projected=relation.presentation==='projected';
-  const signature=JSON.stringify([edge.label,edge.relation,relation.presentation,relation.fromAnchor.title,relation.toAnchor.title,edge.from,edge.to]);
+  const signature=JSON.stringify([edge.canvasSourceKind,canvasHasLabel(edge),edge.canvasLabel,edge.label,edge.relation,relation.presentation,relation.fromAnchor.title,relation.toAnchor.title,edge.from,edge.to]);
   if(nodes.signature===signature)return;nodes.signature=signature;
-  const description=(projected?'跨层关系：':'关系：')+(relation.fromAnchor.title||edge.from)+' → '+(edge.label||edge.relation)+' → '+(relation.toAnchor.title||edge.to);
-  nodes.hit.setAttribute('aria-label',description);nodes.tooltip.textContent=description;nodes.path.setAttribute('class','canvas-edge'+(projected?' canvas-edge-projected':''));nodes.label.textContent=edge.label||edge.relation;
+  const description=(projected?'跨层关系：':'关系：')+(relation.fromAnchor.title||edge.from)+' → '+(canvasEdgeLabel(edge))+' → '+(relation.toAnchor.title||edge.to);
+  nodes.hit.setAttribute('aria-label',description);nodes.tooltip.textContent=description;nodes.path.setAttribute('class','canvas-edge'+(projected?' canvas-edge-projected':''));nodes.label.textContent=canvasEdgeLabel(edge);nodes.label.classList.toggle('canvas-source-label',canvasSourceEdge(edge));
  }
  function createEdge(relation){
   const id=relation.edgeId,hit=svgNode('path','canvas-edge-hit'),path=svgNode('path','canvas-edge'),label=svgNode('text','canvas-edge-label'),tooltip=svgNode('title');
@@ -1765,7 +2517,7 @@ function map(p){
  function flush(){
   frameId=0;if(!current())return;
   if(dirtyNodes.size||dirtyGroups.size)invalidateContent();
-  for(const id of dirtyNodes){const card=cards.get(id),box=nodeBox(id);if(!card)continue;card.style.left=box.x+'px';card.style.top=box.y+'px';card.style.width=box.w+'px'}dirtyNodes.clear();
+  for(const id of dirtyNodes){const card=cards.get(id),box=nodeBox(id);if(!card)continue;card.style.left=box.x+'px';card.style.top=box.y+'px';card.style.width=box.w+'px';const height=canvasFixedHeight(topicIndex.get(id));card.style.height=height===null?'':height+'px'}dirtyNodes.clear();
   for(const id of dirtyGroups){const group=groupIndex.get(id),frame=groupFrames.get(id);if(!group||!frame)continue;frame.style.left=group.x+'px';frame.style.top=group.y+'px';frame.style.width=group.w+'px';frame.style.height=group.h+'px'}dirtyGroups.clear();
   for(const id of dirtyEdges)if(edgeIndex.has(id)&&edgeNodes.has(id))drawEdge(edgeIndex.get(id));dirtyEdges.clear();
   scene.style.transform=`translate(${canvasViewport.x}px,${canvasViewport.y}px) scale(${canvasViewport.zoom})`;
@@ -1785,7 +2537,12 @@ function map(p){
  const newPosition=()=>({x:clampPosition((viewportSize.w/2-canvasViewport.x)/canvasViewport.zoom-150),y:clampPosition((viewportSize.h/2-canvasViewport.y)/canvasViewport.zoom-120)});
  const prepareExport=()=>{if(!current())return false;if(frameId||dirtyNodes.size||dirtyGroups.size||dirtyEdges.size){if(frameId)cancelAnimationFrame(frameId);flush()}return true};
  const exportBox=id=>{const card=cards.get(id);if(!current()||!card?.isConnected)return null;const x=parseFloat(card.style.left),y=parseFloat(card.style.top),w=card.offsetWidth,h=card.offsetHeight;return Number.isFinite(x)&&Number.isFinite(y)&&w>0&&h>0?{x,y,w,h}:null};
- const runtime={focus,groupBounds,selectMembers:ids=>{select(ids.filter(id=>positions.has(id)));if(canvasSelection.size)fitSelection()},nodeBox:id=>positions.has(id)?nodeBox(id):null,prepareExport,exportBox,newPosition,ready:editable,matches:()=>current()&&Boolean(state)&&viewport.parentNode===p&&(!parentId||state.topics.some(topic=>topic.id===parentId)),reconcile};canvasRuntime=runtime;
+ const locateImported=ids=>{
+  if(gesture||pinch||touchBlocked||keyGesture||canvasEditing||!editable())return false;
+  const wanted=new Set(ids),cardIds=topics.filter(topic=>wanted.has(topic.id)).map(topic=>topic.id),boxes=[...cardIds.map(id=>{const box=nodeBox(id);return {...box,y:box.y-24,h:box.h+24}}),...groups.filter(group=>wanted.has(group.id)).map(group=>({x:group.x,y:group.y-28,w:group.w,h:group.h+28}))];
+  if(!boxes.length)return false;select(cardIds);fitBoxes(boxes);viewport.focus({preventScroll:true});return true
+ };
+ const runtime={focus,groupBounds,locateImported,selectMembers:ids=>{select(ids.filter(id=>positions.has(id)));if(canvasSelection.size)fitSelection()},nodeBox:id=>positions.has(id)?nodeBox(id):null,prepareExport,exportBox,newPosition,ready:editable,importReady:(allowedDialog=null)=>!gesture&&!pinch&&!touchBlocked&&!touchPointers.size&&!keyGesture&&!canvasEditing&&!canvasConnect&&!canvasMenu&&![...canvasDrafts.values()].some(draft=>draft.saving)&&![...document.querySelectorAll('dialog[open]')].some(dialog=>dialog!==allowedDialog)&&editable(),matches:()=>current()&&Boolean(state)&&viewport.parentNode===p&&(!parentId||state.topics.some(topic=>topic.id===parentId)),reconcile};canvasRuntime=runtime;
  // Relation inspection is view-only and bounded. Paths are expanded only for the
  // displayed rows, never across the edge index, and full paths only on demand.
  const relationsPanel=el('aside','canvas-relations-panel'),relationsHeading=el('strong','canvas-relations-heading'),relationsScope=el('div','canvas-relations-scope'),relationsFilters=el('div','canvas-relations-filters'),relationsRows=el('div','canvas-relations-rows'),relationsFooter=el('div','canvas-relations-footer');
@@ -1825,7 +2582,7 @@ function map(p){
   relationPage=Math.max(0,Math.min(relationPage,pages-1));
   const openPaths=new Set([...relationsRows.querySelectorAll('.canvas-relation-path[open]')].map(details=>details.dataset.endpoint));
   const displayed=rows.slice(relationPage*relationPageSize,(relationPage+1)*relationPageSize),endpointKey=endpoint=>{const ancestors=[];let path=endpoint.path?.parent;for(let count=0;path&&count<3;count++,path=path.parent)ancestors.push([path.id,path.title]);return [endpoint.topicId,endpoint.title,endpoint.kind,endpoint.parentId,ancestors,Boolean(path),endpoint.breadcrumbComplete,openPaths.has(endpoint.topicId)?endpoint.breadcrumb:null]};
-  const paintKey=JSON.stringify([relationCard,topicIndex.get(relationCard)?.title,relationEdge,relationKind,relationPage,rows.length,[...counts],displayed.map(relation=>[relation.edgeId,relation.edge.label,relation.edge.relation,relation.edge.note,relation.presentation,endpointKey(relation.fromAnchor),endpointKey(relation.toAnchor)])]);
+  const paintKey=JSON.stringify([relationCard,topicIndex.get(relationCard)?.title,relationEdge,relationKind,relationPage,rows.length,[...counts],displayed.map(relation=>[relation.edgeId,relation.edge.canvasSourceKind,canvasHasLabel(relation.edge),relation.edge.canvasLabel,relation.edge.label,relation.edge.relation,relation.edge.note,relation.presentation,endpointKey(relation.fromAnchor),endpointKey(relation.toAnchor)])]);
   if(paintKey===relationsPaintKey&&relationsRows.childNodes.length)return;relationsPaintKey=paintKey;
   const savedScroll=relationsRows.scrollTop,focused=document.activeElement,focusRow=focused?.closest?.('.canvas-relation-row'),focusKey=focused?.dataset?.relationControl||'',focusEdge=focusRow?.dataset.edge,openDetails=new Set();
   for(const row of relationsRows.querySelectorAll('[data-edge]'))[...row.querySelectorAll('details')].forEach(detail=>{if(detail.open)openDetails.add(JSON.stringify([row.dataset.edge,detail.dataset.relationDetail]))});
@@ -1838,7 +2595,7 @@ function map(p){
   relationsFilters.hidden=Boolean(relationEdge);
   for(const relation of rows.slice(relationPage*relationPageSize,(relationPage+1)*relationPageSize)){
    const row=el('article','canvas-relation-row'),head=el('div','canvas-relation-row-head'),actions=el('div','canvas-relation-actions');row.setAttribute('role','listitem');row.dataset.edge=relation.edgeId;
-   head.append(el('span','canvas-relation-kind',relationKindLabel(relation)),el('strong','',relation.edge.label||relation.edge.relation||'关系'));
+   head.append(el('span','canvas-relation-kind',relationKindLabel(relation)),el('strong','',canvasSourceEdge(relation.edge)?canvasRawLabel(relation.edge):(canvasEdgeLabel(relation.edge)||'关系')));
    actions.append(relationButton('编辑',()=>{if(!editable())return;const live=scope.relationshipIndex.get(relation.edgeId);if(live)edgeEditor(live.edge,null,null,null,editable)},!relation.fromAnchor.topic||!relation.toAnchor.topic),relationButton('删除',()=>{if(!editable())return;const live=scope.relationshipIndex.get(relation.edgeId);if(live)deleteCanvasEdge(live.edge)}));
    actions.firstChild.dataset.relationControl='edit';actions.lastChild.dataset.relationControl='delete';
    row.append(head,relationEndpointRow(relation.fromAnchor,'起'),relationEndpointRow(relation.toAnchor,'止'));
@@ -1900,7 +2657,7 @@ function map(p){
   if(keyGesture.starts){let mx=dx,my=dy;for(const id of keyGesture.starts.keys()){const box=positions.get(id);mx=Math.max(-1000000-box.x,Math.min(1000000-box.x,mx));my=Math.max(-1000000-box.y,Math.min(1000000-box.y,my))}for(const id of keyGesture.starts.keys()){const point=positions.get(id);point.x+=mx;point.y+=my;markNode(id)}}else if(topic){sizes.get(topic.id).w=Math.max(180,Math.min(640,sizes.get(topic.id).w+dx));markNode(topic.id)}else{group.w=Math.max(120,Math.min(8000,group.w+dx));group.h=Math.max(100,Math.min(8000,group.h+dy));keyGesture.markGroup()}schedule();return true
  }
  function beginNodeDrag(event,topic){
-  if(event.button!==0||spaceDown||canvasConnect||canvasTouchSelect&&event.pointerType==='touch'||event.target.closest?.('button,a,input,textarea,select,[contenteditable=true],.canvas-inline-editor'))return;
+  if(event.button!==0||spaceDown||canvasConnect||canvasTouchSelect&&event.pointerType==='touch'||event.target.closest?.('button,a,input,textarea,select,[contenteditable=true],.canvas-inline-editor,.canvas-source-text-body'))return;
   const add=event.shiftKey||event.ctrlKey||event.metaKey,ids=canvasSelection.has(topic.id)?[...canvasSelection]:add?[...canvasSelection,topic.id]:[topic.id],starts=new Map(ids.map(id=>[id,{...positions.get(id)}])),previous=[...canvasSelection],previousFocus=canvasSelected,start={x:event.clientX,y:event.clientY,zoom:canvasViewport.zoom};
   const rollback=()=>{restorePoints(starts);select(previous,previousFocus)};
   beginGesture(event,{move:next=>{if(!gesture.moved&&!moved(next,start))return;if(!gesture.moved){gesture.moved=true;select(ids,topic.id)}const {dx,dy}=moveDelta(next,start,[...starts.values()]);for(const [id,base]of starts){positions.set(id,{x:base.x+dx,y:base.y+dy});markNode(id)}schedule()},cancel:rollback,commit:(end,g)=>{
@@ -1922,8 +2679,8 @@ function map(p){
   if(beginGesture(event,{move:update,cancel:clearDrop,commit:(_event,g)=>{const target=dropId;clearDrop();canvasConnect=g.moved?null:topic.id;updateHint();if(target)edgeEditor(null,topic.id,target,topics.map(item=>item.id),editable)}},{kind:'is-connecting',suppressClick:true})){canvasConnect=null;updateHint();preview={from:topic.id,side,x,y};schedule()}
  }
  function createGroup(group){
-  const frame=el('section','canvas-group'),label=el('div','canvas-group-label',group.title+(canvasHasMembers(group)?' · '+group.memberIds.length:'')),handle=el('button','canvas-group-resize');groupFrames.set(group,frame);dirtyGroups.add(group);
-  registerFocus(frame,null,group);frame.setAttribute('role','group');handle.onkeydown=event=>keyboardGeometry(event,{group,resize:true});handle.title='方向键调整大小，Shift 加速';frame.setAttribute('aria-label',(canvasHasMembers(group)?'成员分组：':'旧式范围框：')+group.title);
+  const frame=el('section','canvas-group'),label=el('div','canvas-group-label',canvasGroupLabel(group)),handle=el('button','canvas-group-resize');groupFrames.set(group,frame);dirtyGroups.add(group);
+  label.classList.toggle('canvas-source-label',canvasSourceGroup(group));registerFocus(frame,null,group);frame.setAttribute('role','group');handle.onkeydown=event=>keyboardGeometry(event,{group,resize:true});handle.title='方向键调整大小，Shift 加速';frame.setAttribute('aria-label',(canvasHasMembers(group)?'成员分组：':'旧式范围框：')+group.title);
 
   frame.dataset.membership=canvasHasMembers(group)?'explicit':'legacy';label.title=canvasHasMembers(group)?'成员固定；拖动只移动成员，调整边框不改变成员':'旧式范围框；右键可用所选卡片设置成员';
   if(group.color){frame.style.borderColor=group.color;frame.style.background=group.color+'22'}handle.type='button';handle.tabIndex=-1;handle.setAttribute('aria-label','调整分组大小');frame.append(label,handle);scene.insertBefore(frame,edges);
@@ -1943,7 +2700,7 @@ function map(p){
   };
   const box=el('span','canvas-mini-group');miniGroups.set(group,box);mini.prepend(box)
  }
- function updateGroup(group){const frame=groupFrames.get(group),label=frame.querySelector('.canvas-group-label');label.textContent=group.title+(canvasHasMembers(group)?' · '+group.memberIds.length:'');frame.setAttribute('aria-label',(canvasHasMembers(group)?'成员分组：':'旧式范围框：')+group.title);frame.dataset.membership=canvasHasMembers(group)?'explicit':'legacy';label.title=canvasHasMembers(group)?'成员固定；拖动只移动成员，调整边框不改变成员':'旧式范围框；右键可用所选卡片设置成员';frame.style.borderColor=group.color||'';frame.style.background=group.color?group.color+'22':'';dirtyGroups.add(group)}
+ function updateGroup(group){const frame=groupFrames.get(group),label=frame.querySelector('.canvas-group-label');label.textContent=canvasGroupLabel(group);label.classList.toggle('canvas-source-label',canvasSourceGroup(group));frame.setAttribute('aria-label',(canvasHasMembers(group)?'成员分组：':'旧式范围框：')+group.title);frame.dataset.membership=canvasHasMembers(group)?'explicit':'legacy';label.title=canvasHasMembers(group)?'成员固定；拖动只移动成员，调整边框不改变成员':'旧式范围框；右键可用所选卡片设置成员';frame.style.borderColor=group.color||'';frame.style.background=group.color?group.color+'22':'';dirtyGroups.add(group)}
  for(const group of groups)createGroup(group);
  function createCard(topic){
   const id=topic.id,card=el('article','canvas-node'),head=el('div','canvas-node-head'),pill=el('span','canvas-node-field'),content=el('div','canvas-node-content');content.style.display='contents';
@@ -1963,11 +2720,15 @@ function map(p){
  function updateCard(id){
   const topic=topicIndex.get(id),card=cards.get(id),parts=cardParts.get(id);if(!topic||!card)return;
   const children=childCounts.get(id)||0,kind=topic.canvasKind||(children?'canvas':'topic'),count=scope.relationshipsByCard.get(id)?.length||0,draft=canvasDrafts.get(id),editing=canvasEditing===id;
-  const headerSignature=JSON.stringify([topic.title,topic.field,topic.canvasColor,kind,count,Boolean(draft&&canvasDraftChanged(draft))]);
+  const sourceText=canvasSourceText(topic),height=canvasFixedHeight(topic);card.classList.toggle('canvas-source-text',sourceText);card.classList.toggle('canvas-fixed-height',height!==null);card.style.height=height===null?'':height+'px';
+  const headerSignature=JSON.stringify([topic.title,topic.field,topic.canvasColor,kind,count,sourceText,Boolean(draft&&canvasDraftChanged(draft))]);
   if(parts.headerSignature!==headerSignature){
-   parts.headerSignature=headerSignature;card.dataset.label=topic.title||'未命名';card.dataset.kind=kind;card.style.background=topic.canvasColor||'';parts.pill.textContent=topic.field||'知识域';
+   parts.headerSignature=headerSignature;card.dataset.label=topic.title||'未命名';card.dataset.kind=kind;card.style.background=topic.canvasColor||'';parts.content.querySelector('.canvas-source-text-body')?.setAttribute('aria-label','Markdown 原文：'+topic.title);parts.pill.textContent=topic.field||'知识域';parts.pill.hidden=sourceText;
+   // The local navigation title is also a touch-safe drag surface outside the
+   // scrollable source body. It is not part of the Markdown or exported text.
+   if(sourceText){if(!parts.sourceHandle){parts.sourceHandle=el('span','canvas-source-drag-handle');parts.sourceHandle.setAttribute('aria-hidden','true');parts.sourceHandle.title='拖动卡片，双击编辑';card.append(parts.sourceHandle)}parts.sourceHandle.textContent=topic.title}else{parts.sourceHandle?.remove();parts.sourceHandle=null}
    if(count){if(!parts.count){parts.count=btn('',event=>{event.stopPropagation();openRelations({cardId:id},event.currentTarget)},'canvas-node-relation-count');parts.count.tabIndex=focusedRecord?.element===card?0:-1;parts.head.append(parts.count)}parts.count.textContent='↔ '+count;parts.count.title=count+' 条关系，含子图';parts.count.setAttribute('aria-label','查看「'+topic.title+'」的 '+count+' 条关系，含子图')}else{parts.count?.remove();parts.count=null}
-   const dirty=Boolean(draft&&canvasDraftChanged(draft));if(dirty&&!parts.badge){parts.badge=el('span','canvas-draft-badge','未保存');parts.head.append(parts.badge)}else if(!dirty){parts.badge?.remove();parts.badge=null}
+   const dirty=Boolean(draft&&canvasDraftChanged(draft));if(dirty&&!parts.badge){parts.badge=el('span','canvas-draft-badge','未保存');parts.head.append(parts.badge)}else if(!dirty){parts.badge?.remove();parts.badge=null}parts.head.hidden=sourceText&&!count&&!dirty;
    for(const [port,label]of parts.ports)port.setAttribute('aria-label','从'+topic.title+'的'+label+'侧连接');miniNodes.get(id).title=topic.title||'';
    card.setAttribute('aria-label',(canvasSelection.has(id)?'已选，':'')+'知识域节点：'+(topic.title||''));
   }
@@ -1977,10 +2738,14 @@ function map(p){
   // Preserve the actual input nodes, selection and composition while the same
   // draft is open. Never write live input values from an incoming graph snapshot.
   if(editing&&editor&&editor.canvasDraft===draft){editor.refreshCanvasDraft?.();return}
-  const bodySignature=JSON.stringify([editing,kind,children,topic.note,topic.question]);
+  const bodySignature=JSON.stringify([editing,kind,sourceText,children,topic.note,topic.question]);
   if(parts.bodySignature===bodySignature&&!editing)return;parts.bodySignature=bodySignature;
   parts.content.replaceChildren();
   if(editing)parts.content.append(canvasInlineEditor(topic));
+  else if(sourceText){
+   const body=el('pre','canvas-source-text-body');body.textContent=topic.note;body.tabIndex=0;body.setAttribute('aria-label','Markdown 原文：'+topic.title);
+   body.onpointerdown=body.onclick=body.ondblclick=body.onwheel=body.onkeydown=event=>event.stopPropagation();parts.content.append(body)
+  }
   else if(kind==='drawing'){const preview=el('div','canvas-drawing-preview');preview.append(el('span','canvas-draw-icon','✎'),el('small','','Drawing'));parts.content.append(preview)}
   else if(kind==='canvas'||children){const preview=el('div','canvas-node-file-preview');preview.append(el('span','canvas-file-mark','▣'),el('span','',children?children+' 个子节点':'空白画布'),el('small','','双击进入'));parts.content.append(preview)}
   else if(kind==='link'){const preview=el('div','canvas-link-preview'),href=String(topic.note||topic.question||'').match(/https?:\/\/[^\s)]+/)?.[0];preview.append(el('span','canvas-link-icon','↗'));if(href){const open=link(href,href);open.onclick=event=>event.stopPropagation();preview.append(open)}else preview.append(el('span','','未设置链接'));parts.content.append(preview)}
@@ -2066,7 +2831,7 @@ function map(p){
  const forward=disabled(btn('→',()=>{const target=canvasForward.pop();if(target&&topicIndex.has(target))canvasOpen(target,true);else{canvasForward=[];render()}},'canvas-icon-btn'),!canvasForward.length);forward.setAttribute('aria-label','前进');
  const rootLayer=btn('▣',()=>canvasOpen(''),parentId?'canvas-crumb-root':'canvas-crumb-current');rootLayer.title='全部卡片';rootLayer.setAttribute('aria-label','全部卡片');crumbs.append(rootLayer);for(const ancestor of canvasAncestors(parentId)){crumbs.append(el('span','canvas-crumb-sep','/'),btn(ancestor.title,()=>canvasOpen(ancestor.id),ancestor.id===parentId?'canvas-crumb-current':'canvas-crumb-root'))}
  const help=()=>notify('双指缩放平移；多选模式可点选或框选。方向键切换焦点，Shift＋方向键追加选择，Shift＋空格切换选择，Alt＋方向键移动；缩放手柄方向键调整，Shift 加速，松键保存，Esc 或失焦取消。连接圆点后方向键选目标、Enter 连接；Shift+F10 菜单。空格或中键平移，Ctrl/Cmd＋滚轮缩放；Shift+1 全图，Shift+2 所选。');
- const pageMenu=btn('⋯',event=>{closeCanvasMenu();const menu=el('aside','canvas-context-menu');menu.setAttribute('role','menu');menu.append(canvasMenuItem('新建节点',canvasAddNode,'','＋'),canvasMenuItem(canvasSelection.size?'将所选卡片分组':'新建分组',canvasAddGroup,'','▦'),canvasMenuItem('连接节点',()=>{canvasConnect=canvasConnect?null:'pending';updateHint()},'','↗'),canvasMenuItem('适应全图',fitView,'','⛶'),canvasMenuItem('聚焦所选',fitSelection,'','⌖'),canvasMenuItem('导出 Canvas',canvasExportJSON,'','⇩'),canvasMenuItem('导出 Markdown',canvasExportMarkdown,'','⇩'),canvasMenuItem('帮助',help,'','?'));document.body.append(menu);const anchor=pageMenu.getBoundingClientRect(),box=menu.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(anchor.right-box.width,innerWidth-box.width-8))+'px';menu.style.top=Math.max(8,Math.min(anchor.bottom+6,innerHeight-box.height-8))+'px';mountCanvasMenu(menu,event.currentTarget||document.activeElement)},'canvas-icon-btn');pageMenu.setAttribute('aria-label','画布菜单');
+ const pageMenu=btn('⋯',event=>{closeCanvasMenu();const menu=el('aside','canvas-context-menu');menu.setAttribute('role','menu');menu.append(canvasMenuItem('新建节点',canvasAddNode,'','＋'),canvasMenuItem(canvasSelection.size?'将所选卡片分组':'新建分组',canvasAddGroup,'','▦'),canvasMenuItem('连接节点',()=>{canvasConnect=canvasConnect?null:'pending';updateHint()},'','↗'),canvasMenuItem('适应全图',fitView,'','⛶'),canvasMenuItem('聚焦所选',fitSelection,'','⌖'),canvasMenuItem('导入 Canvas…',canvasOpenImport,'','⇧'),canvasMenuItem('导出 Canvas',canvasExportJSON,'','⇩'),canvasMenuItem('导出 Markdown',canvasExportMarkdown,'','⇩'),canvasMenuItem('帮助',help,'','?'));document.body.append(menu);const anchor=pageMenu.getBoundingClientRect(),box=menu.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(anchor.right-box.width,innerWidth-box.width-8))+'px';menu.style.top=Math.max(8,Math.min(anchor.bottom+6,innerHeight-box.height-8))+'px';mountCanvasMenu(menu,event.currentTarget||document.activeElement)},'canvas-icon-btn');pageMenu.setAttribute('aria-label','画布菜单');
  topbar.append(sidebarToggle);topbar.append(back,forward,crumbs);if(parent){const editParent=btn('✎',()=>canvasEditTopic(parent),'canvas-icon-btn');editParent.title='编辑当前卡片';editParent.setAttribute('aria-label','编辑当前卡片');topbar.append(editParent)}topbar.append(selectionStatus,zoomStatus,pageMenu);p.append(topbar,hint);let orphanDrafts=canvasOrphanDrafts(),orphanSignature=orphanKey();if(orphanDrafts)p.append(orphanDrafts);p.append(viewport,mini);updateHint();
  let empty=null;
  function updateEmpty(){const needed=!topics.length&&!groups.length&&!newDrafts.length;if(!needed){empty?.remove();empty=null;return}if(!empty){empty=el('div','canvas-empty canvas-empty-overlay');empty.append(el('p'),btn('＋ 新建卡片',canvasAddNode,'primary'));viewport.append(empty)}empty.firstChild.textContent=parent?'「'+parent.title+'」内部还没有节点':'还没有知识域'}
@@ -2090,7 +2855,7 @@ function map(p){
  viewportSize={w:viewport.clientWidth||900,h:viewport.clientHeight||480};if(!mini.hidden&&mini.clientWidth&&mini.clientHeight)miniSize={w:mini.clientWidth,h:mini.clientHeight};
  for(const [id,card]of cards)sizes.set(id,{w:card.offsetWidth||sizes.get(id).w,h:card.offsetHeight||128});
  if(typeof ResizeObserver==='function'){
-  observer=new ResizeObserver(entries=>{if(!current())return;for(const entry of entries){if(entry.target===viewport){viewportSize={w:viewport.clientWidth,h:viewport.clientHeight}}else if(entry.target===mini){if(!mini.hidden&&mini.clientWidth&&mini.clientHeight)miniSize={w:mini.clientWidth,h:mini.clientHeight}}else if(entry.target.dataset.draft){if(draftCards.get(entry.target.dataset.draft)===entry.target)invalidateContent()}else{const id=entry.target.dataset.topic,border=entry.borderBoxSize?.[0],size=sizes.get(id);if(!size||cards.get(id)!==entry.target)continue;const h=border?.blockSize||entry.target.offsetHeight;if(h>0&&Math.abs(size.h-h)>.5){size.h=h;invalidateContent();for(const edgeId of adjacent.get(id)||[])dirtyEdges.add(edgeId)}}}schedule()});observer.observe(viewport);observer.observe(mini);for(const card of cards.values())observer.observe(card);for(const card of draftCards.values())observer.observe(card)
+  observer=new ResizeObserver(entries=>{if(!current())return;for(const entry of entries){if(entry.target===viewport){viewportSize={w:viewport.clientWidth,h:viewport.clientHeight}}else if(entry.target===mini){if(!mini.hidden&&mini.clientWidth&&mini.clientHeight)miniSize={w:mini.clientWidth,h:mini.clientHeight}}else if(entry.target.dataset.draft){if(draftCards.get(entry.target.dataset.draft)===entry.target)invalidateContent()}else{const id=entry.target.dataset.topic,border=entry.borderBoxSize?.[0],size=sizes.get(id);if(!size||cards.get(id)!==entry.target)continue;const h=canvasFixedHeight(topicIndex.get(id))??(border?.blockSize||entry.target.offsetHeight);if(h>0&&Math.abs(size.h-h)>.5){size.h=h;invalidateContent();for(const edgeId of adjacent.get(id)||[])dirtyEdges.add(edgeId)}}}schedule()});observer.observe(viewport);observer.observe(mini);for(const card of cards.values())observer.observe(card);for(const card of draftCards.values())observer.observe(card)
  }
 
  function orphanKey(){return JSON.stringify([...canvasDrafts].filter(([id,draft])=>canvasDraftChanged(draft)&&(draft.isNew?draft.parentId&&!topicIndex.has(draft.parentId):!topicIndex.has(id))).map(([id,draft])=>[id,draft.title,draft.note,draft.error,draft.saving,draft.parentId]))}
@@ -2126,7 +2891,11 @@ function map(p){
     const nextEdges=new Map(visible.map(relation=>[relation.edgeId,relation]));
     for(const [id,nodes]of edgeNodes)if(!nextEdges.has(id)){nodes.path.remove();nodes.hit.remove();nodes.label.remove();edgeNodes.delete(id);edgeIndex.delete(id);dirtyEdges.delete(id)}
     adjacent.clear();for(const relation of visible){for(const id of [relation.fromAnchor.cardId,relation.toAnchor.cardId]){if(!adjacent.has(id))adjacent.set(id,new Set());adjacent.get(id).add(relation.edgeId)}const old=edgeIndex.get(relation.edgeId);if(!old||old.fromAnchor.cardId!==relation.fromAnchor.cardId||old.toAnchor.cardId!==relation.toAnchor.cardId||old.laneOffset!==relation.laneOffset||old.laneDirection!==relation.laneDirection)dirtyEdges.add(relation.edgeId);edgeIndex.set(relation.edgeId,relation);if(!edgeNodes.has(relation.edgeId))createEdge(relation);else updateEdge(relation)}
-    for(let index=0;index<topics.length;index++){const topic=topics[index],point=canvasPosition(topic,index),before=positions.get(topic.id),size=sizes.get(topic.id),width=canvasWidth(topic);if(!before||point.x!==before.x||point.y!==before.y||!size||width!==size.w){positions.set(topic.id,point);sizes.set(topic.id,{w:width,h:size?.h||128});markNode(topic.id)}if(!cards.has(topic.id))createCard(topic)}
+    for(let index=0;index<topics.length;index++){const topic=topics[index],point=canvasPosition(topic,index),before=positions.get(topic.id),size=sizes.get(topic.id),width=canvasWidth(topic),height=canvasFixedHeight(topic);if(!before||point.x!==before.x||point.y!==before.y||!size||width!==size.w||height!==null&&height!==size.h){positions.set(topic.id,point);sizes.set(topic.id,{w:width,h:height??(size?.h||128)});markNode(topic.id)}if(!cards.has(topic.id))createCard(topic)}
+    // Restore source topic order using keyed nodes. moveBefore preserves active
+    // editors on supporting browsers; otherwise move siblings around the active card.
+    const focusedCard=document.activeElement?.closest?.('.canvas-node');
+    let previousCard=edges;for(const topic of topics){const card=cards.get(topic.id),expected=previousCard.nextSibling;if(expected!==card){if(typeof scene.moveBefore==='function')scene.moveBefore(card,expected);else if(card===focusedCard){while(previousCard.nextSibling!==card)scene.insertBefore(previousCard.nextSibling,card.nextSibling)}else scene.insertBefore(card,expected)}previousCard=card}
     invalidateContent();
    }
    sourceState=state;sourceRevision=revision;graphSnapshot=nextSnapshot;
@@ -2165,8 +2934,54 @@ function map(p){
  flush();if(canvasKeyFocus&&!canvasEditing&&!document.querySelector('dialog[open]')){if(focusedRecord&&canvasInputFocus?.parentId===parentId){const control=canvasInputFocus.control,element=control?focusedRecord.element.querySelector(control):null;focusRecord(focusedRecord,false);element?.focus({preventScroll:true})}else viewport.focus({preventScroll:true})}
 }
 function selectField(name,label,options,value){const l=el('label','',label),s=el('select');s.name=name;options.forEach(([v,t])=>s.add(new Option(t,v)));s.value=String(value??options[0]?.[0]??'');l.append(s);$('#fields').append(l);return s}
-function topicEditor(t=null,returnToReading=false,parentId=null,coords=null,kind=null){if(!state||busy)return;openEditor(t?'编辑知识域':'新建知识域',async f=>{const n=clone(state);const v={...(t||{}),id:t?.id||canvasRecordId(),title:f.get('title').trim(),field:f.get('field').trim(),level:Number(f.get('level')),note:f.get('note'),question:f.get('question'),parentId:parentId??t?.parentId??null,canvasKind:f.get('canvasKind')||kind||t?.canvasKind||'topic',...(coords?{canvasX:coords.x,canvasY:coords.y}:{})};if(!v.title)throw Error('请填写知识域标题');if(t)n.topics[n.topics.findIndex(x=>x.id===t.id)]=v;else n.topics.push(v);if(await mutate(n)){if(returnToReading)topicReader(state.topics.find(x=>x.id===v.id));else $('#editor').close()}});field('title','知识域标题',t?.title,'text',true).required=true;field('field','领域',t?.field);selectField('canvasKind','卡片类型',[['topic','知识卡片'],['note','笔记卡片'],['canvas','画布卡片'],['drawing','绘图卡片'],['link','链接卡片']],kind||t?.canvasKind||'topic');selectField('level','学习阶段',['初次接触','了解概念','能够解释','能够应用','深入掌握'].map((x,i)=>[i,x]),t?.level||0);field('note','我的理解',t?.note,'textarea',true);field('question','待探索的问题',t?.question,'textarea',true);if(returnToReading)editorReturn=()=>topicReader(state.topics.find(x=>x.id===t.id)||t)}
-function edgeEditor(e=null,fromId=null,toId=null,scopeIds=null,guard=null){if(!state||busy||(guard&&!guard()))return;const openedOwner=sessionUser?.id,openedEpoch=sessionEpoch,openedEdge=e?JSON.stringify(e):null,openedParents=scopeIds?new Map(state.topics.filter(topic=>scopeIds.includes(topic.id)).map(topic=>[topic.id,topic.parentId||''])):null;const scoped=scopeIds?state.topics.filter(topic=>scopeIds.includes(topic.id)):state.topics;if(scoped.length<2){notify('请先创建至少两个知识域，再连接它们',true);return}openEditor(e?'编辑知识关系':'新建知识关系',async f=>{if(openedOwner!==sessionUser?.id||openedEpoch!==sessionEpoch||guard&&!guard())throw Error('画布或账号已变化，请重新打开这条关系');const n=clone(state),index=e?n.edges.findIndex(item=>item.id===e.id):-1,currentEdge=index>=0?n.edges[index]:null;if(e&&!currentEdge)throw Error('这条关系已被移除，请关闭后重新选择');if(e&&guard&&JSON.stringify(currentEdge)!==openedEdge)throw Error('这条关系已有更新，请关闭后重新打开');const v={...(currentEdge||{}),id:e?.id||uid(),from:f.get('from'),to:f.get('to'),relation:f.get('relation'),label:f.get('label').trim(),note:f.get('note').trim()};if(v.label.length>80||v.note.length>4000)throw Error('关系含义最多 80 字，说明最多 4,000 字');if(v.from===v.to)throw Error('请选择两个不同的知识域');for(const id of [v.from,v.to]){const topic=n.topics.find(item=>item.id===id);if(!topic||openedParents&&(!openedParents.has(id)||openedParents.get(id)!==(topic.parentId||'')))throw Error('关系端点已移除或移出当前画布，请重新选择')}if(e)n.edges[index]=v;else n.edges.push(v);if(await mutate(n))$('#editor').close()});const opts=scoped.map(t=>[t.id,t.title]);selectField('from','起点知识域',opts,fromId||e?.from||opts[0][0]);selectField('to','终点知识域',opts,toId||e?.to||opts[1][0]);selectField('relation','关系类型',['补充','挑战','迁移','前置'].map(x=>[x,x]),e?.relation);field('label','关系含义',e?.label,'text',true).maxLength=80;field('note','说明',e?.note,'textarea',true).maxLength=4000}
+// Generic topic views may also open imported text. Keep their source kind and
+// geometry intact and never normalize untouched textarea values on a metadata save.
+function canvasSourceTopicEditor(topic,returnToReading=false){
+ const owner=sessionUser?.id,epoch=sessionEpoch,signature=JSON.stringify(topic),inputs={},displayed={},changed=new Set();
+ const remember=key=>{if(inputs[key].value===displayed[key])changed.delete(key);else changed.add(key)};
+ openEditor('编辑导入卡片',async()=>{
+  if(owner!==sessionUser?.id||epoch!==sessionEpoch)throw Error('账号已变化，请重新打开卡片');
+  const next=clone(state),saved=next.topics.find(item=>item.id===topic.id);if(!saved)throw Error('卡片已移除');if(JSON.stringify(saved)!==signature)throw Error('卡片已有更新，请重新打开');
+  for(const key of changed)saved[key]=key==='level'?Number(inputs[key].value):key==='title'||key==='field'?inputs[key].value.trim():inputs[key].value;
+  if(!saved.title)throw Error('请填写导航标题');
+  if(JSON.stringify(saved)!==signature&&!await mutate(next))return;
+  if(returnToReading)topicReader(state.topics.find(item=>item.id===topic.id));else $('#editor').close()
+ });
+ inputs.title=field('title','导航标题',topic.title,'text',true);inputs.title.required=true;inputs.title.maxLength=300;
+ inputs.field=field('field','领域',topic.field);inputs.level=selectField('level','学习阶段',['初次接触','了解概念','能够解释','能够应用','深入掌握'].map((value,index)=>[index,value]),topic.level||0);
+ inputs.note=field('note','Markdown 原文',topic.note,'textarea',true);inputs.question=field('question','待探索的问题',topic.question,'textarea',true);
+ for(const [key,input]of Object.entries(inputs)){displayed[key]=input.value;input.oninput=input.onchange=()=>remember(key)}
+ if(returnToReading)editorReturn=()=>topicReader(state.topics.find(item=>item.id===topic.id)||topic)
+}
+function topicEditor(t=null,returnToReading=false,parentId=null,coords=null,kind=null){if(!state||busy)return;if(canvasSourceText(t)){canvasSourceTopicEditor(t,returnToReading);return}openEditor(t?'编辑知识域':'新建知识域',async f=>{const n=clone(state);const v={...(t||{}),id:t?.id||canvasRecordId(),title:f.get('title').trim(),field:f.get('field').trim(),level:Number(f.get('level')),note:f.get('note'),question:f.get('question'),parentId:parentId??t?.parentId??null,canvasKind:f.get('canvasKind')||kind||t?.canvasKind||'topic',...(coords?{canvasX:coords.x,canvasY:coords.y}:{})};if(!v.title)throw Error('请填写知识域标题');if(t)n.topics[n.topics.findIndex(x=>x.id===t.id)]=v;else n.topics.push(v);if(await mutate(n)){if(returnToReading)topicReader(state.topics.find(x=>x.id===v.id));else $('#editor').close()}});field('title','知识域标题',t?.title,'text',true).required=true;field('field','领域',t?.field);selectField('canvasKind','卡片类型',[['topic','知识卡片'],['note','笔记卡片'],['canvas','画布卡片'],['drawing','绘图卡片'],['link','链接卡片']],kind||t?.canvasKind||'topic');selectField('level','学习阶段',['初次接触','了解概念','能够解释','能够应用','深入掌握'].map((x,i)=>[i,x]),t?.level||0);field('note','我的理解',t?.note,'textarea',true);field('question','待探索的问题',t?.question,'textarea',true);if(returnToReading)editorReturn=()=>topicReader(state.topics.find(x=>x.id===t.id)||t)}
+function edgeEditor(e=null,fromId=null,toId=null,scopeIds=null,guard=null){
+ if(!state||busy||(guard&&!guard()))return;
+ const sourceEdge=canvasSourceEdge(e),openedOwner=sessionUser?.id,openedEpoch=sessionEpoch,openedEdge=e?JSON.stringify(e):null,openedParents=scopeIds?new Map(state.topics.filter(topic=>scopeIds.includes(topic.id)).map(topic=>[topic.id,topic.parentId||''])):null;
+ const scoped=scopeIds?state.topics.filter(topic=>scopeIds.includes(topic.id)):state.topics;let noteInput,noteDisplayed,noteChanged=false;
+ if(scoped.length<2){notify('请先创建至少两个知识域，再连接它们',true);return}
+ openEditor(sourceEdge?'编辑导入连线':e?'编辑知识关系':'新建知识关系',async f=>{
+  if(openedOwner!==sessionUser?.id||openedEpoch!==sessionEpoch||guard&&!guard())throw Error('画布或账号已变化，请重新打开这条关系');
+  const n=clone(state),index=e?n.edges.findIndex(item=>item.id===e.id):-1,currentEdge=index>=0?n.edges[index]:null;
+  if(e&&!currentEdge)throw Error('这条关系已被移除，请关闭后重新选择');
+  if(e&&(guard||sourceEdge)&&JSON.stringify(currentEdge)!==openedEdge)throw Error('这条关系已有更新，请关闭后重新打开');
+  const v={...(currentEdge||{}),id:e?.id||uid(),from:f.get('from'),to:f.get('to')};
+  if(sourceEdge){
+   if(f.has('canvasLabelEnabled')){const label=f.get('canvasLabel');if(typeof label!=='string'||label.length>80||/[\r\n]/.test(label))throw Error('标签最多 80 字，不能包含换行');v.canvasLabel=label}else delete v.canvasLabel;
+   if(noteChanged)v.note=noteInput.value;
+   if((v.note||'').length>4000)throw Error('说明最多 4,000 字');
+  }else{
+   v.relation=f.get('relation');v.label=f.get('label').trim();v.note=f.get('note').trim();
+   if(v.label.length>80||v.note.length>4000)throw Error('关系含义最多 80 字，说明最多 4,000 字');
+  }
+  if(v.from===v.to)throw Error('请选择两个不同的知识域');
+  for(const id of [v.from,v.to]){const topic=n.topics.find(item=>item.id===id);if(!topic||openedParents&&(!openedParents.has(id)||openedParents.get(id)!==(topic.parentId||'')))throw Error('关系端点已移除或移出当前画布，请重新选择')}
+  if(sourceEdge&&JSON.stringify(v)===openedEdge){$('#editor').close();return}
+  if(e)n.edges[index]=v;else n.edges.push(v);if(await mutate(n))$('#editor').close()
+ });
+ const opts=scoped.map(t=>[t.id,t.title]);selectField('from','起点知识域',opts,fromId||e?.from||opts[0][0]);selectField('to','终点知识域',opts,toId||e?.to||opts[1][0]);
+ if(sourceEdge)canvasLabelField(e,80);else{selectField('relation','关系类型',['补充','挑战','迁移','前置'].map(x=>[x,x]),e?.relation);field('label','关系含义',e?.label,'text',true).maxLength=80}
+ noteInput=field('note','说明',e?.note,'textarea',true);noteInput.maxLength=4000;noteDisplayed=noteInput.value;noteInput.oninput=noteInput.onchange=()=>{noteChanged=noteInput.value!==noteDisplayed}
+}
 function searchActionLabel(sub){return sub.lastResult?.status==='error'?'重试':sub.searchProgress&&!sub.searchProgress.complete?'继续检索':'手动增量检索'}
 let researchQuestion='',researchPlan=null,researchSession=null,researchSelection=new Set(),researchTypes={},researchPending=false,researchEpoch=0,researchError='',researchOwner=null,researchTopic='',researchCollection='',researchRelation='补充',researchConsent=false,researchFile=null,researchMenu='',researchProviders=null,researchStage='';
 let researchConversation=null,researchHistory=[],researchInitialized=false,researchLoading=false,researchMode='auto',researchFocus=new Set(),researchRetry=null,researchUncertainId='',researchProviderLoad=0,researchProviderLoading=false,researchPapersOpen=false,researchScrollToEnd=false;
