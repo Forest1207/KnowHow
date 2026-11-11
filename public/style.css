@@ -6120,7 +6120,7 @@ body[data-view=library] .collection-label,body[data-view=library] .collection-na
 .canvas-context h3{margin:0 0 6px}
 @media(max-width:700px){.canvas-viewport{height:62vh;min-height:380px}.canvas-node{width:220px}.canvas-toolbar{gap:6px}}
 
-.canvas-context-menu{position:fixed;z-index:120;min-width:180px;padding:6px;background:var(--bg);border:1px solid var(--line);border-radius:9px;box-shadow:0 10px 30px rgba(0,0,0,.14)}
+.canvas-context-menu{position:fixed;z-index:120;box-sizing:border-box;min-width:min(180px,calc(100vw - 16px));max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;overscroll-behavior:contain;padding:6px;background:var(--bg);border:1px solid var(--line);border-radius:9px;box-shadow:0 10px 30px rgba(0,0,0,.14)}
 .canvas-context-item{display:block;width:100%;padding:7px 9px;border:0;border-radius:6px;background:transparent;text-align:left;font-size:12px;color:var(--text);cursor:pointer}
 .canvas-context-item:hover,.canvas-context-item:focus-visible{background:var(--soft)}
 .canvas-context-item.danger{color:#b42318}
@@ -6159,9 +6159,9 @@ body[data-view=library] .collection-label,body[data-view=library] .collection-na
 .canvas-tool-btn{width:30px;height:28px;padding:0;border:0;border-radius:6px;background:transparent;font-size:14px;cursor:pointer}
 .canvas-tool-btn:hover{background:var(--soft)}
 .canvas-menu-icon{display:inline-block;width:20px;color:var(--muted);text-align:center}
-.canvas-menu-label{display:inline-block}
+.canvas-menu-label{display:inline-block;max-width:100%;overflow-wrap:anywhere;white-space:normal}
 .canvas-menu-sep{height:1px;background:var(--line);margin:5px 2px}
-.canvas-file-menu{min-width:220px}
+.canvas-file-menu{min-width:min(220px,calc(100vw - 16px))}
 .canvas-palette-menu{padding:8px}
 
 .canvas-group{position:absolute;z-index:0;border:1px solid var(--line);border-radius:10px;background:rgba(47,111,219,.035);box-sizing:border-box;cursor:grab;touch-action:none}
@@ -6642,3 +6642,72 @@ body[data-view=map] .canvas-relations-panel[hidden]{display:none}
 #editor[data-surface=canvas-import] .canvas-import-blockers{max-height:180px;overflow:auto;margin:10px 0;padding-left:20px;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
 #editor[data-surface=canvas-import] .canvas-import-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 #editor[data-surface=canvas-import] .modal-actions{margin-top:16px;padding-top:12px}
+
+/* Explicit canvas save states and the current-account, in-memory draft tray. */
+.canvas-inline-editor>.canvas-inline-actions{flex-wrap:wrap}
+.canvas-inline-editor>.canvas-inline-actions>.canvas-inline-status{flex:1 1 100%;overflow-wrap:anywhere}
+.canvas-inline-status[data-state=uncertain],.canvas-inline-status[data-state=error]{color:var(--accent)}
+.canvas-draft-tray .canvas-inline-actions{flex-wrap:wrap;margin-top:6px}
+.canvas-draft-tray button[hidden]{display:none}
+.canvas-draft-tray .canvas-orphan-draft>summary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.canvas-draft-location{margin:5px 0;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body[data-view=map] .canvas-draft-tray:not([open]){width:auto;max-width:calc(100% - 96px)}
+/* Standalone Markdown references contain no second copy of the note body. */
+.canvas-note-reference{display:flex;flex-direction:column;gap:5px;margin-top:8px;padding-top:9px;border-top:1px solid var(--line);min-width:0}
+.canvas-note-type{font-size:10px;color:var(--muted)}
+.canvas-note-name{font-size:12px;font-weight:500;overflow-wrap:anywhere}
+.canvas-note-excerpt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:0;color:var(--muted);font-size:11px;line-height:1.6;overflow-wrap:anywhere}
+.canvas-note-open{align-self:flex-start;font-size:11px;padding:3px 0}
+.canvas-note-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.note-toolbar .canvas-note-return{position:absolute;left:16px;top:7px;font-size:12px}
+.note-toolbar:has(.canvas-note-return) .note-window-title{max-width:calc(100% - 220px)}
+.canvas-note-dialog{width:min(460px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:22px}
+.canvas-note-dialog .modal-head{margin-bottom:12px}
+.canvas-note-destination,.canvas-note-intent{margin:8px 0 12px;font-size:13px;overflow-wrap:anywhere}
+.canvas-note-search,.canvas-note-picker{display:block;width:100%;box-sizing:border-box;margin:10px 0}
+.canvas-note-picker{min-height:180px;font-size:13px;padding:5px}
+.canvas-note-picker option{padding:6px 8px}
+.canvas-note-status{font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.canvas-note-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+@media(max-width:560px){.note-toolbar:has(.canvas-note-return){justify-content:flex-end;padding-left:112px}.note-toolbar:has(.canvas-note-return) .note-window-title{max-width:100%}}
+
+
+/* Native shapes form one peer layer. Their z-order does not reorder legacy cards. */
+.canvas-native-shape-layer{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;z-index:1;pointer-events:none}
+.canvas-node.canvas-native-shape{min-height:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;display:block;pointer-events:none;overflow:visible}
+.canvas-node.canvas-native-shape::before{display:none}
+.canvas-node.canvas-native-shape.selected{outline:1.5px solid var(--accent);outline-offset:4px;box-shadow:none}
+.canvas-node.canvas-native-shape:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.canvas-shape-graphic{position:absolute;inset:0;display:block;width:100%;height:100%;overflow:visible;pointer-events:none}
+.canvas-native-shape>.canvas-node-content{position:absolute;inset:0;display:flex!important;align-items:center;justify-content:center;overflow:hidden;pointer-events:none}
+.canvas-shape-label{box-sizing:border-box;max-width:100%;max-height:100%;padding:12px;overflow:hidden;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.4;color:var(--canvas-shape-ink,var(--text));pointer-events:none}
+.canvas-native-shape[data-shape=ellipse] .canvas-shape-label{max-width:72%;max-height:72%;padding:4px}
+.canvas-native-shape[data-shape=diamond] .canvas-shape-label{max-width:56%;max-height:56%;padding:4px}
+.canvas-native-shape>.canvas-node-head{position:absolute;left:0;bottom:calc(100% + 9px);max-width:100%;background:var(--bg);pointer-events:none}
+.canvas-native-shape>.canvas-node-head[hidden]{display:none}
+.canvas-native-shape>.canvas-node-head button,.canvas-native-shape>.canvas-port,.canvas-native-shape>.canvas-resize{pointer-events:auto}
+.canvas-native-shape>.canvas-resize{right:-7px;bottom:-7px;z-index:6;width:13px;height:13px;border:1.5px solid var(--accent);border-radius:2px;background:var(--bg);opacity:0}
+.canvas-native-shape:hover>.canvas-resize,.canvas-native-shape.selected>.canvas-resize,.canvas-native-shape:focus-within>.canvas-resize{opacity:1}
+.canvas-native-shape>.canvas-resize[hidden],.canvas-shape-set>.canvas-group-resize[hidden]{display:none!important}
+.canvas-shape-editor-layer{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;z-index:5;pointer-events:none}
+.canvas-shape-editor-layer>.canvas-shape-editor{position:absolute;display:flex!important;box-sizing:border-box;width:300px;max-height:360px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);box-shadow:0 4px 18px rgba(0,0,0,.1);overflow:auto;align-items:stretch;justify-content:flex-start;pointer-events:auto;touch-action:auto;user-select:text;overscroll-behavior:contain}
+.canvas-shape-editor .canvas-inline-editor{width:100%;min-height:200px;flex:none}
+.canvas-shape-editor .canvas-inline-note{width:100%;min-height:96px;resize:none;field-sizing:fixed}
+.canvas-shape-set{border:1px dashed var(--line);border-radius:0;background:transparent;pointer-events:auto}
+.canvas-shape-set.selected{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.canvas-shape-set .canvas-group-label{pointer-events:auto;background:var(--bg)}
+.canvas-mini-node[data-shape=ellipse]{border-radius:50%}
+.canvas-mini-node[data-shape=diamond]{border-radius:0;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.canvas-mini-node[data-shape=rectangle]{border-radius:0}
+.canvas-draft-shape-preview{position:relative;align-self:center;width:120px;height:70px;pointer-events:none}
+.canvas-draft-shape-preview .canvas-shape-graphic{pointer-events:none}
+.canvas-draft-shape-preview .canvas-shape-graphic *{pointer-events:none}
+
+.canvas-shape-paint-input{display:flex;align-items:center;gap:6px}
+.canvas-shape-paint-input>input[type=color]{flex:none;box-sizing:border-box;width:36px;height:32px;padding:2px;cursor:pointer}
+.canvas-shape-paint-input>input[type=text]{flex:1;min-width:0}
+.canvas-shape-paint-input>button{flex:none;padding:5px 8px}
+
+.canvas-native-shape>.canvas-port[hidden]{display:none!important}
+
+.canvas-native-shape .canvas-shape-note-open{pointer-events:auto;padding:2px 5px;font-size:13px}

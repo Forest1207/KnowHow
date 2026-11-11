@@ -1,10 +1,17 @@
 import {readFile,writeFile,copyFile,mkdir,cp,readdir,unlink} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 const source='ui/';
-const app=await readFile(source+'app.js');
+// Hash the shared dependency first so any geometry change also versions app.js.
+const shapes=await readFile('lib/canvas-shapes.mjs');
+const shapesAsset='canvas-shapes.'+createHash('sha256').update(shapes).digest('hex').slice(0,16)+'.mjs';
+const appSource=await readFile(source+'app.js','utf8');
+if(!appSource.includes("import('./canvas-shapes.mjs')"))throw new Error('Missing shared canvas shapes import');
+const app=appSource.replace("import('./canvas-shapes.mjs')","import('./"+shapesAsset+"')");
 const appAsset='app.'+createHash('sha256').update(app).digest('hex').slice(0,16)+'.js';
 await mkdir('public',{recursive:true});
 await writeFile('public/'+appAsset,app);
+await writeFile('public/'+shapesAsset,shapes);
+await writeFile('public/canvas-shapes.mjs',shapes);
 const template=await readFile(source+'index.html','utf8');
 if(!template.includes('<script src="app.js"></script>'))throw new Error('Missing app.js template reference');
 const version=async file=>'?v='+createHash('sha256').update(await readFile(source+file)).digest('hex').slice(0,8);
@@ -26,3 +33,5 @@ await copyFile('node_modules/pdfjs-dist/LICENSE','public/pdfjs/LICENSE');
 await writeFile('lib/home-ui.ts','export const homeHtml = '+JSON.stringify(await readFile('ui/home.html','utf8'))+';\n');
 
 for(const file of await readdir('public'))if(/^app\.[a-f0-9]{16}\.js$/.test(file)&&file!==appAsset)await unlink('public/'+file);
+
+for(const file of await readdir('public'))if(/^canvas-shapes\.[a-f0-9]{16}\.mjs$/.test(file)&&file!==shapesAsset)await unlink('public/'+file);
