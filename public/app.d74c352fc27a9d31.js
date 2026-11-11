@@ -44,7 +44,7 @@ let sessionUser=null,sessionExpired=false,sessionEpoch=0;
 function expireSession(){canvasDispose?.();sessionEpoch++;clearWebReader();globalThis.clearTimeout?.(noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();sessionExpired=true;const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
 async function checkSession(){const d=await api('/api/session',{},true);if(!d.user?.id)throw Error('无法确认登录状态');if(sessionUser&&sessionUser.id!==d.user.id){expireSession();throw Error('登录账号已变化，请重新打开页面后继续')}sessionUser=d.user;sessionExpired=false;const banner=$('#sessionNotice');if(banner)banner.hidden=true;for(const [id,value] of [['accountName',d.user.displayName],['accountLabel',d.user.displayName],['accountEmail',d.user.email],['settingsAccountName',d.user.displayName],['settingsAccountEmail',d.user.email],['accountMethod',d.user.method==='password'?'邮箱和密码':'ChatGPT'],['accountRole',d.user.role==='owner'?'所有者':'成员']]){const node=$('#'+id);if(node)node.textContent=value||'—'}for(const id of ['openInvitations','ownerInvitationRow']){const node=$('#'+id);if(node)node.hidden=d.user.role!=='owner'}clearPendingInvite();return d.user}
 function sessionRequestCurrent(epoch,owner){return epoch===sessionEpoch&&(!owner||owner===sessionUser?.id)}
-async function api(path,options={},sessionCheck=false){if(sessionExpired&&!sessionCheck)throw Error('登录已失效。请先复制未保存的内容，再重新登录。');const epoch=sessionEpoch,owner=sessionUser?.id;let r;try{r=await fetch(path,{...options,credentials:'same-origin',redirect:'manual',headers:{...(options.body instanceof File?{}:{'Content-Type':'application/json'}),...options.headers,...(sessionUser?{'X-PKM-User':sessionUser.id}:{})}})}catch{throw Object.assign(Error(path==='/api/research/chat'?'本轮请求结果尚未确认，可能已产生费用。请先恢复对话，不要重复发送。':'无法连接云端。请检查网络后重试；当前操作没有保存。'),{uncertain:path==='/api/research/chat'})}if(!sessionRequestCurrent(epoch,owner))throw Error('登录已失效。请先复制未保存的内容，再重新登录。');if(r.status===401||r.type==='opaqueredirect'||(r.status>=300&&r.status<400)){expireSession();throw Error('登录已失效。请先复制未保存的内容，再重新登录。')}let d;try{d=await r.json()}catch{throw Error('云端返回了无法识别的响应；请刷新核实后重试。')}if(!sessionRequestCurrent(epoch,owner))throw Error('登录已失效。请先复制未保存的内容，再重新登录。');if(r.status===403&&d.code==='invitation_required'){expireSession();throw Error('此账户的访问权限已失效。请先复制未保存的内容，再重新登录。')}if(d.code==='account_changed'){expireSession();throw Error('登录账号已变化，请先复制未保存的内容，再重新打开页面。')}if(!r.ok&&/^\/api\/account\/link-(password|chatgpt)$/.test(path))throw Error(d.error||d.message||'关联未完成，请刷新登录方式后重试');if(r.status===409&&path==='/api/state')throw Object.assign(Error('云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'),{status:409});if(!r.ok&&path.startsWith('/api/research/'))throw Object.assign(Error(d.error||d.message||`请求失败（${r.status}）`),{status:r.status,code:d.code});if(!r.ok)throw Error(r.status===403?'当前账号无权访问，或请求被安全校验拒绝。':r.status===409?((path==='/api/search'||path==='/api/ai'||path==='/api/ai/template')?(d.error||d.message||'数据已更新，请刷新核实'):'云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'):d.error||d.message||`请求失败（${r.status}）`);return d}
+async function api(path,options={},sessionCheck=false){if(sessionExpired&&!sessionCheck)throw Error('登录已失效。请先复制未保存的内容，再重新登录。');const epoch=sessionEpoch,owner=sessionUser?.id;let r;try{r=await fetch(path,{...options,credentials:'same-origin',redirect:'manual',headers:{...(options.body instanceof File?{}:{'Content-Type':'application/json'}),...options.headers,...(path==='/api/state'&&String(options.method).toUpperCase()==='PUT'?{'X-PKM-Canvas-Membership':'canvas-membership-v1'}:{}),...(sessionUser?{'X-PKM-User':sessionUser.id}:{})}})}catch{throw Object.assign(Error(path==='/api/research/chat'?'本轮请求结果尚未确认，可能已产生费用。请先恢复对话，不要重复发送。':'无法连接云端。请检查网络后重试；当前操作没有保存。'),{uncertain:path==='/api/research/chat'})}if(!sessionRequestCurrent(epoch,owner))throw Error('登录已失效。请先复制未保存的内容，再重新登录。');if(r.status===401||r.type==='opaqueredirect'||(r.status>=300&&r.status<400)){expireSession();throw Error('登录已失效。请先复制未保存的内容，再重新登录。')}let d;try{d=await r.json()}catch{throw Error('云端返回了无法识别的响应；请刷新核实后重试。')}if(!sessionRequestCurrent(epoch,owner))throw Error('登录已失效。请先复制未保存的内容，再重新登录。');if(r.status===403&&d.code==='invitation_required'){expireSession();throw Error('此账户的访问权限已失效。请先复制未保存的内容，再重新登录。')}if(d.code==='account_changed'){expireSession();throw Error('登录账号已变化，请先复制未保存的内容，再重新打开页面。')}if(!r.ok&&/^\/api\/account\/link-(password|chatgpt)$/.test(path))throw Error(d.error||d.message||'关联未完成，请刷新登录方式后重试');if(r.status===409&&path==='/api/state')throw Object.assign(Error(d.code==='canvas_membership_client_required'?'此页面不支持画布成员操作，请刷新后重试；本次改动未保存。':'云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'),{status:409,code:d.code});if(!r.ok&&path.startsWith('/api/research/'))throw Object.assign(Error(d.error||d.message||`请求失败（${r.status}）`),{status:r.status,code:d.code});if(!r.ok)throw Error(r.status===403?'当前账号无权访问，或请求被安全校验拒绝。':r.status===409?((path==='/api/search'||path==='/api/ai'||path==='/api/ai/template')?(d.error||d.message||'数据已更新，请刷新核实'):'云端数据已被其他页面更新。请刷新后重试；本次改动未保存。'):d.error||d.message||`请求失败（${r.status}）`);return d}
 let libraryUndoStack=[],libraryRedoStack=[],libraryUndoBusy=false,libraryClipboard=null;
 let autoBulletin=null,autoBulletinBusy=false,autoBulletinSaveTimer=null;
 function autoBulletinKey(){return 'zhiyu-bulletin-auto-v1:'+(sessionUser?.id||'anonymous')}
@@ -52,19 +52,22 @@ function normalizeAutoBulletin(value){const saved=value&&typeof value==='object'
 function loadAutoBulletin(){if(state?.autoBulletin)return normalizeAutoBulletin(state.autoBulletin);try{const saved=JSON.parse(globalThis.localStorage?.getItem(autoBulletinKey())||'null');if(saved&&typeof saved==='object')return normalizeAutoBulletin(saved)}catch{}return {enabled:true,field:'bioinformatics',days:30,feeds:[],lastRun:''}}
 function saveAutoBulletin(){try{globalThis.localStorage?.setItem(autoBulletinKey(),JSON.stringify(autoBulletin))}catch{}if(!state||sessionExpired)return;clearTimeout(autoBulletinSaveTimer);autoBulletinSaveTimer=setTimeout(async()=>{try{const result=await api('/api/bulletin/config',{method:'POST',body:JSON.stringify({enabled:autoBulletin.enabled,field:autoBulletin.field,days:autoBulletin.days,feeds:autoBulletin.feeds,lastRun:autoBulletin.lastRun})});if(result.state){state=result.state;revision=result.revision}}catch{}},600)}
 function autoBulletinConfig(){if(state?.autoBulletin)autoBulletin=normalizeAutoBulletin(state.autoBulletin);if(!autoBulletin)autoBulletin=loadAutoBulletin();return autoBulletin}
-async function mutate(next,message='已保存到云端'){
+async function mutate(next,message='已保存到云端',{restoreCanvasGroupIndexes=[],renderResult=true}={}){
  if(busy||sessionExpired||!state)return false;
+ // Ordinary topic changes clean membership in the same save. History snapshots
+ // already contain their exact inverse and must never be silently normalized.
+ if(!libraryUndoBusy)next=canvasCleanupTopicChanges(state,next);
  const owner=sessionUser?.id,expectedRevision=revision;
  const previous=libraryUndoStack.at(-1);
  if(!libraryUndoBusy&&previous&&(previous.afterRevision!==revision||previous.owner!==owner))libraryUndoStack=[];
  const snapshot=libraryUndoBusy?null:{state:clone(state),revision,owner};
  lock(true);
  try{
-  const d=await api('/api/state',{method:'PUT',body:JSON.stringify({state:next,revision:expectedRevision})});
+  const d=await api('/api/state',{method:'PUT',body:JSON.stringify({state:next,revision:expectedRevision,...(restoreCanvasGroupIndexes.length?{restoreCanvasGroupIndexes}:{})})});
   const verified=await verifyLibraryMutation(d,owner);
   state=verified.state;revision=verified.revision;
   if(snapshot){snapshot.afterRevision=revision;libraryUndoStack.push(snapshot);if(libraryUndoStack.length>30)libraryUndoStack.shift();libraryRedoStack=[]}
-  render();notify(message);return true;
+  if(renderResult)render();notify(message);return true;
  }catch(e){libraryUndoStack=[];notify(e.status===409?e.message:'保存结果尚未核实，请刷新资料库后查看。',true);return false}finally{lock(false);canvasRuntime?.refreshHistory?.()}
 }
 async function init(){clearMessages();lock(true);try{await checkSession();const d=await api('/api/state');if(!d.state||d.revision===undefined)throw Error('无法读取有效云端资料库');state=d.state;revision=d.revision;pendingAttachmentCleanup=Number.isInteger(d.cleanupPending)&&d.cleanupPending>=0?d.cleanupPending:d.cleanupPending===null?-1:0;$('#cloudBadge').textContent='已连接';restoreReading();render()}catch(e){$('#cloudBadge').textContent='未连接';notify(e.message,true);const p=el('div','panel');append(p,el('h2','','暂时无法打开云端资料库'),btn('重新连接',init));$('#content').replaceChildren(p)}finally{lock(false)}if(state&&!sessionExpired){await handleAccountLinkReturn();if(globalThis.localStorage)setTimeout(()=>void syncAutoBulletin(),800)}}
@@ -277,7 +280,8 @@ async function undoLibraryChange(){
  const current={state:clone(state),revision,owner:sessionUser?.id};
  libraryUndoStack.pop();libraryUndoBusy=true;
  try{
-  const ok=await mutate(snapshot.state,'已撤销上一步');
+  const restoreCanvasGroupIndexes=canvasHistoryRestoreGroupIndexes(state,snapshot.state);
+  const ok=await mutate(snapshot.state,'已撤销上一步',{restoreCanvasGroupIndexes});
   if(ok){current.afterRevision=revision;libraryRedoStack.push(current);if(libraryRedoStack.length>30)libraryRedoStack.shift();if(libraryUndoStack.length)libraryUndoStack.at(-1).afterRevision=revision}
   return ok;
  }finally{libraryUndoBusy=false;canvasRuntime?.refreshHistory?.()}
@@ -329,7 +333,7 @@ async function deleteLibraryAttachment(item,attachment){
 function title(name,sub,action){return append(el('div','titleline'),el('h1','',name),action)}
 function empty(){return el('div','empty')}
 let lastRenderedView=null;
-function render(){canvasDispose?.();canvasSyncMemory();closeAttachmentPreview();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(view);modeViews[mode]=view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[view];document.body.dataset.view=view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');p.replaceChildren();p.classList.remove('research-page');if(!state)return;if(view==='library')library(p);if(view==='topics')topics(p);if(view==='map')map(p);if(view==='subscriptions')subscriptions(p);if(view==='bulletin')bulletin(p);if(view==='journals')legacySubscriptions(p);if(view==='wechat')renderWechat(p);if(view==='notes')notes(p);if(view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=view}
+function render(){if(canvasRuntime&&!canvasRuntime.matches?.())canvasDispose?.();canvasSyncMemory();closeAttachmentPreview();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(view);modeViews[mode]=view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[view];document.body.dataset.view=view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');if(state&&view==='map'&&canvasRuntime?.reconcile?.(p)){rememberReading();lastRenderedView=view;return}canvasDispose?.();p.replaceChildren();p.classList.remove('research-page');if(!state)return;if(view==='library')library(p);if(view==='topics')topics(p);if(view==='map')map(p);if(view==='subscriptions')subscriptions(p);if(view==='bulletin')bulletin(p);if(view==='journals')legacySubscriptions(p);if(view==='wechat')renderWechat(p);if(view==='notes')notes(p);if(view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=view}
 const WEB_HISTORY_LIMIT=100,WEB_WINDOW_NAME='_blank',WEB_FRAME_SANDBOX='allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads';
 let webHistory={entries:[],index:-1},webWindow=null,webProbe=0;
 function webTarget(){return webHistory.index<0?null:webHistory.entries[webHistory.index]}
@@ -1255,89 +1259,200 @@ function legacyNetwork(p){
  const list=el('section','network-index');list.append(el('h2','',focused?'相关关系':'关系索引'));visibleEdges.forEach(e=>{const row=el('div','relationship');const content=el('div','relationship-content');content.append(el('span','',`${state.topics.find(t=>t.id===e.from)?.title||e.from}　→ ${e.label||e.relation} →　${state.topics.find(t=>t.id===e.to)?.title||e.to}`));if(e.note){const detail=el('details','relationship-note');append(detail,el('summary','','说明'),el('p','',e.note));content.append(detail)}append(row,content,btn('编辑',()=>edgeEditor(e),'text-btn'));list.append(row)});p.append(list);
 }
 let canvasEditing='',canvasKeyFocus=false,canvasForward=[],canvasParent='',canvasSelected='',canvasViewport={x:40,y:20,zoom:.9},canvasConnect=null,canvasSelection=new Set(),canvasDragEndedAt=0,canvasMinimapVisible=false;
-let canvasDispose=null,canvasRuntime=null,canvasMemoryOwner=null,canvasViewParent='';
+let canvasDispose=null,canvasRuntime=null,canvasMemoryOwner=null,canvasViewParent='',canvasInputFocus=null,canvasTouchSelect=false;
 const canvasViews=new Map(),canvasDrafts=new Map();
 function canvasActionReady(){return Boolean(state)&&!busy&&!sessionExpired&&(!canvasRuntime||canvasRuntime.ready())}
-function canvasHasUnsavedDrafts(){return canvasMemoryOwner===(sessionUser?.id||'')&&[...canvasDrafts.values()].some(draft=>draft.saving||draft.title!==draft.baseTitle||draft.note!==draft.baseNote)}
+const canvasEditFields=['title','note'];
+const canvasKindOptions=[['topic','知识卡片'],['note','笔记卡片'],['canvas','画布卡片'],['drawing','绘图卡片'],['link','链接卡片']];
+function canvasTopicValues(topic){return {title:topic.title||'',note:topic.note||''}}
+function canvasDraftChanged(draft){return draft.saving||draft.needsRefresh||Object.values(draft.reapply||{}).some(Boolean)||canvasEditFields.some(key=>draft[key]!==draft.base[key])}
+function canvasHasUnsavedDrafts(){return canvasMemoryOwner===(sessionUser?.id||'')&&[...canvasDrafts.values()].some(canvasDraftChanged)}
+function canvasDraftFor(topic){let draft=canvasDrafts.get(topic.id);if(!draft||!draft.isNew&&!canvasDraftChanged(draft)){const values=canvasTopicValues(state?.topics.find(item=>item.id===topic.id)||topic);draft={...values,base:{...values},error:'',saving:false};canvasDrafts.set(topic.id,draft)}return draft}
+async function canvasRefreshDraft(id,draft,current){
+ const latest=await api('/api/state');if(!current())return false;
+ if(!latest?.state||!['items','topics','edges','collections','subscriptions','runs'].every(key=>Array.isArray(latest.state[key]))||!Number.isInteger(latest.revision)||latest.revision<0)throw Error('无法读取卡片');
+ state=latest.state;revision=latest.revision;draft.needsRefresh=false;const recovered=state.topics.find(item=>item.id===id);
+ for(const key of canvasEditFields)if(draft.attemptedInput&&draft[key]!==draft.attemptedInput[key]){draft.reapply??={};draft.reapply[key]=true}
+ if(recovered){const values=canvasTopicValues(recovered);if(draft.isNew){draft.isNew=false;draft.base={...draft.attemptedValues}}else for(const key of canvasEditFields){if(values[key]===draft.attemptedValues?.[key]){const untouched=draft.attemptedInput&&draft[key]===draft.attemptedInput[key]&&draft.attemptedInput[key]===draft.base[key];draft.base[key]=values[key];if(untouched)draft[key]=values[key]}}}
+ return true
+}
+async function canvasDiscardDraft(id,draft){
+ const owner=sessionUser?.id,epoch=sessionEpoch,contextCurrent=()=>owner===sessionUser?.id&&epoch===sessionEpoch,current=()=>contextCurrent()&&canvasDrafts.get(id)===draft;
+ if(!current()||draft.saving||busy)return false;
+ if(draft.needsRefresh){
+  if(sessionExpired){draft.error='登录已失效';if(view==='map')render();return false}
+  draft.saving=true;draft.error='';lock(true);if(view==='map')render();
+  try{if(!await canvasRefreshDraft(id,draft,current))return false;canvasDrafts.delete(id);if(canvasEditing===id)canvasEditing='';return true}
+  catch(error){if(current())draft.error='无法确认保存状态';return false}
+  finally{draft.saving=false;lock(false);if(contextCurrent()&&view==='map')render()}
+ }
+ canvasDrafts.delete(id);if(canvasEditing===id)canvasEditing='';if(view==='map')render();return true
+}
+function canvasEditTopic(topic){if(!canvasActionReady()||!state.topics.some(item=>item.id===topic.id))return;canvasDraftFor(topic);canvasEditing=topic.id;canvasConnect=null;if(topic.id!==canvasParent){canvasSelected=topic.id;canvasSelection=new Set([topic.id])}render()}
 function canvasSyncMemory(){
  const owner=sessionUser?.id||'';
- if(canvasMemoryOwner!==owner){canvasViews.clear();canvasDrafts.clear();canvasMemoryOwner=owner;canvasParent='';canvasViewParent='';canvasForward=[];canvasEditing='';canvasSelected='';canvasSelection=new Set();canvasConnect=null;canvasViewport={x:40,y:20,zoom:.9};canvasKeyFocus=false;canvasMinimapVisible=false}
+ if(canvasMemoryOwner!==owner){canvasViews.clear();canvasDrafts.clear();canvasMemoryOwner=owner;canvasParent='';canvasViewParent='';canvasForward=[];canvasEditing='';canvasSelected='';canvasSelection=new Set();canvasConnect=null;canvasViewport={x:40,y:20,zoom:.9};canvasKeyFocus=false;canvasMinimapVisible=false;canvasInputFocus=null;canvasTouchSelect=false}
  if(canvasViewParent!==canvasParent){canvasViewParent=canvasParent;canvasViewport={...(canvasViews.get(canvasParent)||{x:40,y:20,zoom:.9})}}
 }
 function canvasChildren(parentId){return state.topics.filter(topic=>(topic.parentId||'')===(parentId||''))}
 function canvasGroups(parentId){return (state.canvasGroups||[]).filter(group=>(group.parentId||'')===(parentId||''))}
 function canvasPosition(topic,index){return {x:Number.isFinite(topic.canvasX)?topic.canvasX:80+(index%4)*300,y:Number.isFinite(topic.canvasY)?topic.canvasY:80+Math.floor(index/4)*190}}
+function canvasHasMembers(group){return Object.prototype.hasOwnProperty.call(group,'memberIds')}
+// Restore intent is derived only by Undo from a verified local snapshot. It is
+// compatibility metadata, not historical proof or an authorization token.
+function canvasHistoryRestoreGroupIndexes(current,target){
+ const before=new Map(),after=new Map(),restored=new Set(),topicIds=new Set(current.topics.map(topic=>topic.id));
+ for(const group of current.canvasGroups||[]){if(!before.has(group.id))before.set(group.id,[]);before.get(group.id).push(group)}
+ for(const group of target.canvasGroups||[]){if(!after.has(group.id))after.set(group.id,[]);after.get(group.id).push(group)}
+ for(const [id,groups]of after){const previous=before.get(id)||[];if(groups.every(group=>!canvasHasMembers(group))&&(groups.length>previous.length||previous.some(canvasHasMembers)))restored.add(id)}
+ for(const topic of target.topics)if(!topicIds.has(topic.id)&&after.has(topic.id)&&after.get(topic.id).every(group=>!canvasHasMembers(group)))restored.add(topic.id);
+ return (target.canvasGroups||[]).flatMap((group,index)=>restored.has(group.id)?[index]:[])
+}
+function canvasRecordId(){let id;do{id=uid()}while(state.topics.some(topic=>topic.id===id)||(state.canvasGroups||[]).some(group=>group.id===id));return id}
+function canvasUniqueGroup(id,workspace=state){const matches=(workspace.canvasGroups||[]).filter(group=>group.id===id);if(matches.length!==1){notify('分组 ID 不唯一或已移除，无法确定操作对象',true);return null}return matches[0]}
+function canvasScopeGroup(id,workspace=state){const group=canvasUniqueGroup(id,workspace);if(group&&(group.parentId||'')!==canvasParent){notify('画布已变化，请重新选择分组',true);return null}return group}
+function canvasChosenIds(){return state.topics.filter(topic=>(topic.parentId||'')===canvasParent&&canvasSelection.has(topic.id)).map(topic=>topic.id)}
+function canvasMemberOwner(id,workspace=state){return (workspace.canvasGroups||[]).find(group=>canvasHasMembers(group)&&group.memberIds.includes(id))}
+function canvasCleanupTopicChanges(previous,candidate){
+ const topics=new Map(candidate.topics.map(topic=>[topic.id,topic])),deleted=new Set(),reparented=new Set();
+ for(const topic of previous.topics){const next=topics.get(topic.id);if(!next)deleted.add(topic.id);else if((topic.parentId||'')!==(next.parentId||''))reparented.add(topic.id)}
+ if(!deleted.size&&!reparented.size)return candidate;
+ let changed=false;const groups=[];
+ for(const group of candidate.canvasGroups||[]){
+  if(deleted.has(group.parentId||'')){changed=true;continue}
+  if(!canvasHasMembers(group)){groups.push(group);continue}
+  const memberIds=group.memberIds.filter(id=>!deleted.has(id)&&!(reparented.has(id)&&(topics.get(id).parentId||'')!==(group.parentId||'')));
+  if(memberIds.length===group.memberIds.length)groups.push(group);else{changed=true;groups.push({...group,memberIds})}
+ }
+ return changed?{...candidate,canvasGroups:groups}:candidate
+}
+function canvasAssignMembers(next,target,ids){
+ const chosen=new Set(ids);
+ for(const group of next.canvasGroups||[])if(group!==target&&canvasHasMembers(group))group.memberIds=group.memberIds.filter(id=>!chosen.has(id));
+ target.memberIds=[...new Set([...(canvasHasMembers(target)?target.memberIds:[]),...ids])]
+}
+function canvasChangeGroupMembers(id,mode,chosen=canvasChosenIds()){
+ if(!canvasActionReady())return;const group=canvasScopeGroup(id);if(!group)return;
+ const ids=[...new Set(chosen)],topics=new Map(state.topics.map(topic=>[topic.id,topic]));
+ if(ids.some(id=>!topics.has(id)||(topics.get(id).parentId||'')!==canvasParent)){notify('所选卡片已离开当前画布，请重新选择',true);return}
+ if(mode==='adopt'){
+  if(canvasHasMembers(group))return;
+  if(!group.id.trim()||topics.has(group.id)){notify('分组 ID 无效或与知识卡片冲突，无法设置成员',true);return}
+  const transfer=ids.some(id=>canvasMemberOwner(id));
+  if(!confirm('将「'+group.title+'」设为成员分组，仅包含所选 '+ids.length+' 张卡片？'+(transfer?'这些卡片会从原分组移出。':'')+'框内未选择的卡片不会加入。'))return;
+ }else if(!canvasHasMembers(group)||!ids.length)return;
+ const next=clone(state),target=canvasScopeGroup(id,next);if(!target)return;
+ if(mode==='remove'){const chosen=new Set(ids),remaining=target.memberIds.filter(id=>!chosen.has(id));if(remaining.length===target.memberIds.length)return;target.memberIds=remaining}
+ else{if(mode==='add'&&ids.every(id=>target.memberIds.includes(id)))return;canvasAssignMembers(next,target,ids)}
+ void mutate(next,mode==='adopt'?'成员分组已设置':mode==='remove'?'所选卡片已移出分组':'所选卡片已移入分组')
+}
+function canvasSelectGroupMembers(id){if(!canvasActionReady())return;const group=canvasScopeGroup(id);if(!group||!canvasHasMembers(group))return;canvasRuntime?.selectMembers?.(group.memberIds)}
+
 function canvasAddGroup(){
  if(!canvasActionReady())return;
  const bounds=canvasRuntime?.groupBounds?.()||{x:60,y:60,w:520,h:360};
  if(bounds.w>8000||bounds.h>8000){notify('所选范围超过分组尺寸上限，请缩小选择范围',true);return}
  const title=(prompt('分组名称','新分组')||'').trim();if(!title)return;
- const group={id:uid(),title,parentId:canvasParent||'',...bounds,color:'#cfe8ff'},next=clone(state);
- next.canvasGroups=[...(next.canvasGroups||[]),group];void mutate(next,'分组已创建')
+ const ids=canvasChosenIds();if(ids.some(id=>canvasMemberOwner(id))&&!confirm('所选卡片将移入新分组，并从原分组移出。继续？'))return;
+ const group={id:canvasRecordId(),title,parentId:canvasParent||'',...bounds,color:'#cfe8ff',memberIds:[]},next=clone(state);
+ next.canvasGroups=[...(next.canvasGroups||[]),group];canvasAssignMembers(next,group,ids);void mutate(next,'成员分组已创建')
 }
-function canvasGroupTitle(group){if(!canvasActionReady())return;const title=prompt('分组名称',group.title);if(!title?.trim())return;const next=clone(state),saved=(next.canvasGroups||[]).find(item=>item.id===group.id);if(!saved)return;saved.title=title.trim();void mutate(next,'分组已重命名')}
-function canvasGroupColor(group,color){if(!canvasActionReady())return;const next=clone(state),saved=(next.canvasGroups||[]).find(item=>item.id===group.id);if(!saved||(saved.color||'')===color)return;saved.color=color;void mutate(next,'分组颜色已更新')}
-function canvasActivate(topic){if(!canvasActionReady())return;const kind=topic.canvasKind||'topic';if(kind==='canvas'||kind==='drawing'||canvasChildren(topic.id).length){canvasOpen(topic.id);return}canvasEditing=topic.id;canvasSelected=topic.id;canvasSelection=new Set([topic.id]);render()}
+function canvasGroupTitle(group){if(!canvasActionReady())return;const current=canvasScopeGroup(group.id);if(!current)return;const title=prompt('分组名称',current.title);if(!title?.trim())return;const next=clone(state),saved=canvasScopeGroup(group.id,next);if(!saved)return;saved.title=title.trim();void mutate(next,'分组已重命名')}
+function canvasGroupColor(group,color){if(!canvasActionReady())return;const next=clone(state),saved=canvasScopeGroup(group.id,next);if(!saved||(saved.color||'')===color)return;saved.color=color;void mutate(next,'分组颜色已更新')}
+function canvasActivate(topic){if(!canvasActionReady())return;const kind=topic.canvasKind||'topic';if(kind==='canvas'||kind==='drawing'||canvasChildren(topic.id).length){canvasOpen(topic.id);return}canvasEditTopic(topic)}
 function canvasInlineEditor(topic){
- const owner=sessionUser?.id,epoch=sessionEpoch,parentId=canvasParent;
- let draft=canvasDrafts.get(topic.id);
- if(!draft){draft={title:topic.title,note:topic.note||'',baseTitle:topic.title,baseNote:topic.note||'',error:'',saving:false};canvasDrafts.set(topic.id,draft)}
+ const owner=sessionUser?.id,epoch=sessionEpoch,parentId=canvasParent,draft=canvasDraftFor(topic);
  const form=el('div','canvas-inline-editor'),title=el('input','canvas-inline-title'),note=el('textarea','canvas-inline-note'),status=el('span','canvas-inline-status');
- title.value=draft.title;title.maxLength=300;title.setAttribute('aria-label','卡片标题');note.value=draft.note;note.placeholder='输入内容…';note.setAttribute('aria-label','卡片内容');status.setAttribute('role','status');
+ title.value=draft.title;title.maxLength=300;title.placeholder='标题';title.setAttribute('aria-label','卡片标题');note.value=draft.note;note.placeholder='输入内容…';note.setAttribute('aria-label','卡片内容');status.setAttribute('role','status');
+ const inputs={title,note};
  const current=()=>owner===sessionUser?.id&&epoch===sessionEpoch&&canvasDrafts.get(topic.id)===draft;
  const visible=()=>current()&&view==='map'&&canvasParent===parentId&&canvasEditing===topic.id;
- const update=()=>{title.readOnly=note.readOnly=draft.saving;status.textContent=draft.saving?'保存中…':draft.error;status.hidden=!status.textContent;saveButton.disabled=cancelButton.disabled=draft.saving};
- const remember=()=>{if(!current()||draft.saving)return;draft.title=title.value;draft.note=note.value;draft.error='';update()};
- const finish=async save=>{
+ const update=()=>{for(const input of Object.values(inputs))if(input.readOnly!==draft.saving)input.readOnly=draft.saving;status.textContent=draft.saving?'保存中…':draft.error;status.hidden=!status.textContent;saveButton.disabled=cancelButton.disabled=draft.saving;saveButton.dataset.uiDisabled=cancelButton.dataset.uiDisabled=String(draft.saving)};
+ const remember=()=>{if(!current()||draft.saving)return;for(const [key,input]of Object.entries(inputs)){if(draft.attemptedInput&&input.value!==draft[key]){draft.reapply??={};draft.reapply[key]=true}draft[key]=input.value}draft.error='';update()};
+ const finish=async(save,discard=false)=>{
   if(!current()||draft.saving)return;
-  if(!save){const show=visible();canvasDrafts.delete(topic.id);if(canvasEditing===topic.id)canvasEditing='';if(show)render();return}
-  remember();const nextTitle=draft.title.trim(),nextNote=draft.note;
-  if(!nextTitle){draft.error='卡片标题不能为空';update();return}
-  const savedTopic=state?.topics.find(item=>item.id===topic.id);if(!savedTopic){draft.error='卡片已移除';update();return}
-  const titleChanged=nextTitle!==draft.baseTitle,noteChanged=nextNote!==draft.baseNote;
-  const mergedTitle=titleChanged?nextTitle:savedTopic.title,mergedNote=noteChanged?nextNote:savedTopic.note||'';
-  if(mergedTitle===savedTopic.title&&mergedNote===(savedTopic.note||'')){canvasDrafts.delete(topic.id);if(canvasEditing===topic.id)canvasEditing='';if(view==='map'&&canvasParent===parentId)render();return}
+  remember();
+  if(!save){if(discard){await canvasDiscardDraft(topic.id,draft);return}const show=visible();if(!canvasDraftChanged(draft))canvasDrafts.delete(topic.id);if(canvasEditing===topic.id)canvasEditing='';if(show)render();return}
+  let values={...canvasTopicValues(draft),title:draft.title.trim()};
+  if(!values.title){draft.error='请输入标题';update();return}
   if(busy||sessionExpired){draft.error=sessionExpired?'登录已失效':'请稍后重试';update();return}
-  const conflicts=[];if(titleChanged&&savedTopic.title!==draft.baseTitle&&savedTopic.title!==nextTitle)conflicts.push('标题');if(noteChanged&&(savedTopic.note||'')!==draft.baseNote&&(savedTopic.note||'')!==nextNote)conflicts.push('内容');
-  if(conflicts.length&&!confirm('覆盖云端更新的'+conflicts.join('、')+'？')){draft.error='存在冲突';update();return}
+  // Reuse the reserved ID after an uncertain save; never create a second card.
+  if(draft.needsRefresh){
+   draft.saving=true;update();lock(true);
+   try{if(!await canvasRefreshDraft(topic.id,draft,current))return}catch(error){if(current()){draft.error=error.message;draft.saving=false;update()}return}finally{draft.saving=false;lock(false)}
+   if(!current())return;for(const key of canvasEditFields)inputs[key].value=draft[key];values={...canvasTopicValues(draft),title:draft.title.trim()};
+  }
+  const savedTopic=state?.topics.find(item=>item.id===topic.id),creating=Boolean(draft.isNew);
+  if(!creating&&!savedTopic){draft.error='卡片已移除';update();return}
+  if(creating&&draft.parentId&&!state.topics.some(item=>item.id===draft.parentId)){draft.error='上级卡片已移除';update();return}
+  const base=creating?draft.base:canvasTopicValues(savedTopic),changed=canvasEditFields.filter(key=>values[key]!==draft.base[key]||draft.reapply?.[key]),conflicts=creating?[]:changed.filter(key=>base[key]!==draft.base[key]&&base[key]!==values[key]);
+  if(conflicts.length&&!confirm('覆盖云端更新的卡片内容？')){draft.error='存在冲突';update();return}
   if(!current()||busy||sessionExpired)return;
-  const next=clone(state),saved=next.topics.find(item=>item.id===topic.id);saved.title=mergedTitle;saved.note=mergedNote;draft.saving=true;draft.error='';update();
-  const ok=await mutate(next,'卡片已保存');draft.saving=false;if(!current())return;
-  if(ok){canvasDrafts.delete(topic.id);if(canvasEditing===topic.id)canvasEditing='';if(view==='map'&&canvasParent===parentId)render()}
-  else{draft.error='未保存';if(visible()&&!form.isConnected)render();else if(form.isConnected)update()}
+  const next=clone(state);
+  if(creating){next.topics.push({id:topic.id,...values,field:'',level:0,question:'',canvasKind:draft.canvasKind,parentId:draft.parentId||null,canvasX:draft.x,canvasY:draft.y})}
+  else{const saved=next.topics.find(item=>item.id===topic.id);for(const key of changed)saved[key]=values[key];if(!changed.some(key=>base[key]!==values[key])){canvasDrafts.delete(topic.id);if(canvasEditing===topic.id)canvasEditing='';if(view==='map'&&canvasParent===parentId)render();return}}
+  draft.attemptedValues=canvasTopicValues(next.topics.find(item=>item.id===topic.id));draft.attemptedInput=canvasTopicValues(draft);draft.reapply={};draft.needsRefresh=true;draft.saving=true;draft.error='';update();
+  const ok=await mutate(next,creating?'卡片已创建':'卡片已保存',{renderResult:false});draft.saving=false;if(!current())return;
+  if(ok){canvasDrafts.delete(topic.id);if(canvasEditing===topic.id)canvasEditing='';if(view==='map'&&canvasParent===parentId&&creating){canvasSelected=topic.id;canvasSelection=new Set([topic.id])}render()}
+  else{draft.error='未保存，重试';if(visible()&&!form.isConnected)render();else if(form.isConnected)update()}
  };
- const saveButton=btn('保存',()=>void finish(true),'text-btn'),cancelButton=btn('取消',()=>void finish(false),'text-btn'),actions=el('div','canvas-inline-actions');actions.append(status,cancelButton,saveButton);
+ const saveButton=btn('保存',()=>void finish(true),'text-btn'),cancelButton=btn('取消',()=>void finish(false,true),'text-btn'),actions=el('div','canvas-inline-actions');actions.append(status,cancelButton,saveButton);
  const key=event=>{event.stopPropagation();if(event.isComposing)return;if(event.key==='Escape'){event.preventDefault();void finish(false)}else if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();void finish(true)}else if(event.key==='Enter'&&event.target===title){event.preventDefault();note.focus()}};
- title.oninput=note.oninput=remember;form.onkeydown=key;
- form.addEventListener('focusout',event=>{if(!form.contains(event.relatedTarget)&&form.isConnected&&visible())void finish(true)});
+ for(const input of Object.values(inputs)){input.oninput=remember;input.onchange=remember}form.onkeydown=key;
+ // Dismissal keeps the draft; Cancel discards it. Only Save writes data.
  form.onpointerdown=event=>event.stopPropagation();form.onclick=event=>event.stopPropagation();form.ondblclick=event=>event.stopPropagation();
- append(form,title,note,actions);update();setTimeout(()=>{if(form.isConnected&&visible()&&!draft.saving){note.focus();note.setSelectionRange?.(note.value.length,note.value.length)}},0);return form
+ form.canvasDraft=draft;form.refreshCanvasDraft=update;append(form,title,note,actions);update();setTimeout(()=>{if(form.isConnected&&visible()&&!draft.saving){const input=draft.isNew?title:note;input.focus();input.setSelectionRange?.(input.value.length,input.value.length)}},0);return form
+}
+function canvasCreateDraft(kind='topic',coords=null,parentId=canvasParent){
+ if(!canvasActionReady())return;
+ if(parentId&&!state.topics.some(topic=>topic.id===parentId))return;
+ if(parentId!==canvasParent)canvasOpen(parentId);
+ const position=coords||canvasRuntime?.newPosition?.()||{x:80,y:80},id=canvasRecordId(),values=canvasTopicValues({});
+ if(canvasViewport.zoom<.65||canvasViewport.zoom>1.25){const centre=canvasCentre();canvasViewport={zoom:1,x:centre.x-position.x-150,y:centre.y-position.y-120}}
+ canvasDrafts.set(id,{...values,base:{...values},isNew:true,canvasKind:kind,parentId:parentId||'',x:position.x,y:position.y,error:'',saving:false});canvasEditing=id;canvasConnect=null;canvasSelected='';canvasSelection=new Set();render()
+}
+function canvasNewDraftCard(id,draft){
+ const owner=sessionUser?.id,epoch=sessionEpoch,card=el('article','canvas-new-draft'),head=el('div','canvas-draft-head'),active=canvasEditing===id;
+ card.style.left=draft.x+'px';card.style.top=draft.y+'px';card.dataset.draft=id;card.setAttribute('role','group');card.setAttribute('aria-label','未保存卡片');card.classList.toggle('editing',active);
+ const current=()=>owner===sessionUser?.id&&epoch===sessionEpoch&&canvasDrafts.get(id)===draft;
+ const resume=()=>{if(!current()||!canvasActionReady()||draft.saving)return;canvasEditing=id;canvasConnect=null;canvasSelected='';canvasSelection=new Set();render()};
+ head.append(el('span','',canvasKindOptions.find(([value])=>value===draft.canvasKind)?.[1]||'卡片'),el('span','canvas-draft-badge','草稿'));card.append(head);
+ if(active)card.append(canvasInlineEditor({id,...canvasTopicValues(draft)}));else{card.append(el('strong','canvas-draft-title',draft.title||'未命名'));if(draft.note)card.append(el('p','canvas-node-note',draft.note.slice(0,130)));if(draft.error||draft.saving)card.append(el('span','canvas-inline-status',draft.saving?'确认中…':draft.error));const actions=el('div','canvas-inline-actions');actions.append(btn('丢弃',()=>{if(!current()||draft.saving)return;if(canvasDraftChanged(draft)&&!confirm('丢弃这张草稿？'))return;void canvasDiscardDraft(id,draft)},'text-btn'),btn('继续编辑',resume,'text-btn'));card.append(actions)}
+ card.onpointerdown=event=>event.stopPropagation();card.onclick=event=>event.stopPropagation();card.ondblclick=event=>{event.stopPropagation();if(!event.target.closest?.('input,textarea,select,button'))resume()};card.onkeydown=event=>event.stopPropagation();return card
 }
 function canvasOrphanDrafts(){
- const known=new Set(state.topics.map(topic=>topic.id)),drafts=[...canvasDrafts].filter(([id,draft])=>!known.has(id)&&(draft.saving||draft.title!==draft.baseTitle||draft.note!==draft.baseNote));
+ const owner=sessionUser?.id,epoch=sessionEpoch;
+ const known=new Map(state.topics.map(topic=>[topic.id,topic])),drafts=[...canvasDrafts].filter(([id,draft])=>canvasDraftChanged(draft)&&(draft.isNew?draft.parentId&&!known.has(draft.parentId):!known.has(id)));
  if(!drafts.length)return null;
  const panel=el('details','canvas-orphan-drafts');panel.append(el('summary','','未保存卡片 · '+drafts.length));
- for(const [id,draft]of drafts){const entry=el('details','canvas-orphan-draft'),title=el('input','canvas-inline-title'),note=el('textarea','canvas-inline-note'),actions=el('div','canvas-inline-actions');entry.append(el('summary','',draft.title||'未命名'));title.value=draft.title;title.readOnly=true;title.setAttribute('aria-label','未保存标题');note.value=draft.note;note.readOnly=true;note.setAttribute('aria-label','未保存内容');
-  actions.append(btn('复制',()=>{Promise.resolve().then(()=>navigator.clipboard.writeText(draft.title+'\n\n'+draft.note)).then(()=>notify('已复制'),()=>notify('无法复制',true))},'text-btn'),btn('丢弃',()=>{if(draft.saving)return;canvasDrafts.delete(id);if(canvasEditing===id)canvasEditing='';render()},'text-btn'));entry.append(title,note,actions);panel.append(entry)
+ for(const [id,draft]of drafts){const current=()=>owner===sessionUser?.id&&epoch===sessionEpoch&&canvasDrafts.get(id)===draft;const entry=el('details','canvas-orphan-draft'),title=el('input','canvas-inline-title'),note=el('textarea','canvas-inline-note'),actions=el('div','canvas-inline-actions');entry.append(el('summary','',draft.title||'未命名'));if(draft.error||draft.saving)entry.append(el('span','canvas-inline-status',draft.saving?'确认中…':draft.error));title.value=draft.title;title.readOnly=true;title.setAttribute('aria-label','未保存标题');note.value=draft.note;note.readOnly=true;note.setAttribute('aria-label','未保存内容');
+  actions.append(btn('复制',()=>{if(!current())return;Promise.resolve().then(()=>navigator.clipboard.writeText([draft.title,draft.note].filter(Boolean).join('\n\n'))).then(()=>notify('已复制'),()=>notify('无法复制',true))},'text-btn'),btn('丢弃',()=>{if(!current()||draft.saving||!confirm('丢弃这张草稿？'))return;void canvasDiscardDraft(id,draft)},'text-btn'));if(draft.isNew)actions.append(btn('移至此画布',()=>{if(!current()||!canvasActionReady()||draft.saving)return;draft.parentId=canvasParent;Object.assign(draft,canvasRuntime?.newPosition?.()||{x:80,y:80});canvasEditing=id;render()},'text-btn'));entry.append(title,note,actions);panel.append(entry)
  }
  return panel
 }
-function canvasDeleteGroup(group){if(!canvasActionReady()||!confirm('删除分组「'+group.title+'」？节点不会被删除。'))return;const next=clone(state);next.canvasGroups=(next.canvasGroups||[]).filter(item=>item.id!==group.id);void mutate(next,'分组已删除')}
+function canvasDeleteGroup(group){if(!canvasActionReady())return;const current=canvasScopeGroup(group.id);if(!current)return;if(!confirm('删除分组「'+current.title+'」？卡片和位置都会保留。'))return;const next=clone(state);next.canvasGroups=next.canvasGroups.filter(item=>item.id!==current.id);void mutate(next,'分组已删除')}
 function canvasWidth(topic){const width=Number(topic?.canvasW);return Number.isFinite(width)?Math.max(180,Math.min(640,width)):260}
 function canvasAncestors(parentId){const chain=[];let current=state.topics.find(topic=>topic.id===parentId);const seen=new Set();while(current&&!seen.has(current.id)){seen.add(current.id);chain.unshift(current);current=state.topics.find(topic=>topic.id===current.parentId)}return chain}
 function canvasOpen(parentId,history=false){canvasDispose?.();canvasEditing='';if(!history)canvasForward=[];canvasParent=parentId||'';canvasSelected='';canvasSelection=new Set();canvasConnect=null;render()}
 function canvasSelectTopic(topic,event){if(event?.shiftKey||event?.ctrlKey||event?.metaKey){if(canvasSelection.has(topic.id))canvasSelection.delete(topic.id);else canvasSelection.add(topic.id);canvasSelected=canvasSelection.has(topic.id)?topic.id:''}else{canvasSelection=new Set([topic.id]);canvasSelected=topic.id}render()}
 function canvasRemoveTopics(ids,message){const doomed=new Set(ids);let changed=true;while(changed){changed=false;for(const topic of state.topics)if(topic.parentId&&doomed.has(topic.parentId)&&!doomed.has(topic.id)){doomed.add(topic.id);changed=true}}const next=clone(state);next.topics=next.topics.filter(topic=>!doomed.has(topic.id));next.edges=next.edges.filter(edge=>!doomed.has(edge.from)&&!doomed.has(edge.to));next.canvasGroups=(next.canvasGroups||[]).filter(group=>!doomed.has(group.parentId));for(const item of next.items)item.links=(item.links||[]).filter(link=>!doomed.has(link.topic));selected=doomed.has(selected)?null:selected;canvasSelection=new Set();canvasSelected='';return {next,doomed}}
 function canvasDeleteSelection(){if(!canvasActionReady())return;const ids=canvasSelection.size?[...canvasSelection]:[canvasSelected].filter(Boolean);if(!ids.length)return;const topics=state.topics.filter(topic=>ids.includes(topic.id));if(!topics.length)return;if(!confirm('删除选中的 '+topics.length+' 个节点及其子节点？关联资料不会被删除。'))return;const {next,doomed}=canvasRemoveTopics(topics.map(topic=>topic.id));if(doomed.has(canvasParent))canvasParent='';void mutate(next,'选中的知识域已删除')}
-function canvasAddNode(){if(!canvasActionReady())return;const siblings=canvasChildren(canvasParent),index=siblings.length;topicEditor(null,false,canvasParent,canvasRuntime?.newPosition?.()||{x:80+(index%4)*300,y:80+Math.floor(index/4)*190})}
-function canvasAddFile(kind){if(!canvasActionReady())return;const siblings=canvasChildren(canvasParent),index=siblings.length;topicEditor(null,false,canvasParent,canvasRuntime?.newPosition?.()||{x:80+(index%4)*300,y:80+Math.floor(index/4)*190},kind)}
+function canvasAddNode(){canvasCreateDraft('topic')}
+function canvasAddFile(kind){canvasCreateDraft(kind)}
 function canvasDownload(name,text,type='text/plain'){const url=URL.createObjectURL(new Blob([text],{type:type+';charset=utf-8'})),a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove?.();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function canvasExportJSON(){
  if(!canvasActionReady())return;
- const parent=state.topics.find(topic=>topic.id===canvasParent),topics=canvasChildren(canvasParent),integer=value=>Math.round(value);
- const nodes=canvasGroups(canvasParent).map(group=>({id:group.id,type:'group',label:group.title,x:integer(group.x),y:integer(group.y),width:integer(group.w),height:integer(group.h),...(group.color?{color:group.color}:{})}));
- topics.forEach((topic,index)=>{const box=canvasRuntime?.nodeBox?.(topic.id)||{...canvasPosition(topic,index),w:canvasWidth(topic),h:150};nodes.push({id:topic.id,type:'text',text:[topic.title,topic.field,topic.note].filter(Boolean).join('\n\n'),x:integer(box.x),y:integer(box.y),width:integer(box.w),height:integer(box.h),...(topic.canvasColor?{color:topic.canvasColor}:{})})});
- const ids=new Set(topics.map(topic=>topic.id)),edges=state.edges.filter(edge=>ids.has(edge.from)&&ids.has(edge.to)).map(edge=>({id:edge.id,fromNode:edge.from,toNode:edge.to,label:edge.label||edge.relation}));canvasDownload((parent?.title||'知识域')+'.canvas',JSON.stringify({nodes,edges},null,2),'application/json')
+ const parent=state.topics.find(topic=>topic.id===canvasParent),topics=canvasChildren(canvasParent),groups=canvasGroups(canvasParent).sort((a,b)=>b.w*b.h-a.w*a.h),integer=value=>Math.round(value);
+ const prepared=canvasRuntime?.prepareExport?.(),boxes=prepared?topics.map(topic=>canvasRuntime.exportBox(topic.id)):[];
+ if(!prepared||boxes.some(box=>!box)){notify('画布尚未显示完成，请稍后重试导出',true);return}
+ // Keep topic IDs for edge references; reserve originals before allocating IDs
+ // for legacy group collisions. Node and edge ID namespaces are separate.
+ const allocateIds=(originals,used=new Set())=>{const reserved=new Set(originals);let serial=1;return(id,kind)=>{if(typeof id==='string'&&!used.has(id)){used.add(id);return id}let next;do{next='knowhow-'+kind+'-'+serial++}while(used.has(next)||reserved.has(next));used.add(next);return next}};
+ const ids=new Set(topics.map(topic=>topic.id)),nodeId=allocateIds([...ids,...groups.map(group=>group.id)],new Set(ids));
+ const nodes=groups.map(group=>({id:nodeId(group.id,'group'),type:'group',label:group.title,x:integer(group.x),y:integer(group.y),width:integer(group.w),height:integer(group.h),...(group.color?{color:group.color}:{})}));
+ topics.forEach((topic,index)=>{const box=boxes[index];nodes.push({id:topic.id,type:'text',text:[topic.title,topic.field,topic.note].filter(Boolean).join('\n\n'),x:integer(box.x),y:integer(box.y),width:integer(box.w),height:integer(box.h),...(topic.canvasColor?{color:topic.canvasColor}:{})})});
+ const visibleEdges=state.edges.filter(edge=>ids.has(edge.from)&&ids.has(edge.to)),edgeId=allocateIds(visibleEdges.map(edge=>edge.id));
+ const edges=visibleEdges.map(edge=>({id:edgeId(edge.id,'edge'),fromNode:edge.from,toNode:edge.to,label:edge.label||edge.relation}));canvasDownload((parent?.title||'知识域')+'.canvas',JSON.stringify({nodes,edges},null,2),'application/json')
 }
 function canvasExportMarkdown(){if(!canvasActionReady())return;const parent=state.topics.find(topic=>topic.id===canvasParent),topics=canvasChildren(canvasParent),lines=['# '+(parent?.title||'知识域'),''];if(parent?.note)lines.push(parent.note,'');const walk=(topic,level=2)=>{lines.push('#'.repeat(level)+' '+topic.title);if(topic.note)lines.push('',topic.note);lines.push('');for(const child of canvasChildren(topic.id))walk(child,Math.min(level+1,6))};topics.forEach(topic=>walk(topic));const related=state.edges.filter(edge=>topics.some(topic=>topic.id===edge.from)&&topics.some(topic=>topic.id===edge.to));if(related.length){lines.push('## 关系','');for(const edge of related)lines.push('- '+state.topics.find(topic=>topic.id===edge.from)?.title+' → '+(edge.label||edge.relation)+' → '+state.topics.find(topic=>topic.id===edge.to)?.title)}canvasDownload((parent?.title||'知识域')+'.md',lines.join('\n'),'text/markdown')}
 function canvasDeleteTopic(topic){
@@ -1347,8 +1462,19 @@ function canvasDeleteTopic(topic){
  void mutate(next,'知识域已删除');
 }
 let canvasMenu=null;
-function closeCanvasMenu(){canvasMenu?.remove?.();canvasMenu=null}
-function canvasMenuItem(label,action,danger=false,icon=''){const runtime=canvasRuntime,item=btn('',()=>{if(runtime!==canvasRuntime||!canvasActionReady())return;closeCanvasMenu();action()},'canvas-context-item'+(danger?' danger':''));item.setAttribute('role','menuitem');if(icon)item.append(el('span','canvas-menu-icon',icon));item.append(el('span','canvas-menu-label',label));return item}
+function closeCanvasMenu(restoreFocus=false){const menu=canvasMenu;canvasMenu=null;if(!menu)return;menu._dispose?.();menu.remove();if(restoreFocus&&menu._returnFocus?.isConnected)menu._returnFocus.focus?.({preventScroll:true})}
+function mountCanvasMenu(menu,source=document.activeElement){
+ canvasMenu=menu;menu._returnFocus=source?.isConnected?source:document.activeElement;
+ const items=[...menu.querySelectorAll('button:not(:disabled)')];
+ const focusItem=index=>{if(!items.length)return;const selected=(index+items.length)%items.length;items.forEach((item,i)=>item.tabIndex=i===selected?0:-1);items[selected].focus({preventScroll:true})};
+ items.forEach(item=>{item.setAttribute('role','menuitem');item.tabIndex=-1});
+ menu.onkeydown=event=>{if(event.isComposing)return;const index=items.indexOf(document.activeElement);if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeCanvasMenu(true)}else if(event.key==='Tab'){event.preventDefault();event.stopPropagation();closeCanvasMenu(true)}else if(['ArrowDown','ArrowRight','ArrowUp','ArrowLeft','Home','End'].includes(event.key)){event.preventDefault();event.stopPropagation();focusItem(event.key==='Home'?0:event.key==='End'?items.length-1:index+(['ArrowUp','ArrowLeft'].includes(event.key)?-1:1))}};
+ const outside=event=>{if(!menu.contains(event.target))closeCanvasMenu()},blur=()=>closeCanvasMenu();
+ document.addEventListener('pointerdown',outside,true);window.addEventListener('blur',blur);menu._dispose=()=>{document.removeEventListener('pointerdown',outside,true);window.removeEventListener('blur',blur)};
+ focusItem(0)
+}
+function canvasKeyboardMenuEvent(event,element){const box=element.getBoundingClientRect();return {clientX:box.left+Math.min(24,box.width/2),clientY:box.top+Math.min(24,box.height/2),currentTarget:element,preventDefault:()=>event.preventDefault(),stopPropagation:()=>event.stopPropagation()}}
+function canvasMenuItem(label,action,danger=false,icon=''){const runtime=canvasRuntime,item=btn('',()=>{if(runtime!==canvasRuntime||!canvasActionReady())return;closeCanvasMenu(true);action()},'canvas-context-item'+(danger?' danger':''));item.setAttribute('role','menuitem');if(icon)item.append(el('span','canvas-menu-icon',icon));item.append(el('span','canvas-menu-label',label));return item}
 function canvasColor(topic,color){if(!canvasActionReady())return;const next=clone(state),target=next.topics.find(item=>item.id===topic.id);if(!target)return;target.canvasColor=color;void mutate(next,'节点颜色已更新')}
 function canvasCentre(){const rect=document.querySelector('.canvas-viewport')?.getBoundingClientRect?.();return {x:(rect?.width||900)/2,y:(rect?.height||480)/2}}
 function canvasFocus(topic){
@@ -1356,37 +1482,199 @@ function canvasFocus(topic){
  const index=Math.max(0,canvasChildren(topic.parentId||'').findIndex(item=>item.id===topic.id)),point=canvasPosition(topic,index),zoom=Math.max(.55,Math.min(1.2,canvasViewport.zoom)),centre=canvasCentre();
  canvasViewport={zoom,x:centre.x-(point.x+canvasWidth(topic)/2)*zoom,y:centre.y-(point.y+64)*zoom};canvasSelected=topic.id;canvasSelection=new Set([topic.id]);render()
 }
-function openCanvasPalette(event,topic){if(!canvasActionReady())return;event.preventDefault?.();event.stopPropagation?.();closeCanvasMenu();const menu=el('aside','canvas-context-menu canvas-palette-menu');menu.setAttribute('role','menu');const palette=el('div','canvas-palette');for(const color of ['','#f7e8a4','#cfe8ff','#d9f2d9','#f6d5e8','#e5dcff']){const swatch=el('button','canvas-swatch');swatch.type='button';swatch.title=color?'设置颜色':'清除颜色';swatch.setAttribute('aria-label',color?'设置颜色':'清除颜色');swatch.style.background=color||'transparent';swatch.onclick=()=>{closeCanvasMenu();canvasColor(topic,color)};palette.append(swatch)}menu.append(palette);document.body.append(menu);const box=menu.getBoundingClientRect();menu.style.left=Math.min(event.clientX||10,innerWidth-box.width-8)+'px';menu.style.top=Math.min((event.clientY||10)-box.height-8,innerHeight-box.height-8)+'px';canvasMenu=menu;setTimeout(()=>document.addEventListener('pointerdown',outside=>{if(!menu.contains(outside.target))closeCanvasMenu()},{capture:true,once:true}),0)}
+function openCanvasPalette(event,topic){if(!canvasActionReady())return;event.preventDefault?.();event.stopPropagation?.();closeCanvasMenu();const menu=el('aside','canvas-context-menu canvas-palette-menu');menu.setAttribute('role','menu');const palette=el('div','canvas-palette');for(const color of ['','#f7e8a4','#cfe8ff','#d9f2d9','#f6d5e8','#e5dcff']){const swatch=el('button','canvas-swatch');swatch.type='button';swatch.title=color?'设置颜色':'清除颜色';swatch.setAttribute('aria-label',color?'设置颜色':'清除颜色');swatch.style.background=color||'transparent';swatch.onclick=()=>{closeCanvasMenu(true);canvasColor(topic,color)};palette.append(swatch)}menu.append(palette);document.body.append(menu);const box=menu.getBoundingClientRect();menu.style.left=Math.min(event.clientX||10,innerWidth-box.width-8)+'px';menu.style.top=Math.min((event.clientY||10)-box.height-8,innerHeight-box.height-8)+'px';mountCanvasMenu(menu,event.currentTarget||document.activeElement)}
 function openCanvasMenu(event,topic){
  if(!canvasActionReady())return;event.preventDefault();event.stopPropagation();closeCanvasMenu();const menu=el('aside','canvas-context-menu canvas-file-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','节点操作');
- menu.append(canvasMenuItem('聚焦当前卡片',()=>canvasFocus(topic),'','⌖'),canvasMenuItem('进入子图',()=>canvasOpen(topic.id),'','▣'),canvasMenuItem('编辑文字',()=>{canvasEditing=topic.id;canvasSelected=topic.id;canvasSelection=new Set([topic.id]);render()},'','✎'),canvasMenuItem('更多属性…',()=>topicEditor(topic),'','↔'),el('div','canvas-menu-sep'),canvasMenuItem('新建子图',()=>topicEditor(null,false,topic.id,{x:80,y:80}),'','＋'),canvasMenuItem('从这里连接',()=>{canvasConnect=topic.id;render()},'','↗'),el('div','canvas-menu-sep'),canvasMenuItem('复制节点 ID',()=>{Promise.resolve().then(()=>navigator.clipboard.writeText(topic.id)).then(()=>notify('已复制节点 ID'),()=>notify('无法复制',true))},'','⧉'),canvasMenuItem('移除',()=>canvasDeleteTopic(topic),true,'🗑'));
- const palette=el('div','canvas-palette');palette.setAttribute('role','group');palette.setAttribute('aria-label','节点颜色');for(const color of ['','#f7e8a4','#cfe8ff','#d9f2d9','#f6d5e8','#e5dcff']){const swatch=el('button','canvas-swatch');swatch.type='button';swatch.title=color?'设置颜色':'清除颜色';swatch.setAttribute('aria-label',color?'设置颜色':'清除颜色');swatch.style.background=color||'transparent';swatch.onclick=()=>{closeCanvasMenu();canvasColor(topic,color)};palette.append(swatch)}menu.append(palette);
- document.body.append(menu);const box=menu.getBoundingClientRect();menu.style.left=Math.min(event.clientX,innerWidth-box.width-8)+'px';menu.style.top=Math.min(event.clientY,innerHeight-box.height-8)+'px';canvasMenu=menu;setTimeout(()=>document.addEventListener('pointerdown',outside=>{if(!menu.contains(outside.target))closeCanvasMenu()},{capture:true,once:true}),0)
+ menu.append(canvasMenuItem('聚焦当前卡片',()=>canvasFocus(topic),'','⌖'),canvasMenuItem('进入子图',()=>canvasOpen(topic.id),'','▣'),canvasMenuItem('编辑卡片',()=>canvasEditTopic(topic),'','✎'),el('div','canvas-menu-sep'),canvasMenuItem('新建子图',()=>canvasCreateDraft('canvas',null,topic.id),'','＋'),canvasMenuItem('从这里连接',()=>{canvasConnect=topic.id;render()},'','↗'),el('div','canvas-menu-sep'),canvasMenuItem('复制节点 ID',()=>{Promise.resolve().then(()=>navigator.clipboard.writeText(topic.id)).then(()=>notify('已复制节点 ID'),()=>notify('无法复制',true))},'','⧉'),canvasMenuItem('移除',()=>canvasDeleteTopic(topic),true,'🗑'));
+ const memberGroup=canvasMemberOwner(topic.id);if(memberGroup)menu.append(canvasMenuItem('从「'+memberGroup.title+'」移出所选卡片',()=>canvasChangeGroupMembers(memberGroup.id,'remove',canvasChosenIds()),'','−'));
+ const palette=el('div','canvas-palette');palette.setAttribute('role','group');palette.setAttribute('aria-label','节点颜色');for(const color of ['','#f7e8a4','#cfe8ff','#d9f2d9','#f6d5e8','#e5dcff']){const swatch=el('button','canvas-swatch');swatch.type='button';swatch.title=color?'设置颜色':'清除颜色';swatch.setAttribute('aria-label',color?'设置颜色':'清除颜色');swatch.style.background=color||'transparent';swatch.onclick=()=>{closeCanvasMenu(true);canvasColor(topic,color)};palette.append(swatch)}menu.append(palette);
+ document.body.append(menu);const box=menu.getBoundingClientRect();menu.style.left=Math.min(event.clientX,innerWidth-box.width-8)+'px';menu.style.top=Math.min(event.clientY,innerHeight-box.height-8)+'px';mountCanvasMenu(menu,event.currentTarget||document.activeElement)
 }
 function deleteCanvasEdge(edge){if(!canvasActionReady()||!confirm('删除这条关系？'))return;const next=clone(state);next.edges=next.edges.filter(item=>item.id!==edge.id);void mutate(next,'关系已删除')}
-function openCanvasEdgeMenu(event,edge){if(!canvasActionReady())return;event.preventDefault();event.stopPropagation();closeCanvasMenu();const menu=el('aside','canvas-context-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','关系操作');menu.append(canvasMenuItem('编辑关系',()=>edgeEditor(edge),'','↔'),canvasMenuItem('删除关系',()=>deleteCanvasEdge(edge),true,'🗑'));document.body.append(menu);const box=menu.getBoundingClientRect();menu.style.left=Math.min(event.clientX,innerWidth-box.width-8)+'px';menu.style.top=Math.min(event.clientY,innerHeight-box.height-8)+'px';canvasMenu=menu;setTimeout(()=>document.addEventListener('pointerdown',outside=>{if(!menu.contains(outside.target))closeCanvasMenu()},{capture:true,once:true}),0)}
-function openCanvasGroupMenu(event,group){if(!canvasActionReady())return;event.preventDefault();event.stopPropagation();closeCanvasMenu();const menu=el('aside','canvas-context-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','分组操作');menu.append(canvasMenuItem('重命名分组',()=>canvasGroupTitle(group),'','✎'),canvasMenuItem('删除分组',()=>canvasDeleteGroup(group),true,'🗑'));const palette=el('div','canvas-palette');palette.setAttribute('role','group');palette.setAttribute('aria-label','分组颜色');for(const color of ['','#f7e8a4','#cfe8ff','#d9f2d9','#f6d5e8','#e5dcff']){const swatch=el('button','canvas-swatch'+((group.color||'')===color?' active':''));swatch.type='button';swatch.title=color?'设置颜色':'清除颜色';swatch.setAttribute('aria-label',color?'设置分组颜色':'清除分组颜色');swatch.setAttribute('aria-pressed',String((group.color||'')===color));swatch.style.background=color||'transparent';swatch.onclick=()=>{closeCanvasMenu();canvasGroupColor(group,color)};palette.append(swatch)}menu.append(palette);document.body.append(menu);const box=menu.getBoundingClientRect();menu.style.left=Math.min(event.clientX,innerWidth-box.width-8)+'px';menu.style.top=Math.min(event.clientY,innerHeight-box.height-8)+'px';canvasMenu=menu;setTimeout(()=>document.addEventListener('pointerdown',outside=>{if(!menu.contains(outside.target))closeCanvasMenu()},{capture:true,once:true}),0)}
+function openCanvasEdgeMenu(event,edge,guard=null){if(!canvasActionReady()||(guard&&!guard()))return;event.preventDefault();event.stopPropagation();closeCanvasMenu();const menu=el('aside','canvas-context-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','关系操作');menu.append(canvasMenuItem('编辑关系',()=>{const live=state.edges.find(item=>item.id===edge.id);if(live)edgeEditor(live,null,null,null,guard)},'','↔'),canvasMenuItem('删除关系',()=>{const live=state.edges.find(item=>item.id===edge.id);if(live)deleteCanvasEdge(live)},true,'🗑'));document.body.append(menu);const box=menu.getBoundingClientRect();menu.style.left=Math.min(event.clientX,innerWidth-box.width-8)+'px';menu.style.top=Math.min(event.clientY,innerHeight-box.height-8)+'px';mountCanvasMenu(menu,event.currentTarget||document.activeElement)}
+function openCanvasGroupMenu(event,group){if(!canvasActionReady())return;event.preventDefault();event.stopPropagation();closeCanvasMenu();const menu=el('aside','canvas-context-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','分组操作');const current=canvasScopeGroup(group.id);if(!current)return;const ids=canvasChosenIds(),explicit=canvasHasMembers(current),transfers=ids.some(id=>{const owner=canvasMemberOwner(id);return owner&&owner.id!==current.id});
+ menu.append(canvasMenuItem('重命名分组',()=>canvasGroupTitle(current),'','✎'));
+ if(explicit){
+  menu.append(canvasMenuItem('选择成员（'+current.memberIds.length+'）',()=>canvasSelectGroupMembers(current.id),'','▦'));
+  if(ids.some(id=>!current.memberIds.includes(id)))menu.append(canvasMenuItem(transfers?'将所选卡片转入此组':'将所选卡片加入此组',()=>canvasChangeGroupMembers(current.id,'add',ids),'','＋'));
+  if(ids.some(id=>current.memberIds.includes(id)))menu.append(canvasMenuItem('将所选卡片移出此组',()=>canvasChangeGroupMembers(current.id,'remove',ids),'','−'));
+ }else menu.append(canvasMenuItem(ids.length?'将所选 '+ids.length+' 张设为成员':'设为成员分组（空组）',()=>canvasChangeGroupMembers(current.id,'adopt',ids),'','▦'));
+ menu.append(canvasMenuItem('删除分组',()=>canvasDeleteGroup(current),true,'🗑'));const palette=el('div','canvas-palette');palette.setAttribute('role','group');palette.setAttribute('aria-label','分组颜色');for(const color of ['','#f7e8a4','#cfe8ff','#d9f2d9','#f6d5e8','#e5dcff']){const swatch=el('button','canvas-swatch'+((group.color||'')===color?' active':''));swatch.type='button';swatch.title=color?'设置颜色':'清除颜色';swatch.setAttribute('aria-label',color?'设置分组颜色':'清除分组颜色');swatch.setAttribute('aria-pressed',String((group.color||'')===color));swatch.style.background=color||'transparent';swatch.onclick=()=>{closeCanvasMenu(true);canvasGroupColor(group,color)};palette.append(swatch)}menu.append(palette);document.body.append(menu);const box=menu.getBoundingClientRect();menu.style.left=Math.min(event.clientX,innerWidth-box.width-8)+'px';menu.style.top=Math.min(event.clientY,innerHeight-box.height-8)+'px';mountCanvasMenu(menu,event.currentTarget||document.activeElement)}
+// View-only relationship model for the classic ui/app.js script.
+// Never persist this model: edge, topic and topicIndex values are source references.
+// Rebuild after a topic/edge snapshot changes. All writes below are to local objects.
+function canvasResolveScope(topics,edges,parentId=''){
+ const sourceTopics=Array.isArray(topics)?topics:[],sourceEdges=Array.isArray(edges)?edges:[];
+ const scopeId=parentId||'',topicIndex=new Map(),children=new Map(),childCounts=new Map();
+ for(const topic of sourceTopics){
+  if(!topic||typeof topic.id!=='string'||!topic.id||topicIndex.has(topic.id))continue;
+  topicIndex.set(topic.id,topic);
+  const parent=topic.parentId||'';
+  if(!children.has(parent))children.set(parent,[]);
+  children.get(parent).push(topic);
+  childCounts.set(parent,(childCounts.get(parent)||0)+1);
+ }
+ const parent=topicIndex.get(scopeId)||null,scopeValid=!scopeId||Boolean(parent);
+ const visibleTopics=scopeValid?(children.get(scopeId)||[]).slice():[];
+ const included=new Set(),cardForTopic=new Map(),queue=[];
+ if(scopeId&&scopeValid)included.add(scopeId);
+ for(const topic of visibleTopics){
+  if(included.has(topic.id))continue;
+  included.add(topic.id);cardForTopic.set(topic.id,topic.id);queue.push(topic.id);
+ }
+ // Breadth-first indexing visits each descendant once, even for malformed cycles.
+ for(let index=0;index<queue.length;index++){
+  const id=queue[index],cardId=cardForTopic.get(id);
+  for(const child of children.get(id)||[]){
+   if(included.has(child.id))continue;
+   included.add(child.id);cardForTopic.set(child.id,cardId);queue.push(child.id);
+  }
+ }
+ const pathNodes=new Map(),endpointIndex=new Map();
+ // Shared parent links take O(topics) space, not O(sum of all ancestor depths).
+ // Invalid hierarchy data is bounded and marked incomplete rather than repaired.
+ function pathFor(id){
+  if(pathNodes.has(id))return pathNodes.get(id);
+  const pending=[],seen=new Set();let current=id,base=null,issue=null;
+  while(current){
+   if(pathNodes.has(current)){base=pathNodes.get(current);issue=base.issue;break}
+   if(seen.has(current)){issue='cycle';break}
+   const topic=topicIndex.get(current);
+   if(!topic){issue='missing-topic';break}
+   seen.add(current);pending.push(topic);current=topic.parentId||'';
+  }
+  for(let index=pending.length-1;index>=0;index--){
+   const topic=pending[index];
+   base={id:topic.id,title:topic.title,parent:base,depth:(base?.depth||0)+1,complete:!issue,issue};
+   pathNodes.set(topic.id,base);
+  }
+  return pathNodes.get(id)||null;
+ }
+ // Endpoint metadata always names the REAL topic. Only cardId is projected.
+ // Breadcrumbs are lazy and memoized per endpoint; accessing them is iterative.
+ function resolveEndpoint(id){
+  if(endpointIndex.has(id))return endpointIndex.get(id);
+  const topic=topicIndex.get(id)||null,actualParent=topic?.parentId||'';
+  const cardId=cardForTopic.get(id)||null;
+  const kind=!topic?'missing':scopeId&&id===scopeId?'scope':cardId?(cardId===id?'direct':'projected'):'external';
+  let breadcrumbTopics=null,breadcrumbText=null;
+  function readBreadcrumbTopics(){
+   if(breadcrumbTopics)return breadcrumbTopics;
+   const result=[];
+   for(let path=pathFor(id);path;path=path.parent)result.push({id:path.id,title:path.title});
+   result.reverse();breadcrumbTopics=result;return result;
+  }
+  const endpoint={
+   kind,key:JSON.stringify(cardId?['card',cardId]:[kind,id]),cardId,
+   topicId:id,title:topic?.title||'',parentId:actualParent,topic,
+   reveal:topic&&actualParent!==id&&(!actualParent||topicIndex.has(actualParent))?{parentId:actualParent,topicId:id}:null,
+   get path(){return pathFor(id)},
+   get breadcrumbTopics(){return readBreadcrumbTopics()},
+   get breadcrumb(){
+    if(breadcrumbText===null)breadcrumbText=readBreadcrumbTopics().map(part=>part.title).join(' / ');
+    return breadcrumbText;
+   },
+   get breadcrumbComplete(){return Boolean(pathFor(id)?.complete)}
+  };
+  endpointIndex.set(id,endpoint);return endpoint;
+ }
+ const relationships=[],drawableEdges=[],referenceEdges=[],relationshipIndex=new Map();
+ const internalByCard=new Map(),relationshipsByCard=new Map(),drawableByCard=new Map(),laneBuckets=new Map();
+ const referenceEndpoints=[],referenceIds=new Set();
+ for(let sourceIndex=0;sourceIndex<sourceEdges.length;sourceIndex++){
+  const edge=sourceEdges[sourceIndex];
+  if(!edge||!scopeValid)continue;
+  // Root includes every edge. Nested scopes include edges incident to themselves
+  // or any descendant, including edges whose other endpoint is outside the scope.
+  if(scopeId&&!included.has(edge.from)&&!included.has(edge.to))continue;
+  const fromAnchor=resolveEndpoint(edge.from),toAnchor=resolveEndpoint(edge.to);
+  const fromCard=fromAnchor.cardId,toCard=toAnchor.cardId;
+  const internal=Boolean(fromCard&&toCard&&fromCard===toCard);
+  const drawable=Boolean(fromCard&&toCard&&!internal);
+  const firstCard=drawable?(fromCard<toCard?fromCard:toCard):null;
+  const secondCard=drawable?(fromCard<toCard?toCard:fromCard):null;
+  const pairKey=drawable?JSON.stringify([firstCard,secondCard]):null;
+  const record={
+   edgeId:edge.id,from:edge.from,to:edge.to,edge,sourceIndex,fromAnchor,toAnchor,
+   drawable,internal,
+   presentation:internal?'internal':drawable?(fromAnchor.kind==='direct'&&toAnchor.kind==='direct'?'direct':'projected'):'reference',
+   internalCardId:internal?fromCard:null,
+   pairKey,laneKey:drawable?JSON.stringify([firstCard,secondCard,edge.id]):null,
+   laneIndex:null,laneCount:0,laneOffset:0,laneDirection:drawable?(fromCard===firstCard?1:-1):0
+  };
+  relationships.push(record);relationshipIndex.set(edge.id,record);
+  // A collapsed relation belongs to its card only once, not once per endpoint.
+  for(const cardId of new Set([fromCard,toCard])){
+   if(!cardId)continue;
+   if(!relationshipsByCard.has(cardId))relationshipsByCard.set(cardId,[]);
+   relationshipsByCard.get(cardId).push(record);
+   if(drawable){
+    if(!drawableByCard.has(cardId))drawableByCard.set(cardId,[]);
+    drawableByCard.get(cardId).push(record);
+   }
+  }
+  if(internal){
+   if(!internalByCard.has(fromCard))internalByCard.set(fromCard,[]);
+   internalByCard.get(fromCard).push(record);
+  }else if(drawable){
+   drawableEdges.push(record);
+   if(!laneBuckets.has(pairKey))laneBuckets.set(pairKey,[]);
+   laneBuckets.get(pairKey).push(record);
+  }else referenceEdges.push(record);
+  for(const endpoint of [fromAnchor,toAnchor]){
+   if(endpoint.cardId||referenceIds.has(endpoint.topicId))continue;
+   referenceIds.add(endpoint.topicId);referenceEndpoints.push(endpoint);
+  }
+ }
+ // Sort a private bucket copy, never the source arrays or displayed row order.
+ // Code-unit ID ordering is locale-independent and stable across array reordering.
+ for(const bucket of laneBuckets.values()){
+  const ordered=bucket.slice().sort((a,b)=>a.edgeId<b.edgeId?-1:a.edgeId>b.edgeId?1:a.sourceIndex-b.sourceIndex);
+  for(let index=0;index<ordered.length;index++){
+   const record=ordered[index];record.laneIndex=index;record.laneCount=ordered.length;
+   record.laneOffset=(index-(ordered.length-1)/2)*48;
+  }
+ }
+ const internalGroups=[];
+ for(const topic of visibleTopics){
+  const list=internalByCard.get(topic.id);
+  if(list?.length)internalGroups.push({cardId:topic.id,topic,count:list.length,relationships:list});
+ }
+ return {
+  parentId:scopeId,parent,scopeValid,topics:visibleTopics,topicIndex,childCounts,
+  relationships,relationshipIndex,drawableEdges,referenceEdges,referenceEndpoints,
+  internalGroups,internalByCard,relationshipsByCard,drawableByCard,
+  endpointIndex,resolveEndpoint
+ };
+}
+
 function map(p){
  closeCanvasMenu();
  if(canvasParent&&!state.topics.some(topic=>topic.id===canvasParent)){canvasParent='';canvasSyncMemory()}
  const owner=sessionUser?.id,epoch=sessionEpoch,parentId=canvasParent;
- const graphVersion=()=>JSON.stringify([state?.topics,state?.edges,state?.canvasGroups||[]]),graphSnapshot=graphVersion();
- let sourceState=state,sourceRevision=revision,remountQueued=false;
- const topicIndex=new Map(state.topics.map(topic=>[topic.id,topic])),childCounts=new Map();
- for(const topic of state.topics)childCounts.set(topic.parentId||'',(childCounts.get(topic.parentId||'')||0)+1);
- const parent=topicIndex.get(parentId),topics=canvasChildren(parentId),groups=canvasGroups(parentId).map(group=>({...group})).sort((a,b)=>b.w*b.h-a.w*a.h);
+ // Revision checks serialize individual graph records only, never all workspace
+ // data or a second whole-graph string. No serialization occurs on pointer frames.
+ const graphVersion=workspace=>[workspace.topics,workspace.edges,workspace.canvasGroups||[]].map(records=>records.map(record=>JSON.stringify(record)));
+ const sameGraph=(a,b)=>a.every((records,index)=>records.length===b[index].length&&records.every((record,i)=>record===b[index][i]));
+ let graphSnapshot=graphVersion(state),sourceState=state,sourceRevision=revision,reconciling=false,graphGeneration=0;
+ let scope=canvasResolveScope(state.topics,state.edges,parentId),{topicIndex,childCounts}=scope;
+ let parent=scope.parent,topics=scope.topics,groups=canvasGroups(parentId).map(group=>({...group})).sort((a,b)=>b.w*b.h-a.w*a.h);
  const positions=new Map(topics.map((topic,index)=>[topic.id,canvasPosition(topic,index)])),sizes=new Map(topics.map(topic=>[topic.id,{w:canvasWidth(topic),h:128}]));
- const cards=new Map(),groupFrames=new Map(),groupIndex=new Map(groups.map(group=>[group.id,group])),edgeNodes=new Map(),adjacent=new Map(),miniNodes=new Map(),miniGroups=new Map();
- const visible=state.edges.filter(edge=>positions.has(edge.from)&&positions.has(edge.to)),edgeBuckets=new Map();
- for(const edge of visible){const key=JSON.stringify([edge.from,edge.to].sort());if(!edgeBuckets.has(key))edgeBuckets.set(key,[]);edgeBuckets.get(key).push(edge);for(const id of [edge.from,edge.to]){if(!adjacent.has(id))adjacent.set(id,new Set());adjacent.get(id).add(edge.id)}}
- const lanes=new Map();for(const bucket of edgeBuckets.values())bucket.sort((a,b)=>a.id.localeCompare(b.id)).forEach((edge,index)=>lanes.set(edge.id,(index-(bucket.length-1)/2)*48));
- if(canvasEditing&&!positions.has(canvasEditing))canvasEditing='';
+ const cards=new Map(),groupFrames=new Map(),groupIndex=new Map(groups.map(group=>[group,group])),edgeNodes=new Map(),adjacent=new Map(),miniNodes=new Map(),miniGroups=new Map();
+ // Only geometry uses projected card IDs. Every action below keeps the source edge.
+ let visible=scope.drawableEdges;
+ for(const relation of visible)for(const id of [relation.fromAnchor.cardId,relation.toAnchor.cardId]){if(!adjacent.has(id))adjacent.set(id,new Set());adjacent.get(id).add(relation.edgeId)}
+ let newDrafts=[...canvasDrafts].filter(([id,draft])=>draft.isNew&&(draft.parentId||'')===parentId&&!topicIndex.has(id));
+ let renderedEditing=canvasEditing;const renderedDrafts=new Map();
+ const draftCards=new Map(),cardParts=new Map(),groupSignatures=new Map(groups.map(group=>[group,JSON.stringify(group)])),draftSignatures=new Map();
+ if(canvasEditing&&canvasEditing!==parentId&&!positions.has(canvasEditing)&&!newDrafts.some(([id])=>id===canvasEditing))canvasEditing='';
  canvasSelection=new Set([...canvasSelection].filter(id=>positions.has(id)));if(!positions.has(canvasSelected))canvasSelected=[...canvasSelection].at(-1)||'';
- let active=true,frameId=0,gesture=null,spaceDown=false,preview=null,dropId='',miniTransform=null,observer=null;
+ let active=true,frameId=0,gesture=null,keyGesture=null,spaceDown=false,preview=null,dropId='',miniTransform=null,observer=null,pinch=null,touchBlocked=false,transferringTouch=false,suppressClicksUntil=0;
+ const touchPointers=new Map(),focusRecords=[],cancelledGeometryKeys=new Set(),blockedPointerClicks=new Set();let focusedRecord=null;
  let viewportSize={w:900,h:480},miniSize={w:174,h:110};
- const dirtyNodes=new Set(),dirtyGroups=new Set(),dirtyEdges=new Set(visible.map(edge=>edge.id));
- const viewport=el('div','canvas-viewport'),scene=el('div','canvas-scene'),selectionBox=el('div','canvas-selection-box');
- viewport.tabIndex=0;viewport.setAttribute('aria-label','思维图画布');viewport.setAttribute('aria-keyshortcuts','Space Shift+1 Shift+2 Control+a Meta+a');selectionBox.hidden=true;viewport.append(scene,selectionBox);
+ const dirtyNodes=new Set(),dirtyGroups=new Set(),dirtyEdges=new Set(visible.map(relation=>relation.edgeId));
+ const viewport=el('div','canvas-viewport'),inputSurface=el('div','canvas-input-surface'),scene=el('div','canvas-scene'),selectionBox=el('div','canvas-selection-box');
+ viewport.tabIndex=0;viewport.setAttribute('aria-label','思维图画布');viewport.setAttribute('aria-keyshortcuts','Space Shift+1 Shift+2 Control+a Meta+a');selectionBox.hidden=true;inputSurface.setAttribute('aria-hidden','true');viewport.append(inputSurface,scene,selectionBox);
  const ns='http://www.w3.org/2000/svg',svgNode=(tag,cls)=>{const node=document.createElementNS(ns,tag);if(cls)node.setAttribute('class',cls);return node};
  const edges=svgNode('svg','canvas-edges');edges.setAttribute('width','1');edges.setAttribute('height','1');scene.append(edges);
  const defs=svgNode('defs'),marker=svgNode('marker'),tip=svgNode('path','canvas-edge-arrow'),markerId='canvasArrow-'+uid();
@@ -1396,49 +1684,90 @@ function map(p){
  const nodeTools=el('div','canvas-node-tools'),selectionStatus=el('span','canvas-selection-status'),zoomStatus=btn('',()=>zoomCentre(1/canvasViewport.zoom),'canvas-zoom-status');zoomStatus.title='恢复 100%';
  const hint=el('p','hint canvas-hint');hint.setAttribute('role','status');
  const current=()=>active&&canvasRuntime===runtime&&view==='map'&&canvasParent===parentId&&owner===sessionUser?.id&&epoch===sessionEpoch&&!sessionExpired;
- const fresh=()=>{if(state===sourceState&&revision===sourceRevision)return true;if(graphVersion()===graphSnapshot){sourceState=state;sourceRevision=revision;return true}if(!remountQueued){remountQueued=true;queueMicrotask(()=>{if(current())render()})}return false};
+ const fresh=()=>state===sourceState&&revision===sourceRevision||!reconciling&&reconcile(p);
  const editable=()=>current()&&!busy&&fresh();
  const nodeBox=id=>({...positions.get(id),...sizes.get(id)});
  const boundsOf=boxes=>{let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;for(const box of boxes){left=Math.min(left,box.x);top=Math.min(top,box.y);right=Math.max(right,box.x+box.w);bottom=Math.max(bottom,box.y+box.h)}return Number.isFinite(left)&&Number.isFinite(top)&&Number.isFinite(right)&&Number.isFinite(bottom)?{x:left,y:top,w:Math.max(1,right-left),h:Math.max(1,bottom-top)}:null};
- const contentBoxes=()=>[...topics.map(topic=>{const b=nodeBox(topic.id);return {...b,y:b.y-24,h:b.h+24}}),...groups.map(group=>({x:group.x,y:group.y-28,w:group.w,h:group.h+28}))];
- const markNode=id=>{dirtyNodes.add(id);for(const edgeId of adjacent.get(id)||[])dirtyEdges.add(edgeId)};
+ const draftBoxes=()=>newDrafts.map(([id,draft])=>({x:draft.x,y:draft.y,w:draftCards.get(id)?.offsetWidth||300,h:draftCards.get(id)?.offsetHeight||240}));
+ const contentBoxes=()=>[...draftBoxes(),...topics.map(topic=>{const b=nodeBox(topic.id);return {...b,y:b.y-24,h:b.h+24}}),...groups.map(group=>({x:group.x,y:group.y-28,w:group.w,h:group.h+28}))];
+ let contentBounds=null,miniContentVersion=0,miniPaintVersion=-1,miniPaintTransform='',miniFrame=null,miniFrameVersion=-1,miniFrameSize='';
+ const invalidateContent=()=>{contentBounds=null;miniContentVersion++};
+ const markNode=id=>{invalidateContent();dirtyNodes.add(id);for(const edgeId of adjacent.get(id)||[])dirtyEdges.add(edgeId)};
  const schedule=()=>{if(active&&!frameId)frameId=requestAnimationFrame(flush)};
  const updateHint=()=>{hint.hidden=!canvasConnect;hint.textContent=canvasConnect&&canvasConnect!=='pending'?'选择目标卡片':'选择起点卡片'};
- const select=(ids,focused='')=>{canvasSelection=new Set(ids);canvasSelected=focused&&canvasSelection.has(focused)?focused:[...canvasSelection].at(-1)||'';for(const [id,card]of cards){const picked=canvasSelection.has(id);card.classList.toggle('selected',picked);card.setAttribute('aria-label',(picked?'已选，':'')+'知识域节点：'+topicIndex.get(id).title)}schedule()};
+ let paintedSelection=new Set(canvasSelection);
+ const select=(ids,focused='')=>{const next=new Set([...ids].filter(id=>positions.has(id))),changed=new Set([...paintedSelection,...next]);canvasSelection=next;canvasSelected=focused&&next.has(focused)?focused:[...next].at(-1)||'';for(const id of changed){if(paintedSelection.has(id)===next.has(id))continue;const card=cards.get(id),picked=next.has(id);card?.classList.toggle('selected',picked);card?.setAttribute('aria-label',(picked?'已选，':'')+'知识域节点：'+(topicIndex.get(id)?.title||''));miniNodes.get(id)?.classList.toggle('selected',picked)}paintedSelection=new Set(next);schedule()};
+ const nativeInput=target=>Boolean(target.closest?.('input,textarea,select,[contenteditable=true],.canvas-inline-editor,.canvas-new-draft,.canvas-parent-editor,.canvas-relations-panel,a'));
+ let paintedFocusRecord=null;
+ const setFocusTab=(record,chosen)=>{if(!record)return;record.element.tabIndex=chosen?0:-1;for(const control of record.element.querySelectorAll('.canvas-port,.canvas-resize,.canvas-group-resize,.canvas-node-relation-count'))control.tabIndex=chosen?0:-1};
+ const syncFocus=()=>{if(paintedFocusRecord!==focusedRecord){setFocusTab(paintedFocusRecord,false);setFocusTab(focusedRecord,true);paintedFocusRecord=focusedRecord}};
+ const focusControl=target=>target?.matches?.('.canvas-resize')?'.canvas-resize':target?.matches?.('.canvas-group-resize')?'.canvas-group-resize':target?.matches?.('.canvas-node-relation-count')?'.canvas-node-relation-count':['left','right','top','bottom'].map(side=>'.canvas-port-'+side).find(selector=>target?.matches?.(selector))||'';
+ const rememberFocus=(record,target=record.element)=>{canvasKeyFocus=true;focusedRecord=record;canvasInputFocus={parentId,kind:record.topic?'node':'group',id:record.topic?.id||record.group.id,control:focusControl(target)};syncFocus()};
+ const registerFocus=(element,topic=null,group=null)=>{const record={element,topic,group,box:()=>record.topic?nodeBox(record.topic.id):record.group};focusRecords.push(record);setFocusTab(record,false);element.onfocus=()=>rememberFocus(record);element.addEventListener('focusin',event=>{if(!nativeInput(event.target))rememberFocus(record,event.target)});element.setAttribute('aria-haspopup','menu');element.setAttribute('aria-keyshortcuts',topic?'Shift+F10 Shift+Space Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown':'Shift+F10');return record};
+ function syncRuntimeFocus(){
+  const prior=focusedRecord?.element,byElement=new Map(),groupsByElement=new Map([...groupFrames].map(([key,element])=>[element,groupIndex.get(key)]));
+  for(let index=focusRecords.length-1;index>=0;index--){const record=focusRecords[index];if(!record.element.isConnected){focusRecords.splice(index,1);continue}if(record.topic)record.topic=topicIndex.get(record.topic.id)||record.topic;else record.group=groupsByElement.get(record.element)||record.group;byElement.set(record.element,record)}
+  for(const [id,element]of cards)if(!byElement.has(element))byElement.set(element,registerFocus(element,topicIndex.get(id)));
+  for(const [element,group]of groupsByElement)if(!byElement.has(element))byElement.set(element,registerFocus(element,null,group));
+  focusedRecord=byElement.get(prior)||focusRecords.find(record=>record.topic?.id===canvasInputFocus?.id)||focusRecords.find(record=>record.topic)||focusRecords[0];syncFocus()
+ }
+ const focusRecord=(record,reveal=true)=>{if(!record)return;rememberFocus(record);record.element.focus({preventScroll:true});if(reveal){const box=record.box(),pad=36,left=box.x*canvasViewport.zoom+canvasViewport.x,top=box.y*canvasViewport.zoom+canvasViewport.y,right=left+box.w*canvasViewport.zoom,bottom=top+box.h*canvasViewport.zoom;if(left<pad)canvasViewport.x+=pad-left;else if(right>viewportSize.w-pad)canvasViewport.x-=right-(viewportSize.w-pad);if(top<pad)canvasViewport.y+=pad-top;else if(bottom>viewportSize.h-pad)canvasViewport.y-=bottom-(viewportSize.h-pad);schedule()}};
+ const navigateFocus=(key,extend=false)=>{const source=focusedRecord||focusRecords.find(record=>record.topic)||focusRecords[0];if(!source)return;if(document.activeElement===viewport){focusRecord(source);return}const box=source.box(),cx=box.x+box.w/2,cy=box.y+box.h/2,horizontal=key==='ArrowLeft'||key==='ArrowRight',sign=key==='ArrowLeft'||key==='ArrowUp'?-1:1;const candidates=focusRecords.filter(record=>record!==source&&(!canvasConnect||record.topic)).map((record,index)=>{const b=record.box(),dx=b.x+b.w/2-cx,dy=b.y+b.h/2-cy,forward=(horizontal?dx:dy)*sign,cross=Math.abs(horizontal?dy:dx);return {record,index,forward,cross,score:forward+cross*2}}).filter(item=>item.forward>.01).sort((a,b)=>a.score-b.score||a.cross-b.cross||a.index-b.index);const next=candidates[0]?.record;if(next){focusRecord(next);if(extend&&next.topic)select(new Set([...canvasSelection,...(source.topic?[source.topic.id]:[]),next.topic.id]),next.topic.id)}};
+ const connectTo=topic=>{if(!canvasConnect||!editable())return false;if(canvasConnect==='pending'){canvasConnect=topic.id;updateHint()}else if(canvasConnect!==topic.id){const source=canvasConnect;canvasConnect=null;updateHint();edgeEditor(null,source,topic.id,topics.map(item=>item.id),editable)}return true};
  const anchor=(box,side,offset=0)=>side==='left'?[box.x,box.y+box.h/2+Math.max(-box.h*.3,Math.min(box.h*.3,offset))]:side==='right'?[box.x+box.w,box.y+box.h/2+Math.max(-box.h*.3,Math.min(box.h*.3,offset))]:side==='top'?[box.x+box.w/2+Math.max(-box.w*.3,Math.min(box.w*.3,offset)),box.y]:[box.x+box.w/2+Math.max(-box.w*.3,Math.min(box.w*.3,offset)),box.y+box.h];
  const push=(side,x,y,bend)=>side==='left'?[x-bend,y]:side==='right'?[x+bend,y]:side==='top'?[x,y-bend]:[x,y+bend];
- function drawEdge(edge){
-  const a=nodeBox(edge.from),b=nodeBox(edge.to),dx=b.x+b.w/2-a.x-a.w/2,dy=b.y+b.h/2-a.y-a.h/2,horizontal=Math.abs(dx)>=Math.abs(dy),fromSide=horizontal?(dx>=0?'right':'left'):(dy>=0?'bottom':'top'),toSide=horizontal?(dx>=0?'left':'right'):(dy>=0?'top':'bottom');
-  const order=edge.from<edge.to?1:-1,distance=Math.hypot(dx,dy),length=Math.max(1,distance),nx=distance?-dy/length*order:0,ny=distance?dx/length*order:1,lane=lanes.get(edge.id)||0;
+ function drawEdge(relation){
+  const a=nodeBox(relation.fromAnchor.cardId),b=nodeBox(relation.toAnchor.cardId),dx=b.x+b.w/2-a.x-a.w/2,dy=b.y+b.h/2-a.y-a.h/2,horizontal=Math.abs(dx)>=Math.abs(dy),fromSide=horizontal?(dx>=0?'right':'left'):(dy>=0?'bottom':'top'),toSide=horizontal?(dx>=0?'left':'right'):(dy>=0?'top':'bottom');
+  const order=relation.laneDirection,distance=Math.hypot(dx,dy),length=Math.max(1,distance),nx=distance?-dy/length*order:0,ny=distance?dx/length*order:1,lane=relation.laneOffset;
   const [sx,sy]=anchor(a,fromSide,(horizontal?ny:nx)*lane*.45),[tx,ty]=anchor(b,toSide,(horizontal?ny:nx)*lane*.45),bend=Math.max(40,Math.min(180,Math.hypot(tx-sx,ty-sy)/2));
   const first=push(fromSide,sx,sy,bend),last=push(toSide,tx,ty,bend),c1x=first[0]+nx*lane,c1y=first[1]+ny*lane,c2x=last[0]+nx*lane,c2y=last[1]+ny*lane;
-  const d=`M ${sx} ${sy} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${tx} ${ty}`,nodes=edgeNodes.get(edge.id);nodes.path.setAttribute('d',d);nodes.hit.setAttribute('d',d);nodes.label.setAttribute('x',String(.125*sx+.375*c1x+.375*c2x+.125*tx));nodes.label.setAttribute('y',String(.125*sy+.375*c1y+.375*c2y+.125*ty-8));
+  const d=`M ${sx} ${sy} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${tx} ${ty}`,nodes=edgeNodes.get(relation.edgeId);nodes.path.setAttribute('d',d);nodes.hit.setAttribute('d',d);nodes.label.setAttribute('x',String(.125*sx+.375*c1x+.375*c2x+.125*tx));nodes.label.setAttribute('y',String(.125*sy+.375*c1y+.375*c2y+.125*ty-8));
  }
- const edgeIndex=new Map(visible.map(edge=>[edge.id,edge]));
- for(const edge of visible){
-  const hit=svgNode('path','canvas-edge-hit'),path=svgNode('path','canvas-edge'),label=svgNode('text','canvas-edge-label');
-  hit.setAttribute('tabindex','0');hit.setAttribute('role','button');hit.setAttribute('aria-label',(topicIndex.get(edge.from)?.title||'')+' → '+(edge.label||edge.relation)+' → '+(topicIndex.get(edge.to)?.title||''));
-  const open=event=>{event.stopPropagation();if(editable()&&Date.now()-canvasDragEndedAt>=250)edgeEditor(edge)};
-  hit.onclick=label.onclick=open;hit.oncontextmenu=label.oncontextmenu=event=>openCanvasEdgeMenu(event,edge);
-  hit.onkeydown=event=>{event.stopPropagation();if(event.key==='Enter'||event.key===' '){event.preventDefault();if(editable())edgeEditor(edge)}else if(event.key==='Delete'||event.key==='Backspace'){event.preventDefault();if(editable())deleteCanvasEdge(edge)}};
-  path.setAttribute('marker-end',`url(#${markerId})`);label.textContent=edge.label||edge.relation;edges.append(path,hit,label);edgeNodes.set(edge.id,{path,hit,label})
+ const edgeIndex=new Map(visible.map(relation=>[relation.edgeId,relation]));
+ function updateEdge(relation){
+  const nodes=edgeNodes.get(relation.edgeId),edge=relation.edge,projected=relation.presentation==='projected';
+  const signature=JSON.stringify([edge.label,edge.relation,relation.presentation,relation.fromAnchor.title,relation.toAnchor.title,edge.from,edge.to]);
+  if(nodes.signature===signature)return;nodes.signature=signature;
+  const description=(projected?'跨层关系：':'关系：')+(relation.fromAnchor.title||edge.from)+' → '+(edge.label||edge.relation)+' → '+(relation.toAnchor.title||edge.to);
+  nodes.hit.setAttribute('aria-label',description);nodes.tooltip.textContent=description;nodes.path.setAttribute('class','canvas-edge'+(projected?' canvas-edge-projected':''));nodes.label.textContent=edge.label||edge.relation;
  }
+ function createEdge(relation){
+  const id=relation.edgeId,hit=svgNode('path','canvas-edge-hit'),path=svgNode('path','canvas-edge'),label=svgNode('text','canvas-edge-label'),tooltip=svgNode('title');
+  hit.setAttribute('tabindex','-1');hit.setAttribute('role','button');hit.append(tooltip);
+  const open=event=>{event.stopPropagation();if(editable()&&edgeIndex.has(id)&&Date.now()-canvasDragEndedAt>=250)openRelations({edgeId:id},hit)};
+  hit.onclick=label.onclick=open;hit.oncontextmenu=label.oncontextmenu=event=>{if(!editable())return;const edge=edgeIndex.get(id)?.edge;if(edge)openCanvasEdgeMenu(event,edge,editable)};
+  hit.onkeydown=event=>{event.stopPropagation();if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){if(editable()){const edge=edgeIndex.get(id)?.edge;if(edge)openCanvasEdgeMenu(canvasKeyboardMenuEvent(event,hit),edge,editable)}return}if(event.key==='Enter'||event.key===' '){event.preventDefault();if(editable()&&edgeIndex.has(id))openRelations({edgeId:id},hit)}else if(event.key==='Delete'||event.key==='Backspace'){event.preventDefault();if(!editable())return;const edge=edgeIndex.get(id)?.edge;if(edge)deleteCanvasEdge(edge)}};
+  path.setAttribute('marker-end',`url(#${markerId})`);edges.append(path,hit,label);edgeNodes.set(id,{path,hit,label,tooltip,signature:''});updateEdge(relation);dirtyEdges.add(id)
+ }
+ for(const relation of visible)createEdge(relation);
  function drawMini(){
   if(mini.hidden)return;
   const viewBox={x:-canvasViewport.x/canvasViewport.zoom,y:-canvasViewport.y/canvasViewport.zoom,w:viewportSize.w/canvasViewport.zoom,h:viewportSize.h/canvasViewport.zoom};
-  const bounds=boundsOf([...contentBoxes(),viewBox]);if(!bounds)return;
-  const scale=Math.max(Number.EPSILON,Math.min((miniSize.w-12)/bounds.w,(miniSize.h-12)/bounds.h));
-  const transform=gesture?.miniTransform||{scale,x:bounds.x,y:bounds.y,ox:(miniSize.w-bounds.w*scale)/2,oy:(miniSize.h-bounds.h*scale)/2};miniTransform=transform;
+  const sizeKey=miniSize.w+':'+miniSize.h;
+  // Keep the map's content frame fixed during viewport-only pan/zoom. Reframe
+  // only when content geometry or minimap size changes; only the viewport box
+  // moves on ordinary navigation frames, even beyond the initial map extent.
+  if(!miniFrame||miniFrameVersion!==miniContentVersion||miniFrameSize!==sizeKey){
+   if(!contentBounds)contentBounds=boundsOf(contentBoxes());const bounds=boundsOf([...(contentBounds?[contentBounds]:[]),viewBox]);if(!bounds)return;
+   const scale=Math.max(Number.EPSILON,Math.min((miniSize.w-12)/bounds.w,(miniSize.h-12)/bounds.h));
+   miniFrame={scale,x:bounds.x,y:bounds.y,ox:(miniSize.w-bounds.w*scale)/2,oy:(miniSize.h-bounds.h*scale)/2};miniFrameVersion=miniContentVersion;miniFrameSize=sizeKey;
+  }
+  const transform=gesture?.miniTransform||miniFrame;miniTransform=transform;
   const place=(element,box)=>{element.style.left=(transform.ox+(box.x-transform.x)*transform.scale)+'px';element.style.top=(transform.oy+(box.y-transform.y)*transform.scale)+'px';element.style.width=Math.max(1,box.w*transform.scale)+'px';element.style.height=Math.max(1,box.h*transform.scale)+'px'};
-  for(const group of groups)place(miniGroups.get(group.id),group);
-  for(const topic of topics){const box=miniNodes.get(topic.id);place(box,nodeBox(topic.id));box.classList.toggle('selected',canvasSelection.has(topic.id))}
+  const transformKey=JSON.stringify(transform);
+  if(miniPaintVersion!==miniContentVersion||miniPaintTransform!==transformKey){
+   for(const group of groups)place(miniGroups.get(group),group);
+   for(const topic of topics){const box=miniNodes.get(topic.id);place(box,nodeBox(topic.id));box.classList.toggle('selected',canvasSelection.has(topic.id))}
+   miniPaintVersion=miniContentVersion;miniPaintTransform=transformKey;
+  }
   place(miniWindow,viewBox)
  }
  function flush(){
   frameId=0;if(!current())return;
-  for(const id of dirtyNodes){const card=cards.get(id),box=nodeBox(id);card.style.left=box.x+'px';card.style.top=box.y+'px';card.style.width=box.w+'px'}dirtyNodes.clear();
-  for(const id of dirtyGroups){const group=groupIndex.get(id),frame=groupFrames.get(id);frame.style.left=group.x+'px';frame.style.top=group.y+'px';frame.style.width=group.w+'px';frame.style.height=group.h+'px'}dirtyGroups.clear();
-  for(const id of dirtyEdges)drawEdge(edgeIndex.get(id));dirtyEdges.clear();
+  if(dirtyNodes.size||dirtyGroups.size)invalidateContent();
+  for(const id of dirtyNodes){const card=cards.get(id),box=nodeBox(id);if(!card)continue;card.style.left=box.x+'px';card.style.top=box.y+'px';card.style.width=box.w+'px'}dirtyNodes.clear();
+  for(const id of dirtyGroups){const group=groupIndex.get(id),frame=groupFrames.get(id);if(!group||!frame)continue;frame.style.left=group.x+'px';frame.style.top=group.y+'px';frame.style.width=group.w+'px';frame.style.height=group.h+'px'}dirtyGroups.clear();
+  for(const id of dirtyEdges)if(edgeIndex.has(id)&&edgeNodes.has(id))drawEdge(edgeIndex.get(id));dirtyEdges.clear();
   scene.style.transform=`translate(${canvasViewport.x}px,${canvasViewport.y}px) scale(${canvasViewport.zoom})`;
   const grid=Math.max(8,22*canvasViewport.zoom);viewport.style.backgroundSize=grid+'px '+grid+'px';viewport.style.backgroundPosition=canvasViewport.x+'px '+canvasViewport.y+'px';
   nodeTools.hidden=!canvasSelected||Boolean(canvasEditing);if(canvasSelected){const b=nodeBox(canvasSelected);nodeTools.style.left=(b.x+b.w/2)+'px';nodeTools.style.top=(b.y-62)+'px'}
@@ -1453,31 +1782,125 @@ function map(p){
  const focus=id=>{if(!positions.has(id))return;select([id],id);const b=nodeBox(id),zoom=Math.min(1.2,Math.max(.00005,Math.min(Math.max(1,viewportSize.w-112)/b.w,Math.max(1,viewportSize.h-112)/(b.h+24))));canvasViewport={zoom,x:viewportSize.w/2-(b.x+b.w/2)*zoom,y:viewportSize.h/2-(b.y+b.h/2)*zoom};schedule();viewport.focus({preventScroll:true})};
  const groupBounds=()=>{const b=boundsOf([...canvasSelection].map(nodeBox));return b?{x:Math.round(Math.max(-1000000,b.x-32)),y:Math.round(Math.max(-1000000,b.y-48)),w:Math.max(180,Math.ceil(b.w+64)),h:Math.max(140,Math.ceil(b.h+80))}:{x:Math.round((viewportSize.w/2-canvasViewport.x)/canvasViewport.zoom-260),y:Math.round((viewportSize.h/2-canvasViewport.y)/canvasViewport.zoom-180),w:520,h:360}};
  const clampPosition=value=>Math.max(-1000000,Math.min(1000000,Math.round(value)));
- const newPosition=()=>({x:clampPosition((viewportSize.w/2-canvasViewport.x)/canvasViewport.zoom-130),y:clampPosition((viewportSize.h/2-canvasViewport.y)/canvasViewport.zoom-64)});
- const runtime={focus,groupBounds,nodeBox:id=>positions.has(id)?nodeBox(id):null,newPosition,ready:editable};canvasRuntime=runtime;
- const commitChange=async(next,message,rollback)=>{if(!editable()){rollback();schedule();return}const ok=await mutate(next,message);if(!ok&&current()){rollback();schedule()}};
+ const newPosition=()=>({x:clampPosition((viewportSize.w/2-canvasViewport.x)/canvasViewport.zoom-150),y:clampPosition((viewportSize.h/2-canvasViewport.y)/canvasViewport.zoom-120)});
+ const prepareExport=()=>{if(!current())return false;if(frameId||dirtyNodes.size||dirtyGroups.size||dirtyEdges.size){if(frameId)cancelAnimationFrame(frameId);flush()}return true};
+ const exportBox=id=>{const card=cards.get(id);if(!current()||!card?.isConnected)return null;const x=parseFloat(card.style.left),y=parseFloat(card.style.top),w=card.offsetWidth,h=card.offsetHeight;return Number.isFinite(x)&&Number.isFinite(y)&&w>0&&h>0?{x,y,w,h}:null};
+ const runtime={focus,groupBounds,selectMembers:ids=>{select(ids.filter(id=>positions.has(id)));if(canvasSelection.size)fitSelection()},nodeBox:id=>positions.has(id)?nodeBox(id):null,prepareExport,exportBox,newPosition,ready:editable,matches:()=>current()&&Boolean(state)&&viewport.parentNode===p&&(!parentId||state.topics.some(topic=>topic.id===parentId)),reconcile};canvasRuntime=runtime;
+ // Relation inspection is view-only and bounded. Paths are expanded only for the
+ // displayed rows, never across the edge index, and full paths only on demand.
+ const relationsPanel=el('aside','canvas-relations-panel'),relationsHeading=el('strong','canvas-relations-heading'),relationsScope=el('div','canvas-relations-scope'),relationsFilters=el('div','canvas-relations-filters'),relationsRows=el('div','canvas-relations-rows'),relationsFooter=el('div','canvas-relations-footer');
+ relationsPanel.id='canvasRelations-'+uid();relationsPanel.hidden=true;relationsPanel.setAttribute('role','region');relationsPanel.setAttribute('aria-label','知识关系');relationsRows.setAttribute('role','list');
+ const relationPageSize=16;
+ let relationToggle=null,relationReturn=null,relationCard='',relationEdge='',relationKind='all',relationPage=0;
+ const relationKinds=[['all','全部'],['projected','跨层'],['internal','内部'],['reference','出入']];
+ const relationKindLabel=relation=>relation.presentation==='projected'?'跨层':relation.presentation==='internal'?'内部':relation.presentation==='reference'?'出入':'直连';
+ const relationButton=(label,action,unavailable=false,cls='canvas-relation-action')=>{const button=btn(label,action,cls);button.disabled=busy||unavailable;button.dataset.uiDisabled=String(unavailable);return button};
+ function closeRelations(restoreFocus=true){relationsPanel.hidden=true;relationsRows.replaceChildren();relationToggle?.setAttribute('aria-expanded','false');if(restoreFocus){if(relationReturn?.isConnected)relationReturn.focus?.({preventScroll:true});else viewport.focus({preventScroll:true})}}
+ const relationClose=relationButton('×',()=>closeRelations());relationClose.setAttribute('aria-label','关闭关系');
+ const relationsHead=el('div','canvas-relations-head');relationsHead.append(relationsHeading,relationClose);relationsPanel.append(relationsHead,relationsScope,relationsFilters,relationsRows,relationsFooter);p.append(relationsPanel);
+ function revealRelationEndpoint(endpoint){
+  if(!editable())return;endpoint=scope.resolveEndpoint(endpoint.topicId);if(!endpoint.reveal)return;
+  const target=endpoint.reveal;
+  if(target.parentId===parentId){closeRelations(false);focus(target.topicId)}else{canvasOpen(target.parentId);canvasRuntime?.focus?.(target.topicId)}
+ }
+ function relationEndpointRow(endpoint,label){
+  const row=el('div','canvas-relation-endpoint'),name=relationButton(endpoint.title||(endpoint.topic?'未命名':'节点不存在'),()=>revealRelationEndpoint(endpoint),!endpoint.reveal,'canvas-relation-endpoint-link');
+  const direction=label==='起'?'from':'to';name.dataset.relationControl=direction;name.title=endpoint.title||endpoint.topicId;name.setAttribute('aria-label',label+'：'+(endpoint.title||endpoint.topicId)+'，定位卡片');row.append(el('span','canvas-relation-direction',label),name);
+  const kind=endpoint.kind==='scope'?'当前画布':endpoint.kind==='external'?'画布外':endpoint.kind==='projected'?'子图内':endpoint.kind==='missing'?'已缺失':'';
+  if(kind)row.append(el('small','canvas-relation-location',kind));
+  if(endpoint.topic){
+   const path=endpoint.path,ancestors=[];let cursor=path?.parent;
+   for(let count=0;cursor&&count<3;count++,cursor=cursor.parent)ancestors.push(cursor.title||'未命名');
+   const details=el('details','canvas-relation-path'),summary=el('summary','',(cursor?'… / ':'')+ancestors.reverse().join(' / ')||'全部卡片'),text=el('p');
+   summary.dataset.relationControl=direction+'-path';details.dataset.relationDetail=JSON.stringify([direction,endpoint.topicId]);summary.title='展开完整路径';if(path&&!path.complete)summary.append(el('span','canvas-relation-path-warning',' · 路径不完整'));
+   details.dataset.endpoint=endpoint.topicId;details.append(summary,text);details.ontoggle=()=>{if(!details.open){text.textContent='';return}if(!current()||relationsPanel.hidden)return;const path=scope.resolveEndpoint(endpoint.topicId).path,parts=[];for(let node=path;node;node=node.parent)parts.push(node.title||'未命名');text.textContent=(path?.complete?'全部卡片 / ':'… / ')+parts.reverse().join(' / ')};row.append(details)
+  }
+  return row;
+ }
+ let relationsPaintKey='';
+ function paintRelations(){
+  const base=relationCard?(scope.relationshipsByCard.get(relationCard)||[]):scope.relationships,counts=new Map([['all',base.length],['projected',0],['internal',0],['reference',0]]);
+  for(const relation of base)if(counts.has(relation.presentation))counts.set(relation.presentation,counts.get(relation.presentation)+1);
+  const rows=relationEdge?base.filter(relation=>relation.edgeId===relationEdge):relationKind==='all'?base:base.filter(relation=>relation.presentation===relationKind),pages=Math.max(1,Math.ceil(rows.length/relationPageSize));
+  relationPage=Math.max(0,Math.min(relationPage,pages-1));
+  const openPaths=new Set([...relationsRows.querySelectorAll('.canvas-relation-path[open]')].map(details=>details.dataset.endpoint));
+  const displayed=rows.slice(relationPage*relationPageSize,(relationPage+1)*relationPageSize),endpointKey=endpoint=>{const ancestors=[];let path=endpoint.path?.parent;for(let count=0;path&&count<3;count++,path=path.parent)ancestors.push([path.id,path.title]);return [endpoint.topicId,endpoint.title,endpoint.kind,endpoint.parentId,ancestors,Boolean(path),endpoint.breadcrumbComplete,openPaths.has(endpoint.topicId)?endpoint.breadcrumb:null]};
+  const paintKey=JSON.stringify([relationCard,topicIndex.get(relationCard)?.title,relationEdge,relationKind,relationPage,rows.length,[...counts],displayed.map(relation=>[relation.edgeId,relation.edge.label,relation.edge.relation,relation.edge.note,relation.presentation,endpointKey(relation.fromAnchor),endpointKey(relation.toAnchor)])]);
+  if(paintKey===relationsPaintKey&&relationsRows.childNodes.length)return;relationsPaintKey=paintKey;
+  const savedScroll=relationsRows.scrollTop,focused=document.activeElement,focusRow=focused?.closest?.('.canvas-relation-row'),focusKey=focused?.dataset?.relationControl||'',focusEdge=focusRow?.dataset.edge,openDetails=new Set();
+  for(const row of relationsRows.querySelectorAll('[data-edge]'))[...row.querySelectorAll('details')].forEach(detail=>{if(detail.open)openDetails.add(JSON.stringify([row.dataset.edge,detail.dataset.relationDetail]))});
+  const focusedFilter=relationsFilters.contains(focused)?[...relationsFilters.children].indexOf(focused):-1,focusedFooter=relationsFooter.contains(focused)?[...relationsFooter.children].indexOf(focused):-1;
+  relationsHeading.textContent='关系 · '+rows.length;relationsScope.replaceChildren();relationsFilters.replaceChildren();relationsRows.replaceChildren();relationsFooter.replaceChildren();
+  if(relationCard){const cardTitle=topicIndex.get(relationCard)?.title||'卡片',scopeTitle=el('span','',cardTitle);scopeTitle.title=cardTitle;relationsScope.append(scopeTitle,relationButton('全部卡片',()=>{if(!editable())return;relationCard='';relationEdge='';relationPage=0;paintRelations();relationsFilters.querySelector('[aria-pressed=true]')?.focus()}))}
+  if(relationEdge)relationsScope.append(relationButton('全部关系',()=>{if(!editable())return;relationEdge='';relationPage=0;paintRelations();relationsFilters.querySelector('[aria-pressed=true]')?.focus()}));
+  relationsScope.hidden=!relationCard&&!relationEdge;
+  if(!relationEdge)for(const [key,label]of relationKinds){const tab=relationButton(label+' '+counts.get(key),()=>{if(!editable())return;relationKind=key;relationPage=0;paintRelations();relationsFilters.querySelector('[aria-pressed=true]')?.focus();relationsRows.scrollTop=0},false,'canvas-relation-filter');tab.setAttribute('aria-pressed',String(relationKind===key));relationsFilters.append(tab)}
+  relationsFilters.hidden=Boolean(relationEdge);
+  for(const relation of rows.slice(relationPage*relationPageSize,(relationPage+1)*relationPageSize)){
+   const row=el('article','canvas-relation-row'),head=el('div','canvas-relation-row-head'),actions=el('div','canvas-relation-actions');row.setAttribute('role','listitem');row.dataset.edge=relation.edgeId;
+   head.append(el('span','canvas-relation-kind',relationKindLabel(relation)),el('strong','',relation.edge.label||relation.edge.relation||'关系'));
+   actions.append(relationButton('编辑',()=>{if(!editable())return;const live=scope.relationshipIndex.get(relation.edgeId);if(live)edgeEditor(live.edge,null,null,null,editable)},!relation.fromAnchor.topic||!relation.toAnchor.topic),relationButton('删除',()=>{if(!editable())return;const live=scope.relationshipIndex.get(relation.edgeId);if(live)deleteCanvasEdge(live.edge)}));
+   actions.firstChild.dataset.relationControl='edit';actions.lastChild.dataset.relationControl='delete';
+   row.append(head,relationEndpointRow(relation.fromAnchor,'起'),relationEndpointRow(relation.toAnchor,'止'));
+   if(relation.edge.note){const note=el('details','canvas-relation-note');note.dataset.relationDetail='note';note.append(el('summary','','说明'),el('p','',relation.edge.note));note.firstChild.dataset.relationControl='note';row.append(note)}
+   row.append(actions);relationsRows.append(row)
+  }
+  if(!rows.length)relationsRows.append(el('p','canvas-relations-empty','暂无关系'));
+  const page=el('span','',rows.length?(relationPage+1)+' / '+pages:'0 / 0');page.setAttribute('role','status');relationsFooter.append(relationButton('←',()=>changeRelationsPage(-1),relationPage===0),page,relationButton('→',()=>changeRelationsPage(1),relationPage>=pages-1));
+  relationsFooter.firstChild.setAttribute('aria-label','上一页关系');relationsFooter.lastChild.setAttribute('aria-label','下一页关系');
+  for(const row of relationsRows.querySelectorAll('[data-edge]')){[...row.querySelectorAll('details')].forEach(detail=>{detail.open=openDetails.has(JSON.stringify([row.dataset.edge,detail.dataset.relationDetail]))});if(focusEdge===row.dataset.edge)[...row.querySelectorAll('[data-relation-control]')].find(control=>control.dataset.relationControl===focusKey)?.focus({preventScroll:true})}
+  if(focusedFilter>=0)relationsFilters.children[focusedFilter]?.focus({preventScroll:true});if(focusedFooter>=0)relationsFooter.children[focusedFooter]?.focus({preventScroll:true});
+  if(document.activeElement===document.body&&focused&&!focused.isConnected&&focusRow)relationClose.focus({preventScroll:true});relationsRows.scrollTop=savedScroll;
+ }
+ function changeRelationsPage(delta){
+  if(!editable())return;relationPage+=delta;paintRelations();relationsRows.scrollTop=0;const target=delta<0?relationsFooter.firstChild:relationsFooter.lastChild;(target.disabled?relationClose:target).focus({preventScroll:true})
+ }
+ function openRelations({cardId='',edgeId='',kind='all'}={},source=null){
+  if(!editable())return;relationCard=cardId;relationEdge=edgeId;relationKind=kind;relationPage=0;relationReturn=source||document.activeElement;relationsPanel.hidden=false;relationToggle?.setAttribute('aria-expanded','true');paintRelations();relationsRows.scrollTop=0;relationClose.focus({preventScroll:true})
+ }
+ relationsPanel.onpointerdown=relationsPanel.onclick=relationsPanel.ondblclick=relationsPanel.onwheel=event=>event.stopPropagation();
+ relationsPanel.onkeydown=event=>{event.stopPropagation();if(event.key==='Escape'){event.preventDefault();closeRelations()}};
+ const commitChange=async(next,message,rollback)=>{const generation=graphGeneration;if(!editable()||generation!==graphGeneration){if(generation===graphGeneration){rollback();schedule()}return}const ok=await mutate(next,message);if(!ok&&current()&&generation===graphGeneration){rollback();schedule()}};
  const clearDrop=()=>{if(dropId)cards.get(dropId)?.classList.remove('connection-target');dropId='';preview=null;schedule()};
  const release=old=>{try{if(old.capture.hasPointerCapture?.(old.pointerId))old.capture.releasePointerCapture(old.pointerId)}catch{}};
  const stopGesture=(commit,event)=>{
   const old=gesture;if(!old||event&&event.pointerId!==old.pointerId)return;
-  const valid=current()&&(!old.modifies||editable());if(commit&&valid)old.move?.(event);gesture=null;release(old);viewport.classList.remove('is-panning','is-connecting');
-  if(old.moved||old.suppressClick)canvasDragEndedAt=Date.now();
+  const valid=commit&&current()&&(!old.modifies||editable());if(gesture!==old)return;if(commit&&valid&&event)old.move?.(event);gesture=null;release(old);viewport.classList.remove('is-panning','is-connecting');
+  if(old.moved||old.suppressClick||!commit){blockedPointerClicks.add(old.pointerId);canvasDragEndedAt=Date.now();suppressClicksUntil=Date.now()+500}
   if(commit&&valid&&current())old.commit?.(event,old);else old.cancel?.();schedule()
  };
  const beginGesture=(event,handlers,{modifies=true,kind='',suppressClick=false,miniTransform:miniMap=null}={})=>{
-  if(gesture||!current())return false;
-  viewport.focus({preventScroll:true});canvasKeyFocus=true;if(!current()||(modifies&&!editable()))return false;
+  if(gesture||pinch||touchBlocked||!current())return false;
+  finishKeyboard(false);const element=event.target.closest?.('.canvas-node,.canvas-group'),record=focusRecords.find(item=>item.element===element);if(record)focusRecord(record,false);else viewport.focus({preventScroll:true});canvasKeyFocus=true;if(!current()||(modifies&&!editable()))return false;
   event.preventDefault();event.stopPropagation();closeCanvasMenu();
   const capture=event.target.closest?.('.canvas-node,.canvas-group')||viewport;gesture={...handlers,capture,pointerId:event.pointerId,modifies,moved:false,suppressClick,miniTransform:miniMap};
   if(kind)viewport.classList.add(kind);try{capture.setPointerCapture(event.pointerId)}catch{gesture=null;handlers.cancel?.();viewport.classList.remove('is-panning','is-connecting');return false}return true
  };
  const pointAt=event=>{const rect=viewport.getBoundingClientRect();return {x:(event.clientX-rect.left-canvasViewport.x)/canvasViewport.zoom,y:(event.clientY-rect.top-canvasViewport.y)/canvasViewport.zoom}};
  const moveDelta=(event,start,boxes=[])=>{let minX=-Infinity,maxX=Infinity,minY=-Infinity,maxY=Infinity;for(const box of boxes){minX=Math.max(minX,-1000000-box.x);maxX=Math.min(maxX,1000000-box.x);minY=Math.max(minY,-1000000-box.y);maxY=Math.min(maxY,1000000-box.y)}return {dx:Math.max(minX,Math.min(maxX,(event.clientX-start.x)/start.zoom)),dy:Math.max(minY,Math.min(maxY,(event.clientY-start.y)/start.zoom))}};
- const moved=(event,start)=>Math.hypot(event.clientX-start.x,event.clientY-start.y)>3;
+ const moved=(event,start)=>Math.hypot(event.clientX-start.x,event.clientY-start.y)>(event.pointerType==='touch'?9:event.pointerType==='pen'?5:3);
  const restorePoints=starts=>{for(const [id,point]of starts){positions.set(id,{...point});markNode(id)}};
  const writePoints=(next,ids)=>{const changes=new Set(ids);for(const topic of next.topics)if(changes.has(topic.id)){const point=positions.get(topic.id);topic.canvasX=Math.round(point.x);topic.canvasY=Math.round(point.y)}};
+ // Key repeats form one local transaction. Only the final arrow keyup saves;
+ // Escape, focus loss, hidden tab, pointer input and navigation roll it back.
+ function finishKeyboard(commit){const old=keyGesture;if(!old)return;if(commit){const valid=editable();if(keyGesture!==old)return;if(!valid){finishKeyboard(false);return}}keyGesture=null;if(!commit)for(const key of old.keys)cancelledGeometryKeys.add(key);if(commit){const next=old.next();if(next){void commitChange(next,old.message,old.rollback);return}}old.rollback();schedule()}
+ function keyboardGeometry(event,{topic=null,group=null,resize=false}={}){
+  const arrow=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key);if(event.isComposing||!arrow||!resize&&!event.altKey||resize&&topic&&!['ArrowLeft','ArrowRight'].includes(event.key))return false;
+  event.preventDefault();event.stopPropagation();if(cancelledGeometryKeys.has(event.key)){if(event.repeat)return true;cancelledGeometryKeys.delete(event.key)}if(gesture||pinch||touchBlocked||!editable())return true;
+  if(topic){topic=topicIndex.get(topic.id);if(!topic||!positions.has(topic.id))return true}if(group&&(!groupIndex.has(group)||!canvasScopeGroup(group.id)))return true;
+  const kind=resize?'resize':'move',target=topic||group;if(keyGesture&&(keyGesture.target!==target||keyGesture.kind!==kind))finishKeyboard(false);
+  if(!keyGesture){
+   const starts=topic&&!resize?new Map((canvasSelection.has(topic.id)?[...canvasSelection]:[topic.id]).map(id=>[id,{...positions.get(id)}])):null,base=resize?{...(topic?sizes.get(topic.id):group)}:null;
+   const markGroup=()=>dirtyGroups.add(groupIndex.has(group)?group:group.id);
+   const rollback=()=>{if(starts)restorePoints(starts);else if(topic){sizes.set(topic.id,{...base});markNode(topic.id)}else{Object.assign(group,base);markGroup()}};
+   const next=()=>{const result=clone(state);if(starts){if(![...starts].some(([id,point])=>Math.round(positions.get(id).x)!==Math.round(point.x)||Math.round(positions.get(id).y)!==Math.round(point.y)))return null;writePoints(result,starts.keys())}else if(topic){const width=Math.round(sizes.get(topic.id).w);if(width===Math.round(base.w))return null;const saved=result.topics.find(item=>item.id===topic.id);if(!saved)return null;saved.canvasW=width}else{if(Math.round(group.w)===Math.round(base.w)&&Math.round(group.h)===Math.round(base.h))return null;const saved=result.canvasGroups.find(item=>item.id===group.id);saved.w=Math.round(group.w);saved.h=Math.round(group.h)}return result};
+   keyGesture={kind,target,focusElement:document.activeElement,keys:new Set(),starts,base,rollback,next,message:resize?(topic?'节点宽度已保存':'分组大小已保存'):'节点位置已保存',markGroup}
+  }
+  keyGesture.keys.add(event.key);const step=event.shiftKey?20:2,dx=event.key==='ArrowLeft'?-step:event.key==='ArrowRight'?step:0,dy=event.key==='ArrowUp'?-step:event.key==='ArrowDown'?step:0;
+  if(keyGesture.starts){let mx=dx,my=dy;for(const id of keyGesture.starts.keys()){const box=positions.get(id);mx=Math.max(-1000000-box.x,Math.min(1000000-box.x,mx));my=Math.max(-1000000-box.y,Math.min(1000000-box.y,my))}for(const id of keyGesture.starts.keys()){const point=positions.get(id);point.x+=mx;point.y+=my;markNode(id)}}else if(topic){sizes.get(topic.id).w=Math.max(180,Math.min(640,sizes.get(topic.id).w+dx));markNode(topic.id)}else{group.w=Math.max(120,Math.min(8000,group.w+dx));group.h=Math.max(100,Math.min(8000,group.h+dy));keyGesture.markGroup()}schedule();return true
+ }
  function beginNodeDrag(event,topic){
-  if(event.button!==0||spaceDown||canvasConnect||event.target.closest?.('button,a,input,textarea,select,.canvas-inline-editor'))return;
+  if(event.button!==0||spaceDown||canvasConnect||canvasTouchSelect&&event.pointerType==='touch'||event.target.closest?.('button,a,input,textarea,select,[contenteditable=true],.canvas-inline-editor'))return;
   const add=event.shiftKey||event.ctrlKey||event.metaKey,ids=canvasSelection.has(topic.id)?[...canvasSelection]:add?[...canvasSelection,topic.id]:[topic.id],starts=new Map(ids.map(id=>[id,{...positions.get(id)}])),previous=[...canvasSelection],previousFocus=canvasSelected,start={x:event.clientX,y:event.clientY,zoom:canvasViewport.zoom};
   const rollback=()=>{restorePoints(starts);select(previous,previousFocus)};
   beginGesture(event,{move:next=>{if(!gesture.moved&&!moved(next,start))return;if(!gesture.moved){gesture.moved=true;select(ids,topic.id)}const {dx,dy}=moveDelta(next,start,[...starts.values()]);for(const [id,base]of starts){positions.set(id,{x:base.x+dx,y:base.y+dy});markNode(id)}schedule()},cancel:rollback,commit:(end,g)=>{
@@ -1494,116 +1917,256 @@ function map(p){
   beginGesture(event,{move:next=>{if(!gesture.moved&&!moved(next,start))return;gesture.moved=true;sizes.get(topic.id).w=Math.max(180,Math.min(640,base.w+(next.clientX-start.x)/start.zoom));markNode(topic.id);schedule()},cancel:rollback,commit:(_event,g)=>{if(!g.moved)return;const width=Math.round(sizes.get(topic.id).w);if(width===base.w){rollback();return}const next=clone(state),saved=next.topics.find(item=>item.id===topic.id);saved.canvasW=width;void commitChange(next,'节点宽度已保存',rollback)}})
  }
  function beginConnection(event,topic,side){
-  if(event.button!==0||spaceDown)return;const [x,y]=anchor(nodeBox(topic.id),side);
-  const update=next=>{const point=pointAt(next);preview={from:topic.id,side,...point};const target=document.elementFromPoint(next.clientX,next.clientY)?.closest?.('.canvas-node'),id=target?.dataset.topic;const nextDrop=id!==topic.id&&positions.has(id)?id:'';if(dropId!==nextDrop){if(dropId)cards.get(dropId)?.classList.remove('connection-target');dropId=nextDrop;if(dropId)cards.get(dropId).classList.add('connection-target')}gesture.moved=true;schedule()};
-  if(beginGesture(event,{move:update,cancel:clearDrop,commit:()=>{const target=dropId;clearDrop();canvasConnect=null;updateHint();if(target)edgeEditor(null,topic.id,target,topics.map(item=>item.id))}},{kind:'is-connecting',suppressClick:true})){preview={from:topic.id,side,x,y};schedule()}
+  if(event.button!==0||spaceDown)return;const [x,y]=anchor(nodeBox(topic.id),side),start={x:event.clientX,y:event.clientY};
+  const update=next=>{if(!gesture.moved&&!moved(next,start))return;const point=pointAt(next);preview={from:topic.id,side,...point};const target=document.elementFromPoint(next.clientX,next.clientY)?.closest?.('.canvas-node'),id=target?.dataset.topic;const nextDrop=id!==topic.id&&positions.has(id)?id:'';if(dropId!==nextDrop){if(dropId)cards.get(dropId)?.classList.remove('connection-target');dropId=nextDrop;if(dropId)cards.get(dropId).classList.add('connection-target')}gesture.moved=true;schedule()};
+  if(beginGesture(event,{move:update,cancel:clearDrop,commit:(_event,g)=>{const target=dropId;clearDrop();canvasConnect=g.moved?null:topic.id;updateHint();if(target)edgeEditor(null,topic.id,target,topics.map(item=>item.id),editable)}},{kind:'is-connecting',suppressClick:true})){canvasConnect=null;updateHint();preview={from:topic.id,side,x,y};schedule()}
  }
- for(const group of groups){
-  const frame=el('section','canvas-group'),label=el('div','canvas-group-label',group.title),handle=el('button','canvas-group-resize');groupFrames.set(group.id,frame);dirtyGroups.add(group.id);
-  if(group.color){frame.style.borderColor=group.color;frame.style.background=group.color+'22'}handle.type='button';handle.setAttribute('aria-label','调整分组大小');frame.append(label,handle);scene.insertBefore(frame,edges);
-  frame.oncontextmenu=event=>openCanvasGroupMenu(event,group);frame.ondblclick=event=>{if(event.target.closest?.('button')||Date.now()-canvasDragEndedAt<250)return;event.stopPropagation();if(editable())canvasGroupTitle(group)};
-  handle.onpointerdown=event=>{if(event.button!==0||spaceDown)return;const base={...group},start={x:event.clientX,y:event.clientY,zoom:canvasViewport.zoom},rollback=()=>{Object.assign(group,base);dirtyGroups.add(group.id)};
-   beginGesture(event,{move:next=>{if(!gesture.moved&&!moved(next,start))return;gesture.moved=true;group.w=Math.max(120,Math.min(8000,base.w+(next.clientX-start.x)/start.zoom));group.h=Math.max(100,Math.min(8000,base.h+(next.clientY-start.y)/start.zoom));dirtyGroups.add(group.id);schedule()},cancel:rollback,commit:(_event,g)=>{if(!g.moved)return;const next=clone(state),saved=next.canvasGroups.find(item=>item.id===group.id);saved.w=Math.round(group.w);saved.h=Math.round(group.h);void commitChange(next,'分组大小已保存',rollback)}})
+ function createGroup(group){
+  const frame=el('section','canvas-group'),label=el('div','canvas-group-label',group.title+(canvasHasMembers(group)?' · '+group.memberIds.length:'')),handle=el('button','canvas-group-resize');groupFrames.set(group,frame);dirtyGroups.add(group);
+  registerFocus(frame,null,group);frame.setAttribute('role','group');handle.onkeydown=event=>keyboardGeometry(event,{group,resize:true});handle.title='方向键调整大小，Shift 加速';frame.setAttribute('aria-label',(canvasHasMembers(group)?'成员分组：':'旧式范围框：')+group.title);
+
+  frame.dataset.membership=canvasHasMembers(group)?'explicit':'legacy';label.title=canvasHasMembers(group)?'成员固定；拖动只移动成员，调整边框不改变成员':'旧式范围框；右键可用所选卡片设置成员';
+  if(group.color){frame.style.borderColor=group.color;frame.style.background=group.color+'22'}handle.type='button';handle.tabIndex=-1;handle.setAttribute('aria-label','调整分组大小');frame.append(label,handle);scene.insertBefore(frame,edges);
+  frame.oncontextmenu=event=>{if(editable()&&groupIndex.has(group))openCanvasGroupMenu(event,group)};frame.ondblclick=event=>{if(event.target.closest?.('button')||Date.now()-canvasDragEndedAt<250)return;event.stopPropagation();if(editable()&&groupIndex.has(group))canvasGroupTitle(group)};
+  handle.onpointerdown=event=>{if(event.button!==0||spaceDown||!editable()||!groupIndex.has(group)||!canvasScopeGroup(group.id))return;const base={...group},start={x:event.clientX,y:event.clientY,zoom:canvasViewport.zoom},rollback=()=>{Object.assign(group,base);dirtyGroups.add(group)};
+   beginGesture(event,{move:next=>{if(!gesture.moved&&!moved(next,start))return;gesture.moved=true;group.w=Math.max(120,Math.min(8000,base.w+(next.clientX-start.x)/start.zoom));group.h=Math.max(100,Math.min(8000,base.h+(next.clientY-start.y)/start.zoom));dirtyGroups.add(group);schedule()},cancel:rollback,commit:(_event,g)=>{if(!g.moved)return;const next=clone(state),saved=canvasScopeGroup(group.id,next);if(!saved){rollback();schedule();return}saved.w=Math.round(group.w);saved.h=Math.round(group.h);void commitChange(next,'分组大小已保存',rollback)}})
   };
   frame.onpointerdown=event=>{
-   if(event.button!==0||spaceDown||event.shiftKey||event.target.closest?.('button'))return;
+   if(event.button!==0||spaceDown||event.shiftKey||canvasTouchSelect&&event.pointerType==='touch'||event.target.closest?.('button')||!editable()||!groupIndex.has(group)||!canvasScopeGroup(group.id))return;
    const inside=box=>box.x>=group.x&&box.y>=group.y&&box.x+box.w<=group.x+group.w&&box.y+box.h<=group.y+group.h;
-   const starts=new Map(topics.filter(topic=>inside(nodeBox(topic.id))).map(topic=>[topic.id,{...positions.get(topic.id)}])),groupStarts=new Map(groups.filter(item=>item.id===group.id||inside(item)).map(item=>[item.id,{...item}])),start={x:event.clientX,y:event.clientY,zoom:canvasViewport.zoom};
+   const explicit=canvasHasMembers(group),members=new Set(explicit?group.memberIds:[]),owned=new Set(groups.filter(canvasHasMembers).flatMap(item=>item.memberIds));
+   const movedGroups=explicit?[group]:groups.filter(item=>item===group||!canvasHasMembers(item)&&inside(item));
+   if(movedGroups.some(item=>!canvasUniqueGroup(item.id)))return;
+   const starts=new Map(topics.filter(topic=>explicit?members.has(topic.id):!owned.has(topic.id)&&inside(nodeBox(topic.id))).map(topic=>[topic.id,{...positions.get(topic.id)}])),groupStarts=new Map(movedGroups.map(item=>[item,{...item}])),start={x:event.clientX,y:event.clientY,zoom:canvasViewport.zoom};
    const rollback=()=>{restorePoints(starts);for(const [id,base]of groupStarts){Object.assign(groupIndex.get(id),base);dirtyGroups.add(id)}};
-   beginGesture(event,{move:next=>{if(!gesture.moved&&!moved(next,start))return;gesture.moved=true;const {dx,dy}=moveDelta(next,start,[...starts.values(),...groupStarts.values()]);for(const [id,base]of starts){positions.set(id,{x:base.x+dx,y:base.y+dy});markNode(id)}for(const [id,base]of groupStarts){const local=groupIndex.get(id);local.x=base.x+dx;local.y=base.y+dy;dirtyGroups.add(id)}schedule()},cancel:rollback,commit:(_event,g)=>{if(!g.moved)return;const next=clone(state);writePoints(next,starts.keys());for(const saved of next.canvasGroups)if(groupStarts.has(saved.id)){const local=groupIndex.get(saved.id);saved.x=Math.round(local.x);saved.y=Math.round(local.y)}void commitChange(next,'分组与节点位置已保存',rollback)}})
+   beginGesture(event,{move:next=>{if(!gesture.moved&&!moved(next,start))return;gesture.moved=true;const {dx,dy}=moveDelta(next,start,[...starts.values(),...groupStarts.values()]);for(const [id,base]of starts){positions.set(id,{x:base.x+dx,y:base.y+dy});markNode(id)}for(const [id,base]of groupStarts){const local=groupIndex.get(id);local.x=base.x+dx;local.y=base.y+dy;dirtyGroups.add(id)}schedule()},cancel:rollback,commit:(_event,g)=>{if(!g.moved)return;const next=clone(state);writePoints(next,starts.keys());for(const local of groupStarts.keys()){const saved=canvasScopeGroup(local.id,next);if(!saved){rollback();schedule();return}saved.x=Math.round(local.x);saved.y=Math.round(local.y)}void commitChange(next,'分组与节点位置已保存',rollback)}})
   };
-  const box=el('span','canvas-mini-group');miniGroups.set(group.id,box);mini.prepend(box)
+  const box=el('span','canvas-mini-group');miniGroups.set(group,box);mini.prepend(box)
  }
- for(const topic of topics){
-  const card=el('article','canvas-node'),head=el('div','canvas-node-head'),pill=el('span','canvas-node-field',topic.field||'知识域');cards.set(topic.id,card);dirtyNodes.add(topic.id);
-  card.style.left=positions.get(topic.id).x+'px';card.style.top=positions.get(topic.id).y+'px';card.style.width=canvasWidth(topic)+'px';card.dataset.topic=topic.id;card.dataset.label=topic.title||'未命名';card.tabIndex=0;card.setAttribute('role','group');card.setAttribute('aria-label',(canvasSelection.has(topic.id)?'已选，':'')+'知识域节点：'+topic.title);card.classList.toggle('selected',canvasSelection.has(topic.id));if(topic.canvasColor)card.style.background=topic.canvasColor;
-  card.oncontextmenu=event=>{if(!editable())return;if(!canvasSelection.has(topic.id))select([topic.id],topic.id);openCanvasMenu(event,topic)};
-  card.onclick=event=>{if(!current()||Date.now()-canvasDragEndedAt<250||event.target.closest?.('button,a,input,textarea'))return;event.stopPropagation();
-   if(canvasConnect){if(!editable())return;if(canvasConnect==='pending'){canvasConnect=topic.id;updateHint()}else if(canvasConnect!==topic.id){const source=canvasConnect;canvasConnect=null;updateHint();edgeEditor(null,source,topic.id,topics.map(item=>item.id))}return}
-   if(event.shiftKey||event.ctrlKey||event.metaKey){const ids=new Set(canvasSelection);if(ids.has(topic.id))ids.delete(topic.id);else ids.add(topic.id);select(ids,topic.id)}else select([topic.id],topic.id)
+ function updateGroup(group){const frame=groupFrames.get(group),label=frame.querySelector('.canvas-group-label');label.textContent=group.title+(canvasHasMembers(group)?' · '+group.memberIds.length:'');frame.setAttribute('aria-label',(canvasHasMembers(group)?'成员分组：':'旧式范围框：')+group.title);frame.dataset.membership=canvasHasMembers(group)?'explicit':'legacy';label.title=canvasHasMembers(group)?'成员固定；拖动只移动成员，调整边框不改变成员':'旧式范围框；右键可用所选卡片设置成员';frame.style.borderColor=group.color||'';frame.style.background=group.color?group.color+'22':'';dirtyGroups.add(group)}
+ for(const group of groups)createGroup(group);
+ function createCard(topic){
+  const id=topic.id,card=el('article','canvas-node'),head=el('div','canvas-node-head'),pill=el('span','canvas-node-field'),content=el('div','canvas-node-content');content.style.display='contents';
+  cards.set(id,card);cardParts.set(id,{head,pill,content,headerSignature:'',bodySignature:'',ports:[]});card.dataset.topic=id;card.classList.toggle('selected',canvasSelection.has(id));card.style.left=positions.get(id).x+'px';card.style.top=positions.get(id).y+'px';card.style.width=sizes.get(id).w+'px';card.tabIndex=-1;card.setAttribute('role','group');head.append(pill);card.append(head,content);
+  const live=()=>positions.has(id)?topicIndex.get(id):null;
+  card.oncontextmenu=event=>{if(!editable()||!live())return;if(!canvasSelection.has(id))select([id],id);openCanvasMenu(event,live())};
+  card.onclick=event=>{if(!current()||!fresh()||!live()||Date.now()-canvasDragEndedAt<250||event.target.closest?.('button,a,input,textarea'))return;event.stopPropagation();
+   if(connectTo(live()))return;
+   if(event.shiftKey||event.ctrlKey||event.metaKey||canvasTouchSelect){const ids=new Set(canvasSelection);if(ids.has(id))ids.delete(id);else ids.add(id);select(ids,id)}else select([id],id)
   };
-  head.append(pill);card.append(head);const children=childCounts.get(topic.id)||0,kind=topic.canvasKind||(children?'canvas':'topic');card.dataset.kind=kind;
-  if(kind==='drawing'){const preview=el('div','canvas-drawing-preview');preview.append(el('span','canvas-draw-icon','✎'),el('small','','Drawing'));card.append(preview)}
-  else if(kind==='canvas'||children){const preview=el('div','canvas-node-file-preview');preview.append(el('span','canvas-file-mark','▣'),el('span','',children?children+' 个子节点':'空白画布'),el('small','','双击进入'));card.append(preview)}
-  else if(kind==='link'){const preview=el('div','canvas-link-preview'),href=String(topic.note||topic.question||'').match(/https?:\/\/[^\s)]+/)?.[0];preview.append(el('span','canvas-link-icon','↗'));if(href){const open=link(href,href);open.onclick=event=>event.stopPropagation();preview.append(open)}else preview.append(el('span','','未设置链接'));card.append(preview)}
-  else if(topic.note&&canvasEditing!==topic.id)card.append(el('p','canvas-node-note',topic.note.slice(0,130)+(topic.note.length>130?'…':'')));
-  if(canvasEditing===topic.id){card.classList.add('editing');card.append(canvasInlineEditor(topic))}
-  const resize=el('button','canvas-resize');resize.type='button';resize.setAttribute('aria-label','调整节点宽度');resize.onpointerdown=event=>beginResize(event,topic);card.append(resize);
-  for(const [side,label]of [['left','左'],['right','右'],['top','上'],['bottom','下']]){const port=el('button','canvas-port canvas-port-'+side);port.type='button';port.setAttribute('aria-label','从'+topic.title+'的'+label+'侧连接');port.title='拖动连接';port.onpointerdown=event=>beginConnection(event,topic,side);port.onclick=event=>{event.stopPropagation();if(event.detail===0&&editable()){canvasConnect=topic.id;updateHint();viewport.focus({preventScroll:true})}};card.append(port)}
-  card.onpointerdown=event=>beginNodeDrag(event,topic);card.ondblclick=event=>{if(event.target.closest?.('button,a,input,textarea')||Date.now()-canvasDragEndedAt<250||!editable())return;event.stopPropagation();canvasActivate(topic)};
-  card.onfocus=()=>{if(!canvasSelection.has(topic.id))select([topic.id],topic.id)};scene.append(card);
-  const box=el('span','canvas-mini-node');box.title=topic.title;miniNodes.set(topic.id,box);mini.insertBefore(box,miniWindow)
+  const resize=el('button','canvas-resize');resize.type='button';resize.setAttribute('aria-label','调整节点宽度');resize.onpointerdown=event=>{if(editable()&&live())beginResize(event,live())};resize.onkeydown=event=>{if(live())keyboardGeometry(event,{topic:live(),resize:true})};resize.title='左右方向键调整宽度，Shift 加速';card.append(resize);
+  for(const [side,label]of [['left','左'],['right','右'],['top','上'],['bottom','下']]){const port=el('button','canvas-port canvas-port-'+side);port.type='button';port.title='拖动连接';port.onpointerdown=event=>{if(editable()&&live())beginConnection(event,live(),side)};port.onclick=event=>{event.stopPropagation();if(event.detail===0&&editable()&&live()){canvasConnect=id;updateHint();focusRecord(focusRecords.find(record=>record.topic?.id===id))}};card.append(port);cardParts.get(id).ports.push([port,label])}
+  card.onpointerdown=event=>{if(editable()&&live())beginNodeDrag(event,live())};card.ondblclick=event=>{if(event.target.closest?.('button,a,input,textarea')||Date.now()-canvasDragEndedAt<250||!editable()||!live())return;event.stopPropagation();canvasActivate(live())};
+  registerFocus(card,topic);scene.append(card);
+  const box=el('span','canvas-mini-node');miniNodes.set(id,box);mini.insertBefore(box,miniWindow);updateCard(id);markNode(id);observer?.observe(card)
  }
+ function updateCard(id){
+  const topic=topicIndex.get(id),card=cards.get(id),parts=cardParts.get(id);if(!topic||!card)return;
+  const children=childCounts.get(id)||0,kind=topic.canvasKind||(children?'canvas':'topic'),count=scope.relationshipsByCard.get(id)?.length||0,draft=canvasDrafts.get(id),editing=canvasEditing===id;
+  const headerSignature=JSON.stringify([topic.title,topic.field,topic.canvasColor,kind,count,Boolean(draft&&canvasDraftChanged(draft))]);
+  if(parts.headerSignature!==headerSignature){
+   parts.headerSignature=headerSignature;card.dataset.label=topic.title||'未命名';card.dataset.kind=kind;card.style.background=topic.canvasColor||'';parts.pill.textContent=topic.field||'知识域';
+   if(count){if(!parts.count){parts.count=btn('',event=>{event.stopPropagation();openRelations({cardId:id},event.currentTarget)},'canvas-node-relation-count');parts.count.tabIndex=focusedRecord?.element===card?0:-1;parts.head.append(parts.count)}parts.count.textContent='↔ '+count;parts.count.title=count+' 条关系，含子图';parts.count.setAttribute('aria-label','查看「'+topic.title+'」的 '+count+' 条关系，含子图')}else{parts.count?.remove();parts.count=null}
+   const dirty=Boolean(draft&&canvasDraftChanged(draft));if(dirty&&!parts.badge){parts.badge=el('span','canvas-draft-badge','未保存');parts.head.append(parts.badge)}else if(!dirty){parts.badge?.remove();parts.badge=null}
+   for(const [port,label]of parts.ports)port.setAttribute('aria-label','从'+topic.title+'的'+label+'侧连接');miniNodes.get(id).title=topic.title||'';
+   card.setAttribute('aria-label',(canvasSelection.has(id)?'已选，':'')+'知识域节点：'+(topic.title||''));
+  }
+  if(parts.editing!==editing){parts.editing=editing;card.classList.toggle('editing',editing)}
+  let editor=parts.content.querySelector('.canvas-inline-editor');
+  const pendingEditor=draftCards.get(id)?.querySelector('.canvas-inline-editor');if(editing&&!editor&&pendingEditor&&pendingEditor.canvasDraft===draft){parts.content.replaceChildren(pendingEditor);editor=pendingEditor;parts.bodySignature=''}
+  // Preserve the actual input nodes, selection and composition while the same
+  // draft is open. Never write live input values from an incoming graph snapshot.
+  if(editing&&editor&&editor.canvasDraft===draft){editor.refreshCanvasDraft?.();return}
+  const bodySignature=JSON.stringify([editing,kind,children,topic.note,topic.question]);
+  if(parts.bodySignature===bodySignature&&!editing)return;parts.bodySignature=bodySignature;
+  parts.content.replaceChildren();
+  if(editing)parts.content.append(canvasInlineEditor(topic));
+  else if(kind==='drawing'){const preview=el('div','canvas-drawing-preview');preview.append(el('span','canvas-draw-icon','✎'),el('small','','Drawing'));parts.content.append(preview)}
+  else if(kind==='canvas'||children){const preview=el('div','canvas-node-file-preview');preview.append(el('span','canvas-file-mark','▣'),el('span','',children?children+' 个子节点':'空白画布'),el('small','','双击进入'));parts.content.append(preview)}
+  else if(kind==='link'){const preview=el('div','canvas-link-preview'),href=String(topic.note||topic.question||'').match(/https?:\/\/[^\s)]+/)?.[0];preview.append(el('span','canvas-link-icon','↗'));if(href){const open=link(href,href);open.onclick=event=>event.stopPropagation();preview.append(open)}else preview.append(el('span','','未设置链接'));parts.content.append(preview)}
+  else if(topic.note)parts.content.append(el('p','canvas-node-note',topic.note.slice(0,130)+(topic.note.length>130?'…':'')));
+  markNode(id)
+ }
+ for(const topic of topics)createCard(topic);
+ focusedRecord=focusRecords.find(record=>canvasInputFocus?.parentId===parentId&&canvasInputFocus.kind===(record.topic?'node':'group')&&canvasInputFocus.id===(record.topic?.id||record.group.id))||focusRecords.find(record=>record.topic?.id===canvasSelected)||focusRecords.find(record=>record.topic)||focusRecords[0];syncFocus();
+ for(const [id,draft]of newDrafts){const card=canvasNewDraftCard(id,draft);draftCards.set(id,card);scene.append(card)}
  const toolButton=(text,label,fn)=>{const button=btn(text,fn,'canvas-tool-btn');button.setAttribute('aria-label',label);button.title=label;return button};
  nodeTools.append(toolButton('🗑','删除选中卡片',()=>canvasDeleteSelection()),toolButton('🎨','卡片颜色',event=>{const topic=topicIndex.get(canvasSelected);if(topic)openCanvasPalette(event,topic)}),toolButton('⌖','聚焦卡片',()=>focus(canvasSelected)),toolButton('▦','将所选卡片分组',canvasAddGroup));scene.append(nodeTools);
  function beginPan(event){
   const initial={...canvasViewport},start={x:event.clientX,y:event.clientY},clear=event.button===0&&!spaceDown;
   beginGesture(event,{move:next=>{if(!gesture.moved&&!moved(next,start))return;gesture.moved=true;canvasViewport={...initial,x:initial.x+next.clientX-start.x,y:initial.y+next.clientY-start.y};schedule()},cancel:()=>{canvasViewport={...initial}},commit:(_event,g)=>{if(!g.moved&&clear){select([]);canvasConnect=null;updateHint()}}},{modifies:false,kind:'is-panning'});viewport.focus({preventScroll:true})
  }
- viewport.addEventListener('pointerdown',event=>{if(event.target.closest?.('input,textarea,select,.canvas-inline-editor'))return;if(event.button===1||event.button===0&&spaceDown)beginPan(event)},true);
+ // Capture touch identities before card/port handlers. A second contact always
+ // cancels the unsaved one-pointer transaction before viewport-only pinch/pan.
+ const touchPoint=event=>({x:event.clientX,y:event.clientY});
+ const releaseTouch=id=>{try{if(viewport.hasPointerCapture?.(id))viewport.releasePointerCapture(id)}catch{}};
+ function clearTouches(){const ids=[...touchPointers.keys()];touchPointers.clear();pinch=null;touchBlocked=false;for(const id of ids){blockedPointerClicks.add(id);releaseTouch(id)}if(ids.length){canvasDragEndedAt=Date.now();suppressClicksUntil=Date.now()+600}}
+ function movePinch(){if(!pinch||!current())return;const [a,b]=pinch.ids.map(id=>touchPointers.get(id));if(!a||!b)return;const rect=viewport.getBoundingClientRect(),x=(a.x+b.x)/2-rect.left,y=(a.y+b.y)/2-rect.top,zoom=Math.max(.00005,Math.min(2.5,pinch.zoom*Math.hypot(a.x-b.x,a.y-b.y)/pinch.distance));canvasViewport={zoom,x:x-pinch.world.x*zoom,y:y-pinch.world.y*zoom};schedule()}
  viewport.addEventListener('pointerdown',event=>{
-  if(event.button!==0||event.defaultPrevented||event.target.closest?.('.canvas-node,.canvas-node-tools,.canvas-edge-hit,.canvas-edge-label,button,a'))return;
-  if(!event.shiftKey){beginPan(event);return}
+  if(!current())return;
+  if(event.pointerType==='touch'){
+   if(nativeInput(event.target)){if(touchPointers.size){stopGesture(false);clearTouches()}return}
+   touchPointers.set(event.pointerId,touchPoint(event));
+   if(touchPointers.size>=2||touchBlocked){
+    event.preventDefault();event.stopPropagation();finishKeyboard(false);transferringTouch=true;const beforeView={...canvasViewport};stopGesture(false);canvasViewport=beforeView;canvasConnect=null;clearDrop();updateHint();touchBlocked=true;for(const id of touchPointers.keys())blockedPointerClicks.add(id);suppressClicksUntil=Date.now()+600;
+    if(!pinch&&touchPointers.size===2){const ids=[...touchPointers.keys()],a=touchPointers.get(ids[0]),b=touchPointers.get(ids[1]),mid={clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2};pinch={ids,zoom:canvasViewport.zoom,distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),world:pointAt(mid)}}
+    try{for(const id of touchPointers.keys())viewport.setPointerCapture(id)}catch{clearTouches()}finally{transferringTouch=false}return
+   }
+  }
+  if(nativeInput(event.target))return;if(event.button===1||event.button===0&&spaceDown)beginPan(event)
+ },true);
+ viewport.addEventListener('pointerdown',event=>{
+  if(event.button!==0||event.defaultPrevented||event.target.closest?.('.canvas-node,.canvas-new-draft,.canvas-node-tools,.canvas-edge-hit,.canvas-edge-label,button,a'))return;
+  if(!event.shiftKey&&!canvasTouchSelect){beginPan(event);return}
   const first=pointAt(event),rect=viewport.getBoundingClientRect(),screen={x:event.clientX-rect.left,y:event.clientY-rect.top},before=[...canvasSelection],beforeFocus=canvasSelected;selectionBox.hidden=false;
   selectionBox.style.left=screen.x+'px';selectionBox.style.top=screen.y+'px';selectionBox.style.width='0px';selectionBox.style.height='0px';
   const rollback=()=>{selectionBox.hidden=true;select(before,beforeFocus)};
   if(!beginGesture(event,{move:next=>{const point=pointAt(next),x=next.clientX-rect.left,y=next.clientY-rect.top;gesture.moved=true;selectionBox.style.left=Math.min(screen.x,x)+'px';selectionBox.style.top=Math.min(screen.y,y)+'px';selectionBox.style.width=Math.abs(x-screen.x)+'px';selectionBox.style.height=Math.abs(y-screen.y)+'px';const left=Math.min(first.x,point.x),top=Math.min(first.y,point.y),right=Math.max(first.x,point.x),bottom=Math.max(first.y,point.y),ids=new Set(before);for(const topic of topics){const box=nodeBox(topic.id);if(box.x<right&&box.x+box.w>left&&box.y<bottom&&box.y+box.h>top)ids.add(topic.id)}select(ids)},cancel:rollback,commit:()=>{selectionBox.hidden=true}},{modifies:false}))selectionBox.hidden=true;
   viewport.focus({preventScroll:true})
  });
- viewport.addEventListener('dblclick',event=>{if(!editable()||canvasConnect||event.target.closest?.('.canvas-node,.canvas-node-tools,.canvas-group,.canvas-edge-hit,.canvas-edge-label,button,a,input,textarea'))return;const point=pointAt(event);topicEditor(null,false,parentId,{x:clampPosition(point.x),y:clampPosition(point.y)},'note')});
- viewport.addEventListener('pointermove',event=>{if(!gesture||event.pointerId!==gesture.pointerId)return;if(!current()||gesture.modifies&&!fresh()){stopGesture(false,event);return}gesture.move?.(event)});
- viewport.addEventListener('pointerup',event=>stopGesture(true,event));viewport.addEventListener('pointercancel',event=>stopGesture(false,event));viewport.addEventListener('lostpointercapture',event=>stopGesture(false,event));viewport.addEventListener('auxclick',event=>{if(event.button===1)event.preventDefault()});
- viewport.addEventListener('wheel',event=>{if(event.target.closest?.('.canvas-inline-editor'))return;event.preventDefault();if(gesture||!current())return;const unit=event.deltaMode===1?16:event.deltaMode===2?viewportSize.h:1,dx=event.deltaX*unit,dy=event.deltaY*unit;
+ viewport.addEventListener('dblclick',event=>{if(!editable()||canvasConnect||Date.now()<suppressClicksUntil||event.target.closest?.('.canvas-node,.canvas-new-draft,.canvas-parent-editor,.canvas-node-tools,.canvas-group,.canvas-edge-hit,.canvas-edge-label,button,a,input,textarea'))return;const point=pointAt(event);canvasCreateDraft('note',{x:clampPosition(point.x),y:clampPosition(point.y)},parentId)});
+ viewport.addEventListener('pointermove',event=>{if(touchPointers.has(event.pointerId))touchPointers.set(event.pointerId,touchPoint(event));if(touchBlocked){event.preventDefault();movePinch();return}const old=gesture;if(!old||event.pointerId!==old.pointerId)return;if(!current()||old.modifies&&!fresh()){if(gesture===old)stopGesture(false,event);return}if(gesture!==old)return;old.move?.(event)});
+ const endPointer=(event,commit)=>{if(touchBlocked){event.preventDefault();event.stopPropagation();if(commit&&pinch){if(touchPointers.has(event.pointerId))touchPointers.set(event.pointerId,touchPoint(event));movePinch()}if(pinch?.ids.includes(event.pointerId))pinch=null;touchPointers.delete(event.pointerId);releaseTouch(event.pointerId);canvasDragEndedAt=Date.now();suppressClicksUntil=Date.now()+600;if(!touchPointers.size)touchBlocked=false;return}stopGesture(commit,event);touchPointers.delete(event.pointerId)};
+ viewport.addEventListener('pointerup',event=>endPointer(event,true));viewport.addEventListener('pointercancel',event=>endPointer(event,false));viewport.addEventListener('lostpointercapture',event=>{if(transferringTouch)return;if(touchBlocked){if(touchPointers.has(event.pointerId)&&!viewport.hasPointerCapture?.(event.pointerId))clearTouches()}else{stopGesture(false,event);touchPointers.delete(event.pointerId)}});viewport.addEventListener('auxclick',event=>{if(event.button===1)event.preventDefault()});
+ viewport.addEventListener('click',event=>{if(event.detail>0&&(blockedPointerClicks.has(event.pointerId)||Date.now()<suppressClicksUntil)&&!nativeInput(event.target)){blockedPointerClicks.delete(event.pointerId);event.preventDefault();event.stopImmediatePropagation()}},true);
+ viewport.addEventListener('wheel',event=>{if(nativeInput(event.target))return;event.preventDefault();if(gesture||keyGesture||touchBlocked||!current())return;const unit=event.deltaMode===1?16:event.deltaMode===2?viewportSize.h:1,dx=event.deltaX*unit,dy=event.deltaY*unit;
   if(event.ctrlKey||event.metaKey||spaceDown){const rect=viewport.getBoundingClientRect();zoomAt(canvasViewport.zoom*Math.exp(-Math.max(-60,Math.min(60,dy))*.01),event.clientX-rect.left,event.clientY-rect.top)}else{canvasViewport.x-=event.shiftKey&&!dx?dy:dx;canvasViewport.y-=event.shiftKey&&!dx?0:dy;schedule()}
  },{passive:false});
  viewport.onkeydown=event=>{
-  if(!current()||event.isComposing||event.target.closest?.('input,textarea,select,[contenteditable=true]')||document.querySelector('dialog[open]'))return;
-  if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(gesture){stopGesture(false);return}canvasConnect=null;updateHint();select([]);return}
+  if(!current()||event.isComposing||nativeInput(event.target)||document.querySelector('dialog[open]'))return;
+  if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(keyGesture){finishKeyboard(false);return}if(gesture||touchBlocked){stopGesture(false);clearTouches();return}if(!relationsPanel.hidden){closeRelations();return}if(canvasConnect){canvasConnect=null;updateHint();return}select([]);return}
+  const record=focusRecords.find(item=>item.element===event.target.closest?.('.canvas-node,.canvas-group'));
+  if(record&&isContextKey(event)){event.preventDefault();event.stopPropagation();finishKeyboard(false);if(editable()&&record.element.isConnected&&(record.topic?positions.has(record.topic.id):groupIndex.has(record.group))){const context=canvasKeyboardMenuEvent(event,record.element);if(record.topic)openCanvasMenu(context,record.topic);else openCanvasGroupMenu(context,record.group)}return}
+  if(record?.topic&&event.altKey&&keyboardGeometry(event,{topic:record.topic}))return;
+  if(keyGesture){if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='z'){finishKeyboard(false)}else if(event.key!=='Tab'){event.preventDefault();event.stopPropagation();return}}
   if(event.target.closest?.('button,[role=button]'))return;
-  if(event.code==='Space'||event.key===' '){event.preventDefault();spaceDown=true;viewport.classList.add('space-pan');return}
-  if(gesture)return;
+  if(gesture||touchBlocked)return;
+  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)&&!event.ctrlKey&&!event.metaKey&&!event.altKey){event.preventDefault();navigateFocus(event.key,event.shiftKey);return}
+  if(event.code==='Space'||event.key===' '){event.preventDefault();if(record?.topic&&event.shiftKey){if(!event.repeat){const ids=new Set(canvasSelection);if(ids.has(record.topic.id))ids.delete(record.topic.id);else ids.add(record.topic.id);select(ids,record.topic.id)}}else{spaceDown=true;viewport.classList.add('space-pan')}return}
   if(event.shiftKey&&(event.code==='Digit1'||event.key==='!')){event.preventDefault();fitView()}
   else if(event.shiftKey&&(event.code==='Digit2'||event.key==='@')){event.preventDefault();fitSelection()}
   else if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='a'){event.preventDefault();event.stopPropagation();select(topics.map(topic=>topic.id))}
-  else if(event.key==='Delete'||event.key==='Backspace'){event.preventDefault();if(editable())canvasDeleteSelection()}
-  else if(event.key==='Enter'&&editable()){const id=event.target.closest?.('.canvas-node')?.dataset.topic||canvasSelected,topic=topicIndex.get(id);if(topic){event.preventDefault();canvasActivate(topic)}}
+  else if(event.key==='Delete'||event.key==='Backspace'){event.preventDefault();if(editable()){if(record?.group){if(groupIndex.has(record.group))canvasDeleteGroup(record.group)}else if(!record||record.element.isConnected)canvasDeleteSelection()}}
+  else if(event.key==='Enter'&&editable()){event.preventDefault();if(record?.group){if(groupIndex.has(record.group))openCanvasGroupMenu(canvasKeyboardMenuEvent(event,record.element),record.group)}else{const topic=record?.topic||focusedRecord?.topic||topicIndex.get(canvasSelected);if(topic&&positions.has(topic.id)&&!connectTo(topic))canvasActivate(topic)}}
   else if((event.key==='n'||event.key==='N')&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&editable()){event.preventDefault();canvasAddNode()}
   else if(event.key==='+'||event.key==='='){event.preventDefault();zoomCentre(1.2)}else if(event.key==='-'){event.preventDefault();zoomCentre(1/1.2)}
  };
- const releaseSpace=event=>{if(event.code==='Space'||event.key===' '){spaceDown=false;viewport.classList.remove('space-pan')}};
- const cancelOnBlur=()=>{spaceDown=false;viewport.classList.remove('space-pan');stopGesture(false)};
- const visibility=()=>{if(document.hidden)cancelOnBlur()};window.addEventListener('keyup',releaseSpace);window.addEventListener('blur',cancelOnBlur);document.addEventListener('visibilitychange',visibility);
+ const releaseSpace=event=>{cancelledGeometryKeys.delete(event.key);if(event.code==='Space'||event.key===' '){spaceDown=false;viewport.classList.remove('space-pan')}if(keyGesture?.keys.has(event.key)){keyGesture.keys.delete(event.key);if(!keyGesture.keys.size)finishKeyboard(true)}};
+ const cancelOnBlur=()=>{spaceDown=false;viewport.classList.remove('space-pan');finishKeyboard(false);stopGesture(false);clearTouches()};
+ const cancelKeysOnPointer=event=>{blockedPointerClicks.delete(event.pointerId);finishKeyboard(false)},blockReleasedClick=event=>{if(blockedPointerClicks.has(event.pointerId)){canvasDragEndedAt=Date.now();suppressClicksUntil=Date.now()+600}},cancelKeysOnFocus=event=>{if(keyGesture&&event.target===keyGesture.focusElement&&event.relatedTarget!==event.target)finishKeyboard(false)};viewport.addEventListener('focusout',cancelKeysOnFocus);
+ const visibility=()=>{if(document.hidden)cancelOnBlur()};window.addEventListener('keyup',releaseSpace);window.addEventListener('blur',cancelOnBlur);document.addEventListener('visibilitychange',visibility);document.addEventListener('pointerdown',cancelKeysOnPointer,true);window.addEventListener('pointerup',blockReleasedClick,true);window.addEventListener('pointercancel',blockReleasedClick,true);
  mini.onpointerdown=event=>{if(event.button!==0||!miniTransform)return;const before={...canvasViewport},transform={...miniTransform},rect=mini.getBoundingClientRect(),move=next=>{const x=transform.x+(next.clientX-rect.left-mini.clientLeft-transform.ox)/transform.scale,y=transform.y+(next.clientY-rect.top-mini.clientTop-transform.oy)/transform.scale;canvasViewport={...canvasViewport,x:viewportSize.w/2-x*canvasViewport.zoom,y:viewportSize.h/2-y*canvasViewport.zoom};schedule()};if(beginGesture(event,{move,cancel:()=>{canvasViewport={...before}},commit:()=>{}},{modifies:false,suppressClick:true,miniTransform:transform}))move(event)};
  mini.onkeydown=event=>{if(event.key==='Home'){event.preventDefault();fitView()}else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();canvasViewport.x+=event.key==='ArrowLeft'?80:event.key==='ArrowRight'?-80:0;canvasViewport.y+=event.key==='ArrowUp'?80:event.key==='ArrowDown'?-80:0;schedule()}};
- const topbar=el('header','canvas-topbar'),crumbs=el('nav','canvas-crumbs');crumbs.setAttribute('aria-label','思维图层级');
+ const topbar=el('header','canvas-topbar'),crumbs=el('nav','canvas-crumbs'),sidebarSource=$('#menuToggle'),sidebarToggle=btn('',()=>{sidebarSource?.click();syncSidebar()},'canvas-icon-btn canvas-sidebar-toggle');crumbs.setAttribute('aria-label','思维图层级');
+ sidebarToggle.innerHTML=sidebarSource?.innerHTML||'☰';sidebarToggle.title='切换侧栏';sidebarToggle.setAttribute('aria-label','切换侧栏');sidebarToggle.setAttribute('aria-controls','sidebar');
+ const syncSidebar=()=>sidebarToggle.setAttribute('aria-expanded',sidebarSource?.getAttribute('aria-expanded')||'false'),sidebarObserver=typeof MutationObserver==='function'?new MutationObserver(syncSidebar):null;syncSidebar();if(sidebarSource)sidebarObserver?.observe(sidebarSource,{attributes:true,attributeFilter:['aria-expanded']});
+ const sidebarClose=$('#closeSidebar'),restoreSidebarFocus=()=>{if(current())sidebarToggle.focus()};sidebarClose?.addEventListener('click',restoreSidebarFocus);
  const disabled=(button,value)=>{button.disabled=busy||value;button.dataset.uiDisabled=String(value);return button};
  const back=disabled(btn('←',()=>{if(!canvasParent)return;canvasForward.push(canvasParent);canvasOpen(parent?.parentId||'',true)},'canvas-icon-btn'),!parentId);back.setAttribute('aria-label','返回上一级');
  const forward=disabled(btn('→',()=>{const target=canvasForward.pop();if(target&&topicIndex.has(target))canvasOpen(target,true);else{canvasForward=[];render()}},'canvas-icon-btn'),!canvasForward.length);forward.setAttribute('aria-label','前进');
- crumbs.append(btn('知识域',()=>canvasOpen(''),parentId?'canvas-crumb-root':'canvas-crumb-current'));for(const ancestor of canvasAncestors(parentId)){crumbs.append(el('span','canvas-crumb-sep','/'),btn(ancestor.title,()=>canvasOpen(ancestor.id),ancestor.id===parentId?'canvas-crumb-current':'canvas-crumb-root'))}
- const help=()=>notify('空格或鼠标中键拖动画布；Ctrl/Cmd/空格＋滚轮缩放；Shift+1 全图，Shift+2 所选；Shift 点击多选；拖动圆点连接；Alt 拖入卡片移入子图；Esc 取消。');
- const pageMenu=btn('⋯',()=>{closeCanvasMenu();const menu=el('aside','canvas-context-menu');menu.setAttribute('role','menu');menu.append(canvasMenuItem('新建节点',canvasAddNode,'','＋'),canvasMenuItem(canvasSelection.size?'将所选卡片分组':'新建分组',canvasAddGroup,'','▦'),canvasMenuItem('连接节点',()=>{canvasConnect=canvasConnect?null:'pending';updateHint()},'','↗'),canvasMenuItem('适应全图',fitView,'','⛶'),canvasMenuItem('聚焦所选',fitSelection,'','⌖'),canvasMenuItem('导出 Canvas',canvasExportJSON,'','⇩'),canvasMenuItem('导出 Markdown',canvasExportMarkdown,'','⇩'),canvasMenuItem('帮助',help,'','?'));document.body.append(menu);menu.style.right='18px';menu.style.top='84px';canvasMenu=menu;setTimeout(()=>document.addEventListener('pointerdown',outside=>{if(!menu.contains(outside.target))closeCanvasMenu()},{capture:true,once:true}),0)},'canvas-icon-btn');pageMenu.setAttribute('aria-label','画布菜单');
- topbar.append(back,forward,crumbs,selectionStatus,zoomStatus,pageMenu);p.append(topbar,hint);const orphanDrafts=canvasOrphanDrafts();if(orphanDrafts)p.append(orphanDrafts);p.append(viewport,mini);updateHint();
- if(!topics.length&&!groups.length){const empty=el('div','canvas-empty canvas-empty-overlay');empty.append(el('p','',parent?'「'+parent.title+'」内部还没有节点':'还没有知识域'),btn('＋ 新建卡片',canvasAddNode,'primary'));viewport.append(empty)}
+ const rootLayer=btn('▣',()=>canvasOpen(''),parentId?'canvas-crumb-root':'canvas-crumb-current');rootLayer.title='全部卡片';rootLayer.setAttribute('aria-label','全部卡片');crumbs.append(rootLayer);for(const ancestor of canvasAncestors(parentId)){crumbs.append(el('span','canvas-crumb-sep','/'),btn(ancestor.title,()=>canvasOpen(ancestor.id),ancestor.id===parentId?'canvas-crumb-current':'canvas-crumb-root'))}
+ const help=()=>notify('双指缩放平移；多选模式可点选或框选。方向键切换焦点，Shift＋方向键追加选择，Shift＋空格切换选择，Alt＋方向键移动；缩放手柄方向键调整，Shift 加速，松键保存，Esc 或失焦取消。连接圆点后方向键选目标、Enter 连接；Shift+F10 菜单。空格或中键平移，Ctrl/Cmd＋滚轮缩放；Shift+1 全图，Shift+2 所选。');
+ const pageMenu=btn('⋯',event=>{closeCanvasMenu();const menu=el('aside','canvas-context-menu');menu.setAttribute('role','menu');menu.append(canvasMenuItem('新建节点',canvasAddNode,'','＋'),canvasMenuItem(canvasSelection.size?'将所选卡片分组':'新建分组',canvasAddGroup,'','▦'),canvasMenuItem('连接节点',()=>{canvasConnect=canvasConnect?null:'pending';updateHint()},'','↗'),canvasMenuItem('适应全图',fitView,'','⛶'),canvasMenuItem('聚焦所选',fitSelection,'','⌖'),canvasMenuItem('导出 Canvas',canvasExportJSON,'','⇩'),canvasMenuItem('导出 Markdown',canvasExportMarkdown,'','⇩'),canvasMenuItem('帮助',help,'','?'));document.body.append(menu);const anchor=pageMenu.getBoundingClientRect(),box=menu.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(anchor.right-box.width,innerWidth-box.width-8))+'px';menu.style.top=Math.max(8,Math.min(anchor.bottom+6,innerHeight-box.height-8))+'px';mountCanvasMenu(menu,event.currentTarget||document.activeElement)},'canvas-icon-btn');pageMenu.setAttribute('aria-label','画布菜单');
+ topbar.append(sidebarToggle);topbar.append(back,forward,crumbs);if(parent){const editParent=btn('✎',()=>canvasEditTopic(parent),'canvas-icon-btn');editParent.title='编辑当前卡片';editParent.setAttribute('aria-label','编辑当前卡片');topbar.append(editParent)}topbar.append(selectionStatus,zoomStatus,pageMenu);p.append(topbar,hint);let orphanDrafts=canvasOrphanDrafts(),orphanSignature=orphanKey();if(orphanDrafts)p.append(orphanDrafts);p.append(viewport,mini);updateHint();
+ let empty=null;
+ function updateEmpty(){const needed=!topics.length&&!groups.length&&!newDrafts.length;if(!needed){empty?.remove();empty=null;return}if(!empty){empty=el('div','canvas-empty canvas-empty-overlay');empty.append(el('p'),btn('＋ 新建卡片',canvasAddNode,'primary'));viewport.append(empty)}empty.firstChild.textContent=parent?'「'+parent.title+'」内部还没有节点':'还没有知识域'}
+ updateEmpty();
  const rail=el('aside','canvas-rail');rail.setAttribute('aria-label','画布工具栏');
  const railButton=(label,icon,action,isDisabled=false)=>{const button=disabled(btn(icon,action,'canvas-rail-btn'),isDisabled);button.setAttribute('aria-label',label);button.title=label;return button};
+ relationToggle=railButton('关系 · '+scope.relationships.length,'↔',()=>{if(relationsPanel.hidden)openRelations({},relationToggle);else closeRelations()});relationToggle.classList.add('canvas-relations-toggle');relationToggle.setAttribute('aria-expanded','false');relationToggle.setAttribute('aria-controls',relationsPanel.id);relationToggle.append(el('small','canvas-relations-total',scope.relationships.length));
  const miniButton=railButton('小地图','▧',()=>{canvasMinimapVisible=!canvasMinimapVisible;mini.hidden=!canvasMinimapVisible;miniButton.setAttribute('aria-pressed',String(canvasMinimapVisible));if(canvasMinimapVisible){miniSize={w:mini.clientWidth,h:mini.clientHeight};schedule()}});miniButton.setAttribute('aria-pressed',String(canvasMinimapVisible));
  const undoButton=railButton('撤销','↶',()=>void undoLibraryChange(),!libraryUndoStack.length),redoButton=railButton('重做','↷',()=>void redoLibraryChange(),!libraryRedoStack.length);
  runtime.refreshHistory=()=>{if(current()){disabled(undoButton,!libraryUndoStack.length);disabled(redoButton,!libraryRedoStack.length)}};
- rail.append(railButton('新建节点','＋',canvasAddNode),railButton('将所选卡片分组','▦',canvasAddGroup),railButton('适应全图 · Shift+1','⛶',fitView),railButton('聚焦所选 · Shift+2','⌖',fitSelection),railButton('放大','＋',()=>zoomCentre(1.2)),railButton('缩小','−',()=>zoomCentre(1/1.2)),miniButton,undoButton,redoButton,railButton('导出 Canvas','⇩',canvasExportJSON),railButton('帮助','?',help));p.append(rail);
+ const selectMode=railButton('多选模式','☑',()=>{canvasTouchSelect=!canvasTouchSelect;selectMode.setAttribute('aria-pressed',String(canvasTouchSelect));viewport.classList.toggle('touch-select',canvasTouchSelect)});selectMode.classList.add('canvas-select-mode');selectMode.setAttribute('aria-pressed',String(canvasTouchSelect));viewport.classList.toggle('touch-select',canvasTouchSelect);
+ rail.append(selectMode,railButton('新建节点','＋',canvasAddNode),railButton('将所选卡片分组','▦',canvasAddGroup),relationToggle,railButton('适应全图 · Shift+1','⛶',fitView),railButton('聚焦所选 · Shift+2','⌖',fitSelection),railButton('放大','＋',()=>zoomCentre(1.2)),railButton('缩小','−',()=>zoomCentre(1/1.2)),miniButton,undoButton,redoButton,railButton('导出 Canvas','⇩',canvasExportJSON),railButton('帮助','?',help));p.append(rail);
  const dock=el('div','canvas-dock');dock.setAttribute('aria-label','快速新建');dock.append(railButton('新建画布','▢',()=>canvasAddFile('canvas')),railButton('新建笔记','▤',()=>canvasAddFile('note')),railButton('新建绘图','✎',()=>canvasAddFile('drawing')));p.append(dock);
- if(parent){const notes=el('section','canvas-context');notes.append(el('h3','',parent.title));if(parent.note)notes.append(el('p','',parent.note));if(parent.question)notes.append(el('p','hint','待探索：'+parent.question));notes.append(btn('编辑当前知识域',()=>{if(editable())topicEditor(parent)},'text-btn'));p.append(notes)}
+ let parentEditor=null,crumbSignature=JSON.stringify(canvasAncestors(parentId).map(topic=>[topic.id,topic.title]));
+ function updateParentEditor(){
+  if(!parent||canvasEditing!==parent.id){parentEditor?.remove();parentEditor=null;return}
+  if(parentEditor&&parentEditor.firstChild?.canvasDraft===canvasDrafts.get(parent.id)){parentEditor.firstChild.refreshCanvasDraft?.();return}
+  parentEditor?.remove();parentEditor=el('section','canvas-context canvas-parent-editor');parentEditor.setAttribute('aria-label','编辑当前卡片');parentEditor.append(canvasInlineEditor(parent));parentEditor.onpointerdown=parentEditor.onclick=parentEditor.ondblclick=parentEditor.onwheel=event=>event.stopPropagation();viewport.append(parentEditor)
+ }
+ updateParentEditor();
  viewportSize={w:viewport.clientWidth||900,h:viewport.clientHeight||480};if(!mini.hidden&&mini.clientWidth&&mini.clientHeight)miniSize={w:mini.clientWidth,h:mini.clientHeight};
  for(const [id,card]of cards)sizes.set(id,{w:card.offsetWidth||sizes.get(id).w,h:card.offsetHeight||128});
  if(typeof ResizeObserver==='function'){
-  observer=new ResizeObserver(entries=>{if(!current())return;for(const entry of entries){if(entry.target===viewport){viewportSize={w:viewport.clientWidth,h:viewport.clientHeight}}else if(entry.target===mini){if(!mini.hidden&&mini.clientWidth&&mini.clientHeight)miniSize={w:mini.clientWidth,h:mini.clientHeight}}else{const id=entry.target.dataset.topic,border=entry.borderBoxSize?.[0],size=sizes.get(id);if(!size)continue;const h=border?.blockSize||entry.target.offsetHeight;if(h>0&&Math.abs(size.h-h)>.5){size.h=h;for(const edgeId of adjacent.get(id)||[])dirtyEdges.add(edgeId)}}}schedule()});observer.observe(viewport);observer.observe(mini);for(const card of cards.values())observer.observe(card)
+  observer=new ResizeObserver(entries=>{if(!current())return;for(const entry of entries){if(entry.target===viewport){viewportSize={w:viewport.clientWidth,h:viewport.clientHeight}}else if(entry.target===mini){if(!mini.hidden&&mini.clientWidth&&mini.clientHeight)miniSize={w:mini.clientWidth,h:mini.clientHeight}}else if(entry.target.dataset.draft){if(draftCards.get(entry.target.dataset.draft)===entry.target)invalidateContent()}else{const id=entry.target.dataset.topic,border=entry.borderBoxSize?.[0],size=sizes.get(id);if(!size||cards.get(id)!==entry.target)continue;const h=border?.blockSize||entry.target.offsetHeight;if(h>0&&Math.abs(size.h-h)>.5){size.h=h;invalidateContent();for(const edgeId of adjacent.get(id)||[])dirtyEdges.add(edgeId)}}}schedule()});observer.observe(viewport);observer.observe(mini);for(const card of cards.values())observer.observe(card);for(const card of draftCards.values())observer.observe(card)
  }
+
+ function orphanKey(){return JSON.stringify([...canvasDrafts].filter(([id,draft])=>canvasDraftChanged(draft)&&(draft.isNew?draft.parentId&&!topicIndex.has(draft.parentId):!topicIndex.has(id))).map(([id,draft])=>[id,draft.title,draft.note,draft.error,draft.saving,draft.parentId]))}
+ function reconcile(host){
+  if(!current()||host!==p||!viewport.isConnected||viewport.parentNode!==p||!state||!Array.isArray(state.topics)||!Array.isArray(state.edges)||parentId&&!state.topics.some(topic=>topic.id===parentId))return false;
+  if(reconciling)return false;reconciling=true;
+  const focusedBefore=document.activeElement;
+  try{
+   let changed=false,nextSnapshot=graphSnapshot;
+   if(state!==sourceState||revision!==sourceRevision){nextSnapshot=graphVersion(state);changed=!sameGraph(graphSnapshot,nextSnapshot)}
+   if(changed){
+    // Cancel against the OLD local model before installing verified entities.
+    // Calling this on an unchanged render would interrupt pan/pinch/key gestures.
+    cancelOnBlur();closeCanvasMenu();graphGeneration++;
+    const nextScope=canvasResolveScope(state.topics,state.edges,parentId);if(!nextScope.scopeValid)return false;
+    const nextIds=new Set(nextScope.topics.map(topic=>topic.id));
+    for(const [id,card]of cards)if(!nextIds.has(id)){observer?.unobserve(card);card.remove();miniNodes.get(id)?.remove();cards.delete(id);cardParts.delete(id);miniNodes.delete(id);positions.delete(id);sizes.delete(id);dirtyNodes.delete(id)}
+    const oldGroups=groups,nextGroups=[],taken=new Set(),sourceGroups=canvasGroups(parentId),oldBuckets=new Map(),exactBuckets=new Map(),nextCounts=new Map();
+    for(const group of oldGroups){if(!oldBuckets.has(group.id))oldBuckets.set(group.id,[]);oldBuckets.get(group.id).push(group);const key=JSON.stringify([group.id,groupSignatures.get(group)]);if(!exactBuckets.has(key))exactBuckets.set(key,[]);exactBuckets.get(key).push(group)}for(const group of sourceGroups)nextCounts.set(group.id,(nextCounts.get(group.id)||0)+1);
+    for(const saved of sourceGroups){
+     const signature=JSON.stringify(saved),bucket=oldBuckets.get(saved.id)||[],unique=bucket.length===1&&nextCounts.get(saved.id)===1;
+     // Duplicate legacy IDs remain separate object keys. Reuse only an exact,
+     // unused record match; an ambiguous changed record gets a new local object.
+     let local=unique?bucket[0]:exactBuckets.get(JSON.stringify([saved.id,signature]))?.pop();
+     if(!local)local={...saved};taken.add(local);nextGroups.push(local);
+     if(groupSignatures.get(local)!==signature){for(const key of Object.keys(local))if(!Object.hasOwn(saved,key))delete local[key];Object.assign(local,saved);groupSignatures.set(local,signature);if(groupFrames.has(local))updateGroup(local)}
+    }
+    for(const group of oldGroups)if(!taken.has(group)){groupFrames.get(group)?.remove();miniGroups.get(group)?.remove();groupFrames.delete(group);miniGroups.delete(group);groupIndex.delete(group);groupSignatures.delete(group);dirtyGroups.delete(group)}
+    groups=nextGroups.sort((a,b)=>b.w*b.h-a.w*a.h);for(const group of groups){groupIndex.set(group,group);if(!groupFrames.has(group))createGroup(group)}
+    // Reorder only frames whose position in the stacking order actually changed.
+    let previous=null;for(const group of groups){const frame=groupFrames.get(group),expected=previous?previous.nextSibling:scene.firstChild;if(expected!==frame)scene.insertBefore(frame,expected);previous=frame}
+    scope=nextScope;topicIndex=scope.topicIndex;childCounts=scope.childCounts;parent=scope.parent;topics=scope.topics;visible=scope.drawableEdges;
+    const nextEdges=new Map(visible.map(relation=>[relation.edgeId,relation]));
+    for(const [id,nodes]of edgeNodes)if(!nextEdges.has(id)){nodes.path.remove();nodes.hit.remove();nodes.label.remove();edgeNodes.delete(id);edgeIndex.delete(id);dirtyEdges.delete(id)}
+    adjacent.clear();for(const relation of visible){for(const id of [relation.fromAnchor.cardId,relation.toAnchor.cardId]){if(!adjacent.has(id))adjacent.set(id,new Set());adjacent.get(id).add(relation.edgeId)}const old=edgeIndex.get(relation.edgeId);if(!old||old.fromAnchor.cardId!==relation.fromAnchor.cardId||old.toAnchor.cardId!==relation.toAnchor.cardId||old.laneOffset!==relation.laneOffset||old.laneDirection!==relation.laneDirection)dirtyEdges.add(relation.edgeId);edgeIndex.set(relation.edgeId,relation);if(!edgeNodes.has(relation.edgeId))createEdge(relation);else updateEdge(relation)}
+    for(let index=0;index<topics.length;index++){const topic=topics[index],point=canvasPosition(topic,index),before=positions.get(topic.id),size=sizes.get(topic.id),width=canvasWidth(topic);if(!before||point.x!==before.x||point.y!==before.y||!size||width!==size.w){positions.set(topic.id,point);sizes.set(topic.id,{w:width,h:size?.h||128});markNode(topic.id)}if(!cards.has(topic.id))createCard(topic)}
+    invalidateContent();
+   }
+   sourceState=state;sourceRevision=revision;graphSnapshot=nextSnapshot;
+   newDrafts=[...canvasDrafts].filter(([id,draft])=>draft.isNew&&(draft.parentId||'')===parentId&&!topicIndex.has(id));
+   if(canvasEditing&&canvasEditing!==parentId&&!positions.has(canvasEditing)&&!newDrafts.some(([id])=>id===canvasEditing))canvasEditing='';
+   // Editor-only renders visit just changed editor/draft IDs, not every card.
+   const changedCards=new Set([renderedEditing,canvasEditing]);renderedEditing=canvasEditing;
+   for(const [id,previous]of renderedDrafts){const draft=canvasDrafts.get(id);if(!draft){changedCards.add(id);renderedDrafts.delete(id)}else if(previous.draft!==draft||previous.dirty!==canvasDraftChanged(draft))changedCards.add(id)}
+   for(const [id,draft]of canvasDrafts){const previous=renderedDrafts.get(id),dirty=canvasDraftChanged(draft);if(!previous||previous.draft!==draft||previous.dirty!==dirty)changedCards.add(id);renderedDrafts.set(id,{draft,dirty})}
+   if(changed)for(const topic of topics)updateCard(topic.id);else for(const id of changedCards)if(cards.has(id))updateCard(id);
+   const draftIds=new Set(newDrafts.map(([id])=>id));
+   for(const [id,card]of draftCards)if(!draftIds.has(id)){observer?.unobserve(card);card.remove();draftCards.delete(id);draftSignatures.delete(id);invalidateContent()}
+   for(const [id,draft]of newDrafts){
+    let card=draftCards.get(id);const editor=card?.querySelector('.canvas-inline-editor'),editing=canvasEditing===id,signature=JSON.stringify([editing,draft.title,draft.note,draft.error,draft.saving,draft.canvasKind,draft.x,draft.y]);
+    if(editing&&editor?.canvasDraft===draft){editor.refreshCanvasDraft?.();card.style.left=draft.x+'px';card.style.top=draft.y+'px'}
+    else if(!card||draftSignatures.get(id)!==signature){const replacement=canvasNewDraftCard(id,draft);if(card){observer?.unobserve(card);card.replaceWith(replacement)}else scene.append(replacement);card=replacement;draftCards.set(id,card);observer?.observe(card);invalidateContent()}
+    draftSignatures.set(id,signature);
+   }
+   select(canvasSelection,canvasSelected);if(canvasConnect&&canvasConnect!=='pending'&&!positions.has(canvasConnect))canvasConnect=null;updateHint();updateEmpty();updateParentEditor();
+   const nextCrumbs=JSON.stringify(canvasAncestors(parentId).map(topic=>[topic.id,topic.title]));
+   if(nextCrumbs!==crumbSignature){crumbSignature=nextCrumbs;crumbs.replaceChildren(rootLayer);for(const ancestor of canvasAncestors(parentId))crumbs.append(el('span','canvas-crumb-sep','/'),btn(ancestor.title,()=>canvasOpen(ancestor.id),ancestor.id===parentId?'canvas-crumb-current':'canvas-crumb-root'))}
+   disabled(back,!parentId);disabled(forward,!canvasForward.length);runtime.refreshHistory?.();
+   const total=scope.relationships.length;relationToggle.setAttribute('aria-label','关系 · '+total);relationToggle.title='关系 · '+total;relationToggle.querySelector('small').textContent=total;
+   if(relationCard&&!positions.has(relationCard))relationCard='';if(relationEdge&&!scope.relationshipIndex.has(relationEdge))relationEdge='';if(!relationsPanel.hidden)paintRelations();
+   const nextOrphans=orphanKey();
+   if(nextOrphans!==orphanSignature){orphanSignature=nextOrphans;const wasOpen=orphanDrafts?.open;orphanDrafts?.remove();orphanDrafts=canvasOrphanDrafts();if(orphanDrafts){orphanDrafts.open=Boolean(wasOpen);p.insertBefore(orphanDrafts,viewport)}}
+   // Input integration may supply this hook to refresh its roving-focus records.
+   if(changed&&typeof syncRuntimeFocus==='function')syncRuntimeFocus();
+   if(document.activeElement===document.body){if(focusedBefore?.isConnected)focusedBefore.focus?.({preventScroll:true});else if(focusedBefore&&focusedBefore!==document.body)viewport.focus({preventScroll:true})}
+   schedule();return true;
+  }finally{reconciling=false}
+ }
+ viewport.addEventListener('focus',()=>{canvasKeyFocus=true});
  viewport.addEventListener('canvasfit',fitView);
- canvasDispose=()=>{if(!active)return;stopGesture(false);if(owner===sessionUser?.id&&epoch===sessionEpoch)canvasViews.set(parentId,{...canvasViewport});active=false;observer?.disconnect();if(frameId)cancelAnimationFrame(frameId);frameId=0;window.removeEventListener('keyup',releaseSpace);window.removeEventListener('blur',cancelOnBlur);document.removeEventListener('visibilitychange',visibility);selectionBox.hidden=true;clearDrop();if(canvasRuntime===runtime)canvasRuntime=null;canvasDispose=null;closeCanvasMenu()};
- flush();if(canvasKeyFocus&&!canvasEditing&&!document.querySelector('dialog[open]'))viewport.focus({preventScroll:true})
+ canvasDispose=()=>{if(!active)return;sidebarObserver?.disconnect();sidebarClose?.removeEventListener('click',restoreSidebarFocus);finishKeyboard(false);stopGesture(false);clearTouches();if(owner===sessionUser?.id&&epoch===sessionEpoch)canvasViews.set(parentId,{...canvasViewport});active=false;observer?.disconnect();if(frameId)cancelAnimationFrame(frameId);frameId=0;window.removeEventListener('keyup',releaseSpace);window.removeEventListener('blur',cancelOnBlur);document.removeEventListener('visibilitychange',visibility);document.removeEventListener('pointerdown',cancelKeysOnPointer,true);window.removeEventListener('pointerup',blockReleasedClick,true);window.removeEventListener('pointercancel',blockReleasedClick,true);selectionBox.hidden=true;clearDrop();if(canvasRuntime===runtime)canvasRuntime=null;canvasDispose=null;closeCanvasMenu()};
+ flush();if(canvasKeyFocus&&!canvasEditing&&!document.querySelector('dialog[open]')){if(focusedRecord&&canvasInputFocus?.parentId===parentId){const control=canvasInputFocus.control,element=control?focusedRecord.element.querySelector(control):null;focusRecord(focusedRecord,false);element?.focus({preventScroll:true})}else viewport.focus({preventScroll:true})}
 }
 function selectField(name,label,options,value){const l=el('label','',label),s=el('select');s.name=name;options.forEach(([v,t])=>s.add(new Option(t,v)));s.value=String(value??options[0]?.[0]??'');l.append(s);$('#fields').append(l);return s}
-function topicEditor(t=null,returnToReading=false,parentId=null,coords=null,kind=null){if(!state||busy)return;openEditor(t?'编辑知识域':'新建知识域',async f=>{const n=clone(state);const v={...(t||{}),id:t?.id||uid(),title:f.get('title').trim(),field:f.get('field').trim(),level:Number(f.get('level')),note:f.get('note'),question:f.get('question'),parentId:parentId??t?.parentId??null,canvasKind:f.get('canvasKind')||kind||t?.canvasKind||'topic',...(coords?{canvasX:coords.x,canvasY:coords.y}:{})};if(!v.title)throw Error('请填写知识域标题');if(t)n.topics[n.topics.findIndex(x=>x.id===t.id)]=v;else n.topics.push(v);if(await mutate(n)){if(returnToReading)topicReader(state.topics.find(x=>x.id===v.id));else $('#editor').close()}});field('title','知识域标题',t?.title,'text',true).required=true;field('field','领域',t?.field);selectField('canvasKind','卡片类型',[['topic','知识卡片'],['note','笔记卡片'],['canvas','画布卡片'],['drawing','绘图卡片'],['link','链接卡片']],kind||t?.canvasKind||'topic');selectField('level','学习阶段',['初次接触','了解概念','能够解释','能够应用','深入掌握'].map((x,i)=>[i,x]),t?.level||0);field('note','我的理解',t?.note,'textarea',true);field('question','待探索的问题',t?.question,'textarea',true);if(returnToReading)editorReturn=()=>topicReader(state.topics.find(x=>x.id===t.id)||t)}
-function edgeEditor(e=null,fromId=null,toId=null,scopeIds=null){if(!state||busy)return;const scoped=scopeIds?state.topics.filter(topic=>scopeIds.includes(topic.id)):state.topics;if(scoped.length<2){notify('请先创建至少两个知识域，再连接它们',true);return}openEditor(e?'编辑知识关系':'新建知识关系',async f=>{const n=clone(state);const v={...(e||{}),id:e?.id||uid(),from:f.get('from'),to:f.get('to'),relation:f.get('relation'),label:f.get('label').trim(),note:f.get('note').trim()};if(v.label.length>80||v.note.length>4000)throw Error('关系含义最多 80 字，说明最多 4,000 字');if(v.from===v.to)throw Error('请选择两个不同的知识域');if(e)n.edges[n.edges.findIndex(x=>x.id===e.id)]=v;else n.edges.push(v);if(await mutate(n))$('#editor').close()});const opts=scoped.map(t=>[t.id,t.title]);selectField('from','起点知识域',opts,fromId||e?.from||opts[0][0]);selectField('to','终点知识域',opts,toId||e?.to||opts[1][0]);selectField('relation','关系类型',['补充','挑战','迁移','前置'].map(x=>[x,x]),e?.relation);field('label','关系含义',e?.label,'text',true).maxLength=80;field('note','说明',e?.note,'textarea',true).maxLength=4000}
+function topicEditor(t=null,returnToReading=false,parentId=null,coords=null,kind=null){if(!state||busy)return;openEditor(t?'编辑知识域':'新建知识域',async f=>{const n=clone(state);const v={...(t||{}),id:t?.id||canvasRecordId(),title:f.get('title').trim(),field:f.get('field').trim(),level:Number(f.get('level')),note:f.get('note'),question:f.get('question'),parentId:parentId??t?.parentId??null,canvasKind:f.get('canvasKind')||kind||t?.canvasKind||'topic',...(coords?{canvasX:coords.x,canvasY:coords.y}:{})};if(!v.title)throw Error('请填写知识域标题');if(t)n.topics[n.topics.findIndex(x=>x.id===t.id)]=v;else n.topics.push(v);if(await mutate(n)){if(returnToReading)topicReader(state.topics.find(x=>x.id===v.id));else $('#editor').close()}});field('title','知识域标题',t?.title,'text',true).required=true;field('field','领域',t?.field);selectField('canvasKind','卡片类型',[['topic','知识卡片'],['note','笔记卡片'],['canvas','画布卡片'],['drawing','绘图卡片'],['link','链接卡片']],kind||t?.canvasKind||'topic');selectField('level','学习阶段',['初次接触','了解概念','能够解释','能够应用','深入掌握'].map((x,i)=>[i,x]),t?.level||0);field('note','我的理解',t?.note,'textarea',true);field('question','待探索的问题',t?.question,'textarea',true);if(returnToReading)editorReturn=()=>topicReader(state.topics.find(x=>x.id===t.id)||t)}
+function edgeEditor(e=null,fromId=null,toId=null,scopeIds=null,guard=null){if(!state||busy||(guard&&!guard()))return;const openedOwner=sessionUser?.id,openedEpoch=sessionEpoch,openedEdge=e?JSON.stringify(e):null,openedParents=scopeIds?new Map(state.topics.filter(topic=>scopeIds.includes(topic.id)).map(topic=>[topic.id,topic.parentId||''])):null;const scoped=scopeIds?state.topics.filter(topic=>scopeIds.includes(topic.id)):state.topics;if(scoped.length<2){notify('请先创建至少两个知识域，再连接它们',true);return}openEditor(e?'编辑知识关系':'新建知识关系',async f=>{if(openedOwner!==sessionUser?.id||openedEpoch!==sessionEpoch||guard&&!guard())throw Error('画布或账号已变化，请重新打开这条关系');const n=clone(state),index=e?n.edges.findIndex(item=>item.id===e.id):-1,currentEdge=index>=0?n.edges[index]:null;if(e&&!currentEdge)throw Error('这条关系已被移除，请关闭后重新选择');if(e&&guard&&JSON.stringify(currentEdge)!==openedEdge)throw Error('这条关系已有更新，请关闭后重新打开');const v={...(currentEdge||{}),id:e?.id||uid(),from:f.get('from'),to:f.get('to'),relation:f.get('relation'),label:f.get('label').trim(),note:f.get('note').trim()};if(v.label.length>80||v.note.length>4000)throw Error('关系含义最多 80 字，说明最多 4,000 字');if(v.from===v.to)throw Error('请选择两个不同的知识域');for(const id of [v.from,v.to]){const topic=n.topics.find(item=>item.id===id);if(!topic||openedParents&&(!openedParents.has(id)||openedParents.get(id)!==(topic.parentId||'')))throw Error('关系端点已移除或移出当前画布，请重新选择')}if(e)n.edges[index]=v;else n.edges.push(v);if(await mutate(n))$('#editor').close()});const opts=scoped.map(t=>[t.id,t.title]);selectField('from','起点知识域',opts,fromId||e?.from||opts[0][0]);selectField('to','终点知识域',opts,toId||e?.to||opts[1][0]);selectField('relation','关系类型',['补充','挑战','迁移','前置'].map(x=>[x,x]),e?.relation);field('label','关系含义',e?.label,'text',true).maxLength=80;field('note','说明',e?.note,'textarea',true).maxLength=4000}
 function searchActionLabel(sub){return sub.lastResult?.status==='error'?'重试':sub.searchProgress&&!sub.searchProgress.complete?'继续检索':'手动增量检索'}
 let researchQuestion='',researchPlan=null,researchSession=null,researchSelection=new Set(),researchTypes={},researchPending=false,researchEpoch=0,researchError='',researchOwner=null,researchTopic='',researchCollection='',researchRelation='补充',researchConsent=false,researchFile=null,researchMenu='',researchProviders=null,researchStage='';
 let researchConversation=null,researchHistory=[],researchInitialized=false,researchLoading=false,researchMode='auto',researchFocus=new Set(),researchRetry=null,researchUncertainId='',researchProviderLoad=0,researchProviderLoading=false,researchPapersOpen=false,researchScrollToEnd=false;

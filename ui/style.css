@@ -6517,3 +6517,93 @@ body[data-view=subscriptions] .sidebar-scroll{min-height:0;overflow-y:auto;flex:
 .canvas-orphan-drafts summary{cursor:pointer;color:var(--muted)}
 .canvas-orphan-draft{margin-top:8px;max-width:640px}
 .canvas-orphan-draft>.canvas-inline-title,.canvas-orphan-draft>.canvas-inline-note{display:block;margin-top:6px}
+
+/* Unsaved creation cards stay separate from the saved graph. */
+.canvas-new-draft{position:absolute;z-index:4;box-sizing:border-box;width:300px;min-height:128px;padding:12px;display:flex;flex-direction:column;gap:8px;border:1px dashed var(--accent);border-radius:10px;background:var(--bg);box-shadow:0 4px 18px rgba(0,0,0,.08);cursor:auto;user-select:text;touch-action:auto}
+.canvas-new-draft.editing{border-style:solid;box-shadow:0 0 0 2px var(--accent),0 4px 18px rgba(0,0,0,.08)}
+.canvas-draft-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted)}
+.canvas-draft-badge{flex:none;border-radius:4px;padding:1px 5px;background:var(--soft);color:var(--muted);font-size:10px;font-weight:400;line-height:1.5}
+.canvas-draft-title{font-size:14px;overflow-wrap:anywhere}
+.canvas-new-draft .canvas-node-note{white-space:pre-wrap;max-height:110px;overflow:auto}
+.canvas-new-draft .canvas-inline-note{min-height:112px}
+.canvas-context>.canvas-inline-editor{max-width:540px}
+.canvas-node.editing .canvas-resize{display:none}
+
+/* Canvas owns the full main area; controls float over the graph. */
+body[data-view=map]{height:100dvh;overflow:hidden}
+body[data-view=map] main{position:relative;height:100dvh;min-height:0;padding:0;overflow:hidden}
+body[data-view=map] main>header{display:none}
+body[data-view=map] #content{position:relative;isolation:isolate;display:block;width:100%;max-width:none;height:100dvh;min-height:0;margin:0;padding:0;overflow:hidden}
+body[data-view=map] .canvas-viewport{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;border:0;border-radius:0;box-sizing:border-box}
+body[data-view=map] .canvas-topbar{position:absolute;z-index:10;top:max(12px,env(safe-area-inset-top,0px));left:max(12px,env(safe-area-inset-left,0px));height:auto;min-height:36px;max-width:calc(100% - 84px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));margin:0;padding:4px;gap:3px;border:1px solid var(--line);border-radius:10px;background:var(--bg);box-shadow:0 4px 18px rgba(0,0,0,.06)}
+body[data-view=map] .canvas-topbar .canvas-sidebar-toggle{display:grid;flex:none;width:32px;height:32px;padding:5px}
+body[data-view=map] .canvas-topbar .canvas-icon-btn{flex:none;width:30px;height:32px}
+body[data-view=map] .canvas-crumbs{flex:0 1 auto;min-width:0;max-width:min(32vw,360px);flex-wrap:nowrap;overflow:auto;white-space:nowrap;scrollbar-width:thin}
+body[data-view=map] .canvas-crumbs button{flex:none;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+body[data-view=map] .canvas-crumbs .canvas-crumb-current,body[data-view=map] .canvas-crumbs .canvas-crumb-root{padding:5px 7px;font-size:12px}
+body[data-view=map] .canvas-selection-status{padding:0 4px}
+body[data-view=map] .canvas-zoom-status{flex:none;border:0;padding:4px;font-size:11px}
+body[data-view=map] .canvas-rail{position:absolute;z-index:10;right:max(12px,env(safe-area-inset-right,0px));top:max(12px,env(safe-area-inset-top,0px));max-height:calc(100% - 96px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:auto;overscroll-behavior:contain}
+body[data-view=map] .canvas-rail-btn{flex:none}
+body[data-view=map] .canvas-dock{position:absolute;z-index:10;left:50%;bottom:max(12px,env(safe-area-inset-bottom,0px));max-width:calc(100% - 24px)}
+body[data-view=map] .canvas-minimap{position:absolute;z-index:9;left:auto;right:72px;bottom:max(84px,calc(env(safe-area-inset-bottom,0px) + 72px))}
+body[data-view=map] .canvas-hint{position:absolute;z-index:9;left:50%;top:max(68px,calc(env(safe-area-inset-top,0px) + 56px));transform:translateX(-50%);max-width:calc(100% - 100px);margin:0;padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg);font-size:12px}
+body[data-view=map] .canvas-orphan-drafts{position:absolute;z-index:11;left:max(12px,env(safe-area-inset-left,0px));bottom:max(84px,calc(env(safe-area-inset-bottom,0px) + 72px));box-sizing:border-box;width:min(340px,calc(100% - 96px));max-height:30%;margin:0;box-shadow:0 4px 18px rgba(0,0,0,.06)}
+body[data-view=map] .canvas-parent-editor{position:absolute;z-index:8;top:max(68px,calc(env(safe-area-inset-top,0px) + 56px));left:max(12px,env(safe-area-inset-left,0px));box-sizing:border-box;width:min(340px,calc(100% - 96px));max-height:calc(100% - 164px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));margin:0;overflow:auto;overscroll-behavior:contain;background:var(--bg);box-shadow:0 4px 18px rgba(0,0,0,.08);cursor:auto;touch-action:auto}
+body[data-view=map] #sessionNotice:not([hidden]){position:absolute;z-index:40;top:max(68px,calc(env(safe-area-inset-top,0px) + 56px));left:12px;right:72px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+@media(max-width:560px){body[data-view=map] .canvas-topbar{max-width:calc(100% - 76px);gap:1px;padding:3px}body[data-view=map] .canvas-topbar .canvas-icon-btn{width:25px}body[data-view=map] .canvas-crumbs{max-width:72px}body[data-view=map] .canvas-crumbs button{max-width:64px}body[data-view=map] .canvas-crumb-sep{padding:0}body[data-view=map] .canvas-zoom-status{font-size:10px}body[data-view=map] .canvas-rail{right:max(8px,env(safe-area-inset-right,0px))}body[data-view=map] .canvas-selection-status{display:none}}
+body[data-view=map] .canvas-sidebar-toggle svg{width:20px;height:20px}
+
+/* Scope relations are projections only; the saved graph is never flattened. */
+.canvas-edge-projected{stroke-dasharray:7 5}
+.canvas-node-relation-count{flex:none;margin-left:auto;padding:2px 5px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--muted);font-size:10px;line-height:1.4;cursor:pointer}
+.canvas-node-relation-count:hover{border-color:var(--accent);color:var(--text)}
+.canvas-relations-toggle{position:relative}
+.canvas-relations-total{position:absolute;right:0;bottom:0;max-width:32px;overflow:hidden;padding:0 2px;border-radius:3px;background:var(--bg);color:var(--muted);font-size:8px;line-height:1.2;font-variant-numeric:tabular-nums}
+body[data-view=map] .canvas-relations-panel{position:absolute;z-index:12;top:max(64px,calc(env(safe-area-inset-top,0px) + 52px));right:max(64px,calc(env(safe-area-inset-right,0px) + 52px));display:flex;flex-direction:column;box-sizing:border-box;width:min(350px,calc(100% - 80px));max-height:min(620px,calc(100% - 144px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);box-shadow:0 8px 28px rgba(0,0,0,.12);font-size:12px;touch-action:auto;user-select:text}
+body[data-view=map] .canvas-relations-panel[hidden]{display:none}
+.canvas-relations-head,.canvas-relations-scope,.canvas-relation-row-head,.canvas-relations-footer{display:flex;align-items:center;gap:8px;min-width:0}
+.canvas-relations-head{flex:none;justify-content:space-between}
+.canvas-relations-heading{font-size:12px;font-weight:600}
+.canvas-relations-scope{flex:none;margin-top:6px;color:var(--muted)}
+.canvas-relations-scope>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.canvas-relations-filters{display:flex;flex:none;gap:3px;margin:8px 0;overflow-x:auto;scrollbar-width:thin}
+.canvas-relations-scope[hidden],.canvas-relations-filters[hidden]{display:none}
+.canvas-relation-action,.canvas-relation-filter{flex:none;border:0;border-radius:5px;padding:4px 6px;background:transparent;color:var(--muted);font-size:11px;line-height:1.5;white-space:nowrap;cursor:pointer}
+.canvas-relation-action:hover,.canvas-relation-filter:hover,.canvas-relation-filter[aria-pressed=true]{background:var(--soft);color:var(--text)}
+.canvas-relation-action:disabled{opacity:.35;cursor:default}
+.canvas-relations-rows{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.canvas-relation-row{padding:10px 1px;border-bottom:1px solid var(--line)}
+.canvas-relation-row:last-child{border-bottom:0}
+.canvas-relation-row-head{align-items:flex-start;margin-bottom:6px}
+.canvas-relation-row-head>strong{font-size:12px;font-weight:500;overflow-wrap:anywhere}
+.canvas-relation-kind{flex:none;padding:1px 4px;border-radius:4px;background:var(--soft);color:var(--muted);font-size:10px}
+.canvas-relation-endpoint{display:grid;grid-template-columns:14px minmax(0,1fr) auto;column-gap:4px;align-items:baseline;margin-top:6px}
+.canvas-relation-direction,.canvas-relation-location{color:var(--muted);font-size:10px}
+.canvas-relation-endpoint-link{min-width:0;border:0;background:transparent;padding:0;color:var(--text);font-size:12px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.canvas-relation-endpoint-link:hover{color:var(--accent);text-decoration:underline}
+.canvas-relation-endpoint-link:disabled{cursor:default;color:var(--muted)}
+.canvas-relation-path{grid-column:2 / -1;min-width:0;color:var(--muted);font-size:10px}
+.canvas-relation-path>summary{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.canvas-relation-path[open]>summary{color:var(--text)}
+.canvas-relation-path>p,.canvas-relation-note>p{margin:5px 0;max-height:140px;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere}
+.canvas-relation-path-warning{font-style:italic}
+.canvas-relation-note{margin:6px 0 0 18px;color:var(--muted);font-size:11px}
+.canvas-relation-note>summary{cursor:pointer}
+.canvas-relation-actions{display:flex;justify-content:flex-end;gap:4px;margin-top:4px}
+.canvas-relations-footer{flex:none;justify-content:space-between;padding-top:7px;border-top:1px solid var(--line);color:var(--muted);font-size:10px;font-variant-numeric:tabular-nums}
+.canvas-relations-empty{margin:18px 0;text-align:center;color:var(--muted)}
+.canvas-node-relation-count:focus-visible,.canvas-relation-action:focus-visible,.canvas-relation-filter:focus-visible,.canvas-relation-endpoint-link:focus-visible,.canvas-relation-path>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:560px){body[data-view=map] .canvas-relations-panel{right:max(56px,calc(env(safe-area-inset-right,0px) + 48px));width:calc(100% - 68px);padding:8px}.canvas-relation-filter{padding:4px;font-size:10px}}
+
+/* Native editors must not inherit the graph's touch-action suppression. */
+.canvas-viewport{touch-action:auto;overscroll-behavior:contain}
+.canvas-input-surface{position:absolute;inset:0;touch-action:none}
+.canvas-node.editing,.canvas-inline-editor,.canvas-inline-editor input,.canvas-inline-editor textarea{touch-action:auto;user-select:text}
+.canvas-inline-editor textarea{overscroll-behavior:contain}
+.canvas-edge-hit,.canvas-edge-label,.canvas-resize,.canvas-group-resize{touch-action:none}
+.canvas-group:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.canvas-viewport.touch-select .canvas-input-surface{cursor:crosshair}
+.canvas-select-mode[aria-pressed=true]{color:var(--accent);background:var(--soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.canvas-swatch:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(pointer:coarse){.canvas-resize,.canvas-group-resize{width:28px;height:28px;min-width:28px}.canvas-port::before{content:"";position:absolute;inset:-10px;border-radius:50%}}
