@@ -6711,3 +6711,59 @@ body[data-view=map] .canvas-draft-tray:not([open]){width:auto;max-width:calc(100
 .canvas-native-shape>.canvas-port[hidden]{display:none!important}
 
 .canvas-native-shape .canvas-shape-note-open{pointer-events:auto;padding:2px 5px;font-size:13px}
+
+/* Canvas: bounded document surfaces with controls outside the content. */
+body[data-view=map] .canvas-node:not(.canvas-native-shape){padding:12px;min-height:80px;border-radius:7px;box-shadow:0 2px 5px #00000009;gap:0;overflow:visible}
+body[data-view=map] .canvas-node:not(.canvas-native-shape)>.canvas-node-content{display:flex!important;flex:1 1 0;min-height:0;min-width:0;flex-direction:column;overflow:auto;overscroll-behavior:contain}
+body[data-view=map] .canvas-node:not(.canvas-native-shape)>.canvas-node-head{position:absolute;left:0;bottom:calc(100% + 6px);max-width:100%;padding:2px 5px;background:var(--bg);border-radius:4px;font-size:10px}
+body[data-view=map] .canvas-node-head[hidden]{display:none!important}
+.canvas-node-title{flex:none;margin:0 0 10px;font-size:15px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
+.canvas-node-placeholder{margin:0;color:var(--muted);font-size:13px}
+.canvas-markdown-preview{min-width:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;user-select:text;cursor:text;font-size:14px;line-height:1.65;overflow-wrap:anywhere;flex:1 1 auto}
+.canvas-markdown-preview>:first-child{margin-top:0}.canvas-markdown-preview>:last-child{margin-bottom:0}
+.canvas-markdown-preview p{white-space:pre-wrap;margin:0 0 10px}.canvas-markdown-preview h1{font-size:22px}.canvas-markdown-preview h2{font-size:19px}.canvas-markdown-preview h3{font-size:16px}
+.canvas-markdown-preview h1,.canvas-markdown-preview h2,.canvas-markdown-preview h3,.canvas-markdown-preview h4{line-height:1.4;margin:14px 0 8px}
+.canvas-markdown-preview ul,.canvas-markdown-preview ol{padding-left:22px;margin:8px 0}.canvas-markdown-preview pre{max-width:100%;overflow:auto;white-space:pre;user-select:text}.canvas-markdown-preview blockquote{margin:8px 0;padding-left:12px;border-left:2px solid var(--line)}
+.canvas-markdown-preview table{border-collapse:collapse;font-size:12px;display:block;overflow:auto}.canvas-markdown-preview td,.canvas-markdown-preview th{border:1px solid var(--line);padding:4px 7px}
+.canvas-markdown-preview img{max-width:100%;height:auto}.canvas-markdown-preview:focus-visible{outline:1px solid var(--accent);outline-offset:2px}
+.canvas-node:not(.canvas-native-shape) .canvas-note-reference{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;margin-top:6px;padding-top:6px}.canvas-note-reference .canvas-note-name{flex:none;font-size:11px;color:var(--muted);font-weight:400}.canvas-note-reference .canvas-note-open{flex:none}
+.canvas-text-editor>.canvas-inline-title[hidden]{display:none!important}.canvas-node:not(.canvas-native-shape) .canvas-inline-editor{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:auto}.canvas-node:not(.canvas-native-shape) .canvas-inline-note{flex:1 1 auto;min-height:60px;resize:none;font-size:14px;line-height:1.65;field-sizing:fixed}.canvas-inline-actions{flex:none}
+.canvas-node:not(.canvas-native-shape)>.canvas-resize{right:-5px;bottom:-5px;width:10px;height:10px;border:1px solid var(--accent);border-radius:2px;background:var(--bg);cursor:nwse-resize;opacity:0}
+.canvas-node.selected>.canvas-resize,.canvas-node:focus-within>.canvas-resize{opacity:1}.canvas-source-drag-handle{left:0;top:-8px;width:100%;height:12px;padding:0}
+body[data-view=map] .canvas-dock{left:max(12px,env(safe-area-inset-left,0px));transform:none;border-radius:8px;gap:2px;padding:4px}
+body[data-view=map] .canvas-dock .canvas-rail-btn{width:36px;height:36px;font-size:17px}
+body[data-view=map] .canvas-node-tools{padding:4px;gap:2px;border-radius:6px;box-shadow:0 2px 8px #0002}
+@media(max-width:560px){body[data-view=map] .canvas-dock{max-width:calc(100% - 84px)}body[data-view=map] .canvas-dock .canvas-rail-btn{width:32px;height:34px}.canvas-markdown-preview{font-size:14px}}
+body[data-view=map] .canvas-node::before{display:none}
+
+/* Label editors stay in viewport pixels while the canvas beneath them zooms. */
+.canvas-edge-editor{position:absolute;z-index:30;box-sizing:border-box;width:300px;max-width:calc(100% - 16px);max-height:calc(100% - 16px);overflow:auto;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);box-shadow:0 8px 30px #0002;touch-action:auto;user-select:text}
+.canvas-edge-editor>input[type=text]{box-sizing:border-box;width:100%;font:inherit;padding:7px 9px}
+.canvas-edge-label-presence{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px}
+.canvas-edge-label-presence[hidden],.canvas-edge-editor button[hidden],.canvas-edge-drafts[hidden]{display:none!important}
+.canvas-edge-label-status{font-size:12px;line-height:1.5;margin:8px 0;overflow-wrap:anywhere}
+.canvas-edge-label-status:empty{display:none}
+.canvas-edge-label-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.canvas-edge-label-actions button{font-size:12px;padding:5px 8px}
+.canvas-edge-drafts{position:absolute;z-index:20;right:66px;bottom:18px;max-width:min(240px,calc(100% - 88px));max-height:40%;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg);font-size:12px;touch-action:auto}
+.canvas-edge-drafts>button{display:block;width:100%;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Endpoint controls stay at screen-pixel size while the canvas zooms. */
+.canvas-reconnect-handles{position:absolute;inset:0;z-index:12;pointer-events:none}
+.canvas-reconnect-handle{position:absolute;transform:translate(-50%,-50%);width:28px;height:28px;padding:0;border:7px solid transparent;background:var(--bg);background-clip:padding-box;border-radius:50%;pointer-events:auto;touch-action:none;cursor:grab;box-shadow:none}
+.canvas-reconnect-handle::after{content:"";position:absolute;inset:0;border:2px solid var(--accent);border-radius:50%}
+.canvas-reconnect-handle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.canvas-reconnect-handle:active{cursor:grabbing}
+.canvas-reconnect-handles[hidden],.canvas-reconnect-handle[hidden],.canvas-reconnect-drafts[hidden],.canvas-reconnect-editor button[hidden]{display:none!important}
+.canvas-reconnect-editor{position:absolute;z-index:32;left:50%;top:16px;transform:translateX(-50%);width:300px;max-width:calc(100% - 32px);box-sizing:border-box;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);box-shadow:0 8px 30px #0002;touch-action:auto}
+.canvas-reconnect-editor>select{display:block;width:100%;margin-top:10px;font:inherit;padding:8px;box-sizing:border-box}
+.canvas-reconnect-editor .hint:empty{display:none}
+.canvas-reconnect-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.canvas-reconnect-drafts{position:absolute;left:12px;bottom:64px;z-index:29;max-width:calc(100% - 24px);max-height:40%;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px}
+.canvas-reconnect-drafts button{display:block;max-width:100%;text-align:left;overflow-wrap:anywhere}
+
+@media(pointer:coarse){.canvas-reconnect-handle{width:44px;height:44px;border-width:15px}}
+
+/* Keep connection picking usable when the world is zoomed out. */
+.canvas-edge-hit{vector-effect:non-scaling-stroke}
+@media(pointer:coarse){.canvas-edge-hit{stroke-width:24px}}

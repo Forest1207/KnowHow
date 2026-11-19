@@ -1,0 +1,347 @@
+{
+  "baseline_sha256": "398b2f96548a1ec3655731e2932e7fd7d4df73cc3d6cfcbdb989030761ae6bb7",
+  "rounds": [
+    {
+      "round": 1,
+      "recorded_at_utc": "2026-11-13T12:07:30.458491+00:00",
+      "build_exit_code": 0,
+      "build_log": "knowhow-six-rounds-20261113-build-01.log",
+      "source_archive": "knowhow-six-rounds-20261113-stage-01-source.tar.gz",
+      "source_archive_sha256": "1f636230beaa4fe87b7845f764c2f9602bd92f7433a2a902cead44b5d81f4211",
+      "source_archive_bytes": 3390459,
+      "source_file_count": 375,
+      "generated_app": "app.5ad4840e02760557.js",
+      "patches": {
+        "canvas": "594bc5b9c35db2922d013dc66eef732c91f0cb009a222f930f82b0c0f08e8bd7",
+        "notes": "76c027806adb7f66538096382a061beae74d847a3e0c6d579e3905d4f4bf9bc0",
+        "search": "eb603c2cb117c2cae71565f1969898d4b6cf26b64b469dcbde3688bed2491453",
+        "reliability": "2e36914cc54c5a7af3aeb33936042700312f8e1eea2e3e64cb791bc25f0ee441"
+      },
+      "modified_from_frozen": [
+        "lib/request-body.mjs",
+        "lib/research-search.mjs",
+        "lib/ui.ts",
+        "public/app.js",
+        "ui/app.js"
+      ],
+      "added_from_frozen": [
+        "docs/six-rounds-canvas.md",
+        "docs/six-rounds-reliability.md",
+        "docs/six-rounds-search.md",
+        "public/app.5ad4840e02760557.js"
+      ],
+      "deleted_from_frozen": [
+        "public/app.50839fc50a32e6dc.js"
+      ],
+      "hashes": {
+        "lib/request-body.mjs": "a2e58a81de719a9096676bb76d9f53e351b0c0ec082247bbe7262ffa920a093e",
+        "lib/research-search.mjs": "55c3b4b8ee2018c8b8f196c3a2e9494cc412a13ce79cb272352cae4e82f9895f",
+        "lib/ui.ts": "42b78ded1b41ae886a591e8f28b33fe0900104bf7c627a24380b725087a7cb99",
+        "ui/app.js": "07685600b6bf1e721ee70e6a15021226b8264b8e828822c3d93871f81ecc3b4a",
+        "ui/style.css": "cfaba7d49736034c8b8f84abbe9bdeae72c92e5d6f4dcbe6b6369c67b2a0e562"
+      },
+      "archive_bytes_verified": true,
+      "tests_run": false,
+      "browser_run": false,
+      "published": false
+    },
+    {
+      "round": 2,
+      "recorded_at_utc": "2026-11-13T12:07:56.098050+00:00",
+      "build_exit_code": 0,
+      "build_log": "knowhow-six-rounds-20261113-build-02.log",
+      "source_archive": "knowhow-six-rounds-20261113-stage-02-source.tar.gz",
+      "source_archive_sha256": "cad3755aedbcd6941c10988506e32b176e7753afe99a333da4a9e3714aced84f",
+      "source_archive_bytes": 3392269,
+      "source_file_count": 375,
+      "generated_app": "app.c20cbe9d60f01ba2.js",
+      "patches": {
+        "canvas": "2a9b22dfaf13e0ac46b5831eefa38c7a5c681d504e19a1c43615c64bbeb34de1",
+        "notes": "c6611d320bacb04233d74b52cea077907d660be3fa970f95d96afbd8794ff204",
+        "search": "151265e41761eba22b52a4073d7a68096d323f3e138006e75c7b5915209c9857",
+        "reliability": "9b401c7e19071b21ac425290c06728d57272398b3a81a89363a64c0cb065c633"
+      },
+      "modified_from_frozen": [
+        "lib/request-body.mjs",
+        "lib/research-search.mjs",
+        "lib/ui.ts",
+        "public/app.js",
+        "ui/app.js"
+      ],
+      "added_from_frozen": [
+        "docs/six-rounds-canvas.md",
+        "docs/six-rounds-reliability.md",
+        "docs/six-rounds-search.md",
+        "public/app.c20cbe9d60f01ba2.js"
+      ],
+      "deleted_from_frozen": [
+        "public/app.50839fc50a32e6dc.js"
+      ],
+      "hashes": {
+        "lib/request-body.mjs": "d98a236198d98ed843bcac0183bbfb03a0449e3fea1de3ef6847f9ea78f21bee",
+        "lib/research-search.mjs": "4388a5c59744aadff1116d4cd0b32ce3125c742d30f4e3b33fedd7ee06b3a80d",
+        "lib/ui.ts": "873de2ecfd810ad264c656998ea3bea0275e409ab750bea617df7746c7c19043",
+        "ui/app.js": "23244cce417d143ed1badabc2f4cbc14fdf77880eb84efd44f707fbc26d83d2b",
+        "ui/style.css": "cfaba7d49736034c8b8f84abbe9bdeae72c92e5d6f4dcbe6b6369c67b2a0e562"
+      },
+      "archive_bytes_verified": true,
+      "tests_run": false,
+      "browser_run": false,
+      "published": false
+    },
+    {
+      "round": 3,
+      "recorded_at_utc": "2026-11-13T12:08:04.706157+00:00",
+      "build_exit_code": 0,
+      "build_log": "knowhow-six-rounds-20261113-build-03.log",
+      "source_archive": "knowhow-six-rounds-20261113-stage-03-source.tar.gz",
+      "source_archive_sha256": "7e351221548d943eb1786b1c6c3fe5467940521bc15888adb82e57e6b0efe844",
+      "source_archive_bytes": 3393932,
+      "source_file_count": 375,
+      "generated_app": "app.874b6b1d4bc69b4d.js",
+      "patches": {
+        "canvas": "4c5fcc6cdacfbfc86236165f2d429490f9ab1103f2685f071b2d5d0051846d1e",
+        "notes": "4ab28d73936822dfb42812a5a84c510800aabd9547e7c9a937e3c0b73e565b14",
+        "search": "dadf37ad2511072e98e32fa5b72d64f2c479f5f3d79250923d3f09c5a5abcc31",
+        "reliability": "c007520aaea3206ce98ce75d9c878cad6d9a06a898782fd24fdd34f31b1f5b46"
+      },
+      "modified_from_frozen": [
+        "lib/request-body.mjs",
+        "lib/research-identity.mjs",
+        "lib/research-search.mjs",
+        "lib/response-lifecycle.mjs",
+        "lib/ui.ts",
+        "public/app.js",
+        "public/style.css",
+        "ui/app.js",
+        "ui/style.css"
+      ],
+      "added_from_frozen": [
+        "docs/six-rounds-canvas.md",
+        "docs/six-rounds-reliability.md",
+        "docs/six-rounds-search.md",
+        "public/app.874b6b1d4bc69b4d.js"
+      ],
+      "deleted_from_frozen": [
+        "public/app.50839fc50a32e6dc.js"
+      ],
+      "hashes": {
+        "lib/request-body.mjs": "d98a236198d98ed843bcac0183bbfb03a0449e3fea1de3ef6847f9ea78f21bee",
+        "lib/research-identity.mjs": "43540ca8d594c65103b6d4445b4e91fcfb828ebf768c53afb7b1d251d4e7ab0c",
+        "lib/research-search.mjs": "4388a5c59744aadff1116d4cd0b32ce3125c742d30f4e3b33fedd7ee06b3a80d",
+        "lib/response-lifecycle.mjs": "8f2392ef9fc509f7f7980c8a9a95d51b449941f34c134e56b84debb151776efd",
+        "lib/ui.ts": "1759d67cdb839405b4765e89506eed5eb1900a0d82e5efe0b5f257b8024e35ad",
+        "ui/app.js": "35a464d84ff947a3f6f70749bcfae4cdbca707c507e24627d8d8537bb405ea96",
+        "ui/style.css": "ee80f01f45804e2bf10d3344785698b31892615bf7a0da633ed514cf00117fb4"
+      },
+      "archive_bytes_verified": true,
+      "tests_run": false,
+      "browser_run": false,
+      "published": false
+    },
+    {
+      "round": 4,
+      "recorded_at_utc": "2026-11-13T12:11:39.342606+00:00",
+      "build_exit_code": 0,
+      "build_log": "knowhow-six-rounds-20261113-build-04.log",
+      "source_archive": "knowhow-six-rounds-20261113-stage-04-source.tar.gz",
+      "source_archive_sha256": "4361eb8f81a7c4c1e6ca62960affa77e19e6d0b6fa27e8bb239aaf51fae8f620",
+      "source_archive_bytes": 3395883,
+      "source_file_count": 375,
+      "generated_app": "app.9d59131b53961a7c.js",
+      "patches": {
+        "canvas": "21672651cf2b7fd2edbf56b7a7d3f8b54d9d709dc4529ba4b38f0f379ab265e0",
+        "notes": "47a3043e54a5e1cbecc6bbb521f3069149901c60104f91b25988d9e71817a04d",
+        "search": "b01c6088b91acf2264a05f438942999f7e8f0ec78de2960d4b5253f9bfc0917f",
+        "reliability": "45d737bff21bb7fd85f21404e583d626e837e0ebb00ea1e6feaf50099fd9b951"
+      },
+      "modified_from_frozen": [
+        "lib/request-body.mjs",
+        "lib/research-identity.mjs",
+        "lib/research-search.mjs",
+        "lib/response-lifecycle.mjs",
+        "lib/ui.ts",
+        "lib/workspace-operations.mjs",
+        "public/app.js",
+        "public/style.css",
+        "ui/app.js",
+        "ui/style.css"
+      ],
+      "added_from_frozen": [
+        "docs/six-rounds-canvas.md",
+        "docs/six-rounds-reliability.md",
+        "docs/six-rounds-search.md",
+        "public/app.9d59131b53961a7c.js"
+      ],
+      "deleted_from_frozen": [
+        "public/app.50839fc50a32e6dc.js"
+      ],
+      "hashes": {
+        "lib/request-body.mjs": "d98a236198d98ed843bcac0183bbfb03a0449e3fea1de3ef6847f9ea78f21bee",
+        "lib/research-identity.mjs": "43540ca8d594c65103b6d4445b4e91fcfb828ebf768c53afb7b1d251d4e7ab0c",
+        "lib/research-search.mjs": "f015ead851d77405f5cf4d7d3a80594b9724d3d9e70b349c423b712ccf4f67f5",
+        "lib/response-lifecycle.mjs": "8f2392ef9fc509f7f7980c8a9a95d51b449941f34c134e56b84debb151776efd",
+        "lib/ui.ts": "d883bb6f73b3a59a5dcbeae2a9cdc0c22c76f543f9535595a3c397911f3147b3",
+        "lib/workspace-operations.mjs": "c5adad66de70dce7947bb96933316f44e1b0dc1e51d211ef4012561bfd9c1799",
+        "ui/app.js": "765b110e6daf105b9cd8873e1c4ba660726e0c88da49e3619d3ecf51b58cd69f",
+        "ui/style.css": "ee80f01f45804e2bf10d3344785698b31892615bf7a0da633ed514cf00117fb4"
+      },
+      "archive_bytes_verified": true,
+      "tests_run": false,
+      "browser_run": false,
+      "published": false
+    },
+    {
+      "round": 5,
+      "recorded_at_utc": "2026-11-13T12:12:01.314155+00:00",
+      "build_exit_code": 0,
+      "build_log": "knowhow-six-rounds-20261113-build-05.log",
+      "source_archive": "knowhow-six-rounds-20261113-stage-05-source.tar.gz",
+      "source_archive_sha256": "e59801235126c9cb729db70b505b1f32cea135ebcdcc479ca17e5e8066a1589e",
+      "source_archive_bytes": 3399205,
+      "source_file_count": 375,
+      "generated_app": "app.6b3794de045392bb.js",
+      "patches": {
+        "canvas": "4751a989ab2a3b3f49f99b6a2688cbb4a5bc3e016428034ac200a82a28febdd4",
+        "notes": "f93cf95103f957d117e0b524b067bffbde1b8cc482780c0ed97b4350cb24f0cd",
+        "search": "a39d05edd608909a0e655399ce1a77cad1c943f6c398d7efadb7be32e1e31165",
+        "reliability": "ea0b799f6dd27f7f19a618b0b50464fa51fa5bb9b2e5871902ea4bc8c508add7"
+      },
+      "modified_from_frozen": [
+        "lib/request-body.mjs",
+        "lib/research-followups.mjs",
+        "lib/research-identity.mjs",
+        "lib/research-search.mjs",
+        "lib/response-lifecycle.mjs",
+        "lib/ui.ts",
+        "lib/workspace-operations.mjs",
+        "public/app.js",
+        "public/style.css",
+        "ui/app.js",
+        "ui/style.css"
+      ],
+      "added_from_frozen": [
+        "docs/six-rounds-canvas.md",
+        "docs/six-rounds-reliability.md",
+        "docs/six-rounds-search.md",
+        "public/app.6b3794de045392bb.js"
+      ],
+      "deleted_from_frozen": [
+        "public/app.50839fc50a32e6dc.js"
+      ],
+      "hashes": {
+        "lib/request-body.mjs": "d98a236198d98ed843bcac0183bbfb03a0449e3fea1de3ef6847f9ea78f21bee",
+        "lib/research-followups.mjs": "a046dbccef95b103749cb0f3bae5cd6e4d0ab003be49d0265df49fc5f26fc8ef",
+        "lib/research-identity.mjs": "43540ca8d594c65103b6d4445b4e91fcfb828ebf768c53afb7b1d251d4e7ab0c",
+        "lib/research-search.mjs": "f015ead851d77405f5cf4d7d3a80594b9724d3d9e70b349c423b712ccf4f67f5",
+        "lib/response-lifecycle.mjs": "8f2392ef9fc509f7f7980c8a9a95d51b449941f34c134e56b84debb151776efd",
+        "lib/ui.ts": "049280978f34c6bf0d877766532a7ad148f28929543849e06399062b4ed11bfd",
+        "lib/workspace-operations.mjs": "4d4796a67556e9b1027fa70c1795c9b947dded26836f497a19a3198705e44b8f",
+        "ui/app.js": "695b5aad6f26782f7cef1f217c1584a7e06d54a4e4cf440e4904f77f386388ae",
+        "ui/style.css": "ee80f01f45804e2bf10d3344785698b31892615bf7a0da633ed514cf00117fb4"
+      },
+      "archive_bytes_verified": true,
+      "tests_run": false,
+      "browser_run": false,
+      "published": false
+    },
+    {
+      "round": 6,
+      "recorded_at_utc": "2026-11-13T12:12:20.797195+00:00",
+      "build_exit_code": 0,
+      "build_log": "knowhow-six-rounds-20261113-build-06.log",
+      "source_archive": "knowhow-six-rounds-20261113-stage-06-source.tar.gz",
+      "source_archive_sha256": "fb9fe5650b05a314edd07b2525fc1e8bdf73b6a1cd5ad2a6eb762c90c3185603",
+      "source_archive_bytes": 3401182,
+      "source_file_count": 375,
+      "generated_app": "app.3cbc98fef33b58a2.js",
+      "patches": {
+        "canvas": "15fd51d1b73c7b4183e7bfb0bdb0c3ab624087af10c3811ea2d010b5fa501d41",
+        "notes": "fb49ab81f4755cbcf73f04f7935821749634430ac75a076517bcfd693ce24ef8",
+        "search": "ba338d3740f91b3d395bf23c0957f49c9cf0e2fc13b4257d073c64dc1cc7443b",
+        "reliability": "dc743f094a6a6d47c8a32ab4922ea8f5a7286369f4cba2a12e0002443b1f4a4d"
+      },
+      "modified_from_frozen": [
+        "lib/request-body.mjs",
+        "lib/research-dialogue.mjs",
+        "lib/research-followups.mjs",
+        "lib/research-identity.mjs",
+        "lib/research-runtime.mjs",
+        "lib/research-search.mjs",
+        "lib/response-lifecycle.mjs",
+        "lib/ui.ts",
+        "lib/workspace-operations.mjs",
+        "public/app.js",
+        "public/style.css",
+        "ui/app.js",
+        "ui/style.css"
+      ],
+      "added_from_frozen": [
+        "docs/six-rounds-canvas.md",
+        "docs/six-rounds-reliability.md",
+        "docs/six-rounds-search.md",
+        "public/app.3cbc98fef33b58a2.js"
+      ],
+      "deleted_from_frozen": [
+        "public/app.50839fc50a32e6dc.js"
+      ],
+      "hashes": {
+        "lib/request-body.mjs": "d98a236198d98ed843bcac0183bbfb03a0449e3fea1de3ef6847f9ea78f21bee",
+        "lib/research-dialogue.mjs": "b4f0b9c7d3e0295cf970eaf15abceca14ed5eb0559816cecfefd83d80d0cdf7c",
+        "lib/research-followups.mjs": "a046dbccef95b103749cb0f3bae5cd6e4d0ab003be49d0265df49fc5f26fc8ef",
+        "lib/research-identity.mjs": "43540ca8d594c65103b6d4445b4e91fcfb828ebf768c53afb7b1d251d4e7ab0c",
+        "lib/research-runtime.mjs": "6715e723b7d51bd1636762507aaf8266b8a1b4a27007947a0ab6e9b0f73e19bf",
+        "lib/research-search.mjs": "f015ead851d77405f5cf4d7d3a80594b9724d3d9e70b349c423b712ccf4f67f5",
+        "lib/response-lifecycle.mjs": "8f2392ef9fc509f7f7980c8a9a95d51b449941f34c134e56b84debb151776efd",
+        "lib/ui.ts": "2e956efd0c67afc9ca0d8770cc9825ce61da84a7a6b52bd9c4596ee1abfecada",
+        "lib/workspace-operations.mjs": "4d4796a67556e9b1027fa70c1795c9b947dded26836f497a19a3198705e44b8f",
+        "ui/app.js": "e41d8fcf370868f37853b347b58f07cae2aa4089d70358b2f15cb07d9f90953e",
+        "ui/style.css": "ee80f01f45804e2bf10d3344785698b31892615bf7a0da633ed514cf00117fb4"
+      },
+      "archive_bytes_verified": true,
+      "tests_run": false,
+      "browser_run": false,
+      "published": false
+    }
+  ],
+  "corrections": [
+    {
+      "applied_in_round": 4,
+      "direction": "search",
+      "patch": "round-04-correction.patch",
+      "sha256": "de4d48bd8ba3881b4cca9e365550421de2e1969cb2b8f1d4d707d271278dac3f",
+      "reason": "Decode source metadata once; leave user query text unchanged."
+    },
+    {
+      "applied_in_round": 6,
+      "direction": "notes",
+      "patch": "correction.patch",
+      "sha256": "ee68ecd8961cdfc2f4881b69254d80028e6b64fd587db2bebe4cbf3cf1a8b082",
+      "reason": "Scope outline cache to note ID; calculate cursor from actual closing fence; preserve copied Markdown body."
+    }
+  ],
+  "intermediate_review_findings": [
+    {
+      "introduced_in_round": 2,
+      "resolved_in_round": 4,
+      "direction": "notes",
+      "finding": "Composition-time block changes could shift the editor index; structure-changing entry points now return before mutation."
+    },
+    {
+      "introduced_in_round": 5,
+      "resolved_in_round": 6,
+      "direction": "notes",
+      "finding": "Identical heading structure could reuse a callback bound to the previous note ID; ID is now in the outline cache signature."
+    },
+    {
+      "introduced_in_round": 6,
+      "resolved_in_round": 6,
+      "direction": "notes",
+      "finding": "Long fence conversion used fixed cursor subtraction; the final correction uses the actual marker length."
+    }
+  ],
+  "runtime_validation": "not_run_per_user_instruction",
+  "source_sync": "not_performed",
+  "research_storage_configuration": "unchanged",
+  "baseline_preserved": true
+}
