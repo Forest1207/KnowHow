@@ -6767,3 +6767,49 @@ body[data-view=map] .canvas-node::before{display:none}
 /* Keep connection picking usable when the world is zoomed out. */
 .canvas-edge-hit{vector-effect:non-scaling-stroke}
 @media(pointer:coarse){.canvas-edge-hit{stroke-width:24px}}
+
+/* Canvas workspace polish: scoped to the graph, with existing geometry intact. */
+body[data-view=map] .canvas-viewport{background-color:var(--bg);background-image:radial-gradient(circle at 1px 1px,color-mix(in srgb,var(--muted) 20%,transparent) 1px,transparent 0)}
+body[data-view=map] :is(.canvas-topbar,.canvas-rail,.canvas-dock,.canvas-node-tools){border-color:color-mix(in srgb,var(--line) 80%,transparent);border-radius:12px;box-shadow:0 2px 6px #00000006,0 8px 24px #0000000a;background:var(--bg)}
+body[data-view=map] .canvas-topbar{padding:5px;gap:3px}
+body[data-view=map] .canvas-topbar :is(.canvas-sidebar-toggle,.canvas-icon-btn){width:34px;height:34px;border-radius:8px}
+body[data-view=map] .canvas-crumbs :is(.canvas-crumb-current,.canvas-crumb-root){font-size:14px;line-height:1.4}
+body[data-view=map] .canvas-zoom-status{min-height:34px;min-width:48px;padding:4px 7px;font-size:14px;border-radius:8px;color:var(--ink)}
+body[data-view=map] .canvas-selection-status{font-size:12px}
+body[data-view=map] .canvas-rail{gap:2px;padding:5px;scrollbar-width:thin}
+body[data-view=map] .canvas-rail-btn{width:34px;height:34px;color:var(--ink);border-radius:8px}
+body[data-view=map] .canvas-rail-separator{height:1px;min-height:1px;flex:none;background:var(--line);margin:3px 5px}
+body[data-view=map] .canvas-dock{gap:4px;padding:6px}
+body[data-view=map] .canvas-dock .canvas-rail-btn{width:38px;height:38px;font-size:18px}
+body[data-view=map] :is(.canvas-rail-btn,.canvas-icon-btn,.canvas-zoom-status,.canvas-tool-btn):hover:not(:disabled){background:var(--soft);color:var(--ink)}
+body[data-view=map] :is(.canvas-rail-btn,.canvas-icon-btn)[aria-pressed=true],body[data-view=map] .canvas-relations-toggle[aria-expanded=true]{background:color-mix(in srgb,var(--accent) 13%,var(--bg));color:var(--accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 22%,transparent)}
+body[data-view=map] :is(.canvas-topbar,.canvas-rail,.canvas-dock,.canvas-node-tools) button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+body[data-view=map] .canvas-node:not(.canvas-native-shape){border-radius:12px;box-shadow:0 2px 6px #00000006,0 6px 20px #00000008}
+body[data-view=map] .canvas-node.selected:not(.canvas-native-shape){box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent),0 6px 22px #00000012}
+body[data-view=map] .canvas-node-note{font-size:14px;line-height:1.6}
+body[data-view=map] .canvas-minimap{border-radius:10px;border:1px solid var(--line);box-shadow:0 4px 16px #0000000a;background:var(--bg);overflow:hidden}
+body[data-view=map] .canvas-empty-overlay{padding:24px 28px;border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 32px #00000008}
+body[data-view=map] .canvas-empty-overlay p{font-size:16px;margin:0 0 16px}
+body[data-view=map] .canvas-context-item{font-size:14px;line-height:1.4;padding:8px 10px}
+body[data-view=map] .canvas-context-menu{border-radius:12px;padding:5px;box-shadow:0 8px 32px #00000018}
+@media(max-width:560px){
+ body[data-view=map] .canvas-topbar{padding:4px;gap:1px;max-width:calc(100% - 78px)}
+ body[data-view=map] .canvas-topbar :is(.canvas-sidebar-toggle,.canvas-icon-btn){width:28px;height:34px}
+ body[data-view=map] .canvas-crumbs{max-width:64px}
+ body[data-view=map] .canvas-zoom-status{min-width:44px;padding:4px;font-size:13px}
+ body[data-view=map] .canvas-dock{max-width:calc(100% - 84px);gap:2px}
+}
+@media(pointer:coarse){
+ body[data-view=map] .canvas-rail-btn,body[data-view=map] .canvas-dock .canvas-rail-btn{width:44px;height:44px}
+ body[data-view=map] .canvas-tool-btn{width:40px;height:40px}
+ body[data-view=map] .canvas-context-item{min-height:44px}
+}
+
+/* A stable drag target outside selectable Markdown, plus a generous resize hit box. */
+body[data-view=map] .canvas-drag-grip{position:absolute;z-index:3;left:27%;top:-18px;transform:translateX(-50%);display:grid;place-items:center;width:34px;height:20px;border:1px solid var(--line);border-radius:7px;color:var(--ink);background:var(--bg);font-size:16px;line-height:1;cursor:grab;touch-action:none;user-select:none;pointer-events:auto}
+body[data-view=map] .canvas-drag-grip:active{cursor:grabbing}
+body[data-view=map] .canvas-node.editing>.canvas-drag-grip{display:none}
+body[data-view=map] .canvas-node>.canvas-resize{width:24px;height:24px;right:-9px;bottom:-9px;border:0;border-radius:0;background:transparent;box-shadow:none;opacity:0}
+body[data-view=map] .canvas-node>.canvas-resize::after{content:"";position:absolute;right:5px;bottom:5px;width:10px;height:10px;border:1.5px solid var(--accent);border-radius:3px;background:var(--bg)}
+body[data-view=map] .canvas-node:hover>.canvas-resize,body[data-view=map] .canvas-node.selected>.canvas-resize,body[data-view=map] .canvas-node:focus-within>.canvas-resize{opacity:1}
+@media(pointer:coarse){body[data-view=map] .canvas-drag-grip{width:44px;height:28px;top:-25px}body[data-view=map] .canvas-node>.canvas-resize{width:36px;height:36px;right:-12px;bottom:-12px}}
