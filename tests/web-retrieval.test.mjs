@@ -64,3 +64,42 @@ test('failed retrieval does not echo a premise as fact or invoke unsourced synth
  }});
  assert.equal(calls,1);assert.match(result.turn.answer.text,/没能.*核实/);
 });
+
+const call=(id,name,args)=>({id,type:'function',function:{name,arguments:JSON.stringify(args)}});
+test('one response with parallel web calls keeps a single synthesis and deduplicates query terms',async()=>{
+ let searches=0,modelCalls=0;
+ const result=await runDialogue({db:database(),owner:'u',input:input(),runSearch:()=>assert.fail('wrong search channel'),
+  runWeb:async(query,context)=>{searches++;assert.equal(query,'Riemann hypothesis');assert.deepEqual(context.additionalQueries,['Lean Mathlib verification','Clay Mathematics Institute Riemann']);return {rows:sources,sources:[]}},
+  callModel:async (messages,_,opt)=>{modelCalls++;if(opt.synthesis){
+   const replay=messages.find(x=>x.role==='assistant');
+   assert.deepEqual(replay.tool_calls.map(x=>x.id),['web-1']);
+   assert.equal(messages.find(x=>x.role==='tool').tool_call_id,'web-1');
+   return {model:'test',result:'Lean 已核验 [2]，Clay 列为 Active [1]。'};
+  }
+  return {model:'test',toolCalls:[
+   call('paper-first','search_publications',{question:'Riemann hypothesis',concepts:[]}),
+   call('web-1','search_web',{query:'Riemann hypothesis'}),
+   call('web-2','search_web',{query:'RIEMANN HYPOTHESIS'}),
+   call('web-3','search_web',{query:'Lean Mathlib verification'}),
+   call('web-4','search_web',{query:'Clay Mathematics Institute Riemann'}),
+   call('web-5','search_web',{query:'Unused fourth query'})
+  ]};}
+ });
+ assert.equal(searches,1);assert.equal(modelCalls,2);
+ assert.equal(result.turn.status,'complete');assert.equal(result.turn.answer.citations.length,2);
+});
+test('bounded web fan-out shares direct authorities and merges per-provider statuses',async()=>{
+ const launched=[];
+ const result=await runWebRetrieval({},'Riemann hypothesis',{question,additionalQueries:['Riemann Hypothesis','Lean verification','not sent'],fetcher:async(url)=>{
+  url=String(url);launched.push(url);
+  if(url.includes('claymath'))return new Response(htmlClay);
+  if(url.includes('leanprover'))return new Response(htmlLean);
+  if(url.includes('verification'))return new Response('',{status:503});
+  return new Response(xml);
+ }});
+ assert.equal(launched.length,4);
+ assert.equal(launched.filter(x=>x.includes('claymath')).length,1);
+ assert.equal(launched.filter(x=>x.includes('leanprover')).length,1);
+ assert.equal(result.sources.find(x=>x.source.includes('Google')).status,'partial');
+ assert.equal(result.rows.length,3);
+});
