@@ -1,19 +1,27 @@
+import './prepare-papergraph-runtime.mjs';
+import './sync-papergraph.mjs';
+import './sync-papergraph-viewer.mjs';
 import {readFile,writeFile,copyFile,mkdir,cp,readdir,unlink} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 const source='ui/';
 // Hash the shared dependency first so any geometry change also versions app.js.
 const shapes=await readFile('lib/canvas-shapes.mjs');
 const shapesAsset='canvas-shapes.'+createHash('sha256').update(shapes).digest('hex').slice(0,16)+'.mjs';
+const geometry=await readFile('lib/canvas-geometry.mjs');
+const geometryAsset='canvas-geometry.'+createHash('sha256').update(geometry).digest('hex').slice(0,16)+'.mjs';
 const appSource=await readFile(source+'app.js','utf8');
-if(!appSource.includes("import('./canvas-shapes.mjs')"))throw new Error('Missing shared canvas shapes import');
+if(!appSource.includes("import('./canvas-shapes.mjs')")||!appSource.includes("import('./canvas-geometry.mjs')"))throw new Error('Missing shared canvas shapes import');
 const readerPreview=await readFile(source+'attachment-preview.mjs');
 const readerVersion=createHash('sha256').update(readerPreview).digest('hex').slice(0,16);
-const app=appSource.replace("import('./canvas-shapes.mjs')","import('./"+shapesAsset+"')").replaceAll("import('/attachment-preview.mjs')","import('/attachment-preview.mjs?v="+readerVersion+"')");
+const motionVersion=createHash('sha256').update(await readFile('public/page-motion.mjs')).digest('hex').slice(0,16);
+const app=appSource.replace("import('/page-motion.mjs')","import('/page-motion.mjs?v="+motionVersion+"')").replace("import('./canvas-shapes.mjs')","import('./"+shapesAsset+"')").replace("import('./canvas-geometry.mjs')","import('./"+geometryAsset+"')").replaceAll("import('/attachment-preview.mjs')","import('/attachment-preview.mjs?v="+readerVersion+"')");
 const appAsset='app.'+createHash('sha256').update(app).digest('hex').slice(0,16)+'.js';
 await mkdir('public',{recursive:true});
 await writeFile('public/'+appAsset,app);
 await writeFile('public/'+shapesAsset,shapes);
 await writeFile('public/canvas-shapes.mjs',shapes);
+await writeFile('public/'+geometryAsset,geometry);
+await writeFile('public/canvas-geometry.mjs',geometry);
 const template=await readFile(source+'index.html','utf8');
 if(!template.includes('<script src="app.js"></script>'))throw new Error('Missing app.js template reference');
 const version=async file=>'?v='+createHash('sha256').update(await readFile(source+file)).digest('hex').slice(0,8);
@@ -31,9 +39,13 @@ await mkdir('public/pdfjs',{recursive:true});
 for(const file of ['pdf.mjs','pdf.worker.mjs'])await copyFile('node_modules/pdfjs-dist/build/'+file,'public/pdfjs/'+file);
 for(const folder of ['cmaps','standard_fonts'])await cp('node_modules/pdfjs-dist/'+folder,'public/pdfjs/'+folder,{recursive:true});
 await copyFile('node_modules/pdfjs-dist/LICENSE','public/pdfjs/LICENSE');
+await mkdir('public/pdfjs/decoders',{recursive:true});
+for(const file of ['openjpeg_nowasm_fallback.js','jbig2_nowasm_fallback.js','LICENSE_OPENJPEG','LICENSE_PDFJS_OPENJPEG','LICENSE_JBIG2','LICENSE_PDFJS_JBIG2'])await copyFile('node_modules/pdfjs-dist/wasm/'+file,'public/pdfjs/decoders/'+file);
 
 await writeFile('lib/home-ui.ts','export const homeHtml = '+JSON.stringify(await readFile('ui/home.html','utf8'))+';\n');
 
 for(const file of await readdir('public'))if(/^app\.[a-f0-9]{16}\.js$/.test(file)&&file!==appAsset)await unlink('public/'+file);
 
 for(const file of await readdir('public'))if(/^canvas-shapes\.[a-f0-9]{16}\.mjs$/.test(file)&&file!==shapesAsset)await unlink('public/'+file);
+
+for(const file of await readdir('public'))if(/^canvas-geometry\.[a-f0-9]{16}\.mjs$/.test(file)&&file!==geometryAsset)await unlink('public/'+file);

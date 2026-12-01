@@ -6813,3 +6813,38 @@ body[data-view=map] .canvas-node>.canvas-resize{width:24px;height:24px;right:-9p
 body[data-view=map] .canvas-node>.canvas-resize::after{content:"";position:absolute;right:5px;bottom:5px;width:10px;height:10px;border:1.5px solid var(--accent);border-radius:3px;background:var(--bg)}
 body[data-view=map] .canvas-node:hover>.canvas-resize,body[data-view=map] .canvas-node.selected>.canvas-resize,body[data-view=map] .canvas-node:focus-within>.canvas-resize{opacity:1}
 @media(pointer:coarse){body[data-view=map] .canvas-drag-grip{width:44px;height:28px;top:-25px}body[data-view=map] .canvas-node>.canvas-resize{width:36px;height:36px;right:-12px;bottom:-12px}}
+
+/* Each root board is a file; nested boards retain their own view and geometry. */
+.canvas-file-list-heading{display:flex;align-items:center;justify-content:space-between;margin:14px 7px 4px;color:var(--text);font-weight:600;font-size:13px}
+.canvas-file-create{display:grid;place-items:center;width:28px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font-size:17px}
+.canvas-file-create:hover,.canvas-file-open:hover{border-color:var(--accent)}
+.canvas-file-list{display:grid;gap:2px;min-width:0}
+.canvas-file-list button{display:flex;align-items:center;min-width:0;width:100%;min-height:32px;padding:4px 7px;gap:8px;border-radius:6px;text-align:left;background:transparent;color:var(--text)}
+.canvas-file-list button[aria-current=true]{background:color-mix(in srgb,var(--accent) 12%,var(--bg));font-weight:650}
+.canvas-file-list .row-label,.canvas-file-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.canvas-file-list .row-icon{flex:none;width:16px;height:16px}
+.canvas-file-open{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;min-height:44px;width:100%;padding:8px 10px;gap:9px;text-align:left;color:var(--text)}
+.canvas-file-title{font-size:14px;font-weight:650}
+.canvas-node[data-kind=canvas]:not(.editing)::before{content:none}
+.canvas-node .canvas-file-open{background:var(--bg)}
+.canvas-file-open .canvas-file-mark{font-size:18px}
+.canvas-file-list-heading>span{white-space:nowrap;flex:none}
+.sidebar nav .canvas-file-list-heading>.canvas-file-create{width:28px;flex:0 0 28px;padding:0;display:grid;place-items:center}
+
+/* Motion is enabled only during explicit page/file navigation, never during edits. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-kn-page-motion] #content { view-transition-name: kh-page; }
+  :root[data-kn-page-motion] #modeSwitch .rail-button.active { view-transition-name: kh-mode; }
+  ::view-transition { pointer-events:none; }
+  ::view-transition-group(*) { animation-duration:235ms; animation-timing-function:cubic-bezier(.2,.74,.26,1); }
+  ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation:none; }
+  ::view-transition-new(root) { opacity:1; }
+  ::view-transition-old(root) { opacity:0; }
+  ::view-transition-old(kh-page) { animation:kh-page-exit 155ms cubic-bezier(.2,.74,.26,1) both; mix-blend-mode:normal; }
+  ::view-transition-new(kh-page) { animation:kh-page-enter 235ms cubic-bezier(.2,.74,.26,1) both; mix-blend-mode:normal; }
+  @keyframes kh-page-exit { to { opacity:0; transform:translate3d(-10px,0,0); } }
+  @keyframes kh-page-enter { from { opacity:0; transform:translate3d(16px,0,0); } to { opacity:1; transform:none; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation:none!important; }
+}

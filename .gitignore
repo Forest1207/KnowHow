@@ -55,3 +55,10 @@ next-env.d.ts
 *.tsbuildinfo
 /.tmp/
 /.chrome-profile/
+
+# Downloaded by the pinned PDF evidence graph runtime bootstrap
+/public/papergraph/pyodide/pyodide*.js
+/public/papergraph/pyodide/pyodide.mjs
+/public/papergraph/pyodide/pyodide.asm.wasm
+/public/papergraph/pyodide/pyodide-lock.json
+/public/papergraph/pyodide/python_stdlib.zip

@@ -219,3 +219,12 @@ body.attachment-reader-open{overflow:hidden}
 .reader-text-layer[data-main-rotation="90"]{transform:rotate(90deg) translateY(-100%)}
 .reader-text-layer[data-main-rotation="180"]{transform:rotate(180deg) translate(-100%,-100%)}
 .reader-text-layer[data-main-rotation="270"]{transform:rotate(270deg) translateX(-100%)}
+
+/* The evidence graph is an alternate view of this PDF, not an action on the canvas. */
+.papergraph-panel{position:absolute;inset:0;z-index:12;display:flex;flex-direction:column;background:var(--paper,#fff);color:var(--text,#202124);min-height:0}
+.papergraph-panel[hidden],.papergraph-panel [hidden]{display:none!important}
+.papergraph-actions{flex:0 0 auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line,#dadce0)}
+.papergraph-status{flex:1 1 12em;min-width:0;font-size:14px;overflow-wrap:anywhere}
+.papergraph-host{min-height:0;flex:1;position:relative}
+.papergraph-empty{padding:24px;color:inherit;font-size:15px}
+.papergraph-frame{border:0;width:100%;height:100%;display:block}

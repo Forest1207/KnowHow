@@ -1,3 +1,4 @@
+import {applyGeometry} from './canvas-geometry.mjs';
 import {assertCanvasTextWrite,CANVAS_TEXT_CAPABILITY,CANVAS_TEXT_HEADER} from './canvas-text.mjs';
 import {assertCanvasShapesWrite,CANVAS_SHAPES_CAPABILITY,CANVAS_SHAPES_HEADER} from './canvas-shapes.mjs';
 import {assertCanvasMembershipWrite,CANVAS_MEMBERSHIP_CAPABILITY,CANVAS_MEMBERSHIP_HEADER} from './canvas-membership.mjs';
@@ -37,6 +38,7 @@ import { fetchWechatFeed } from './wechat-feed.mjs';
 import { runCrossrefSearch, validateCrossrefCheckpoint, crossrefRetrievalKey } from './crossref.mjs';
 import { sharedCrossrefFetch } from './crossref-gate.mjs';
 import { identifyPdf } from './pdf-identify.mjs';
+import { papergraphMessages, parsePapergraphReply } from './papergraph-model.mjs';
 const E=env as any;
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const json=(data:any,status=200)=>Response.json(data,{status,headers});
@@ -56,6 +58,25 @@ export async function handle(request:Request){let operation:any=null;try{
  if(request.headers.get('x-pkm-user')&&request.headers.get('x-pkm-user')!==owner)return json({error:'登录账号已变化，请重新打开页面',code:'account_changed'},409);
  if(!E.DB||!E.BUCKET)return json({error:'云端存储尚未连接'},503);
  if(request.method!=='GET'&&request.method!=='HEAD')strictOrigin(request);
+ if(path==='/api/reader/papergraph'&&request.method==='POST'){
+  if(request.headers.get('x-pkm-user')!==owner)error('请重新打开阅读器',403);
+  if(request.headers.get('content-type')?.split(';',1)[0].trim().toLowerCase()!=='application/json')error('证据图接口需要 application/json',415);
+  const b=await body(request,980000);
+  if(typeof b.attachmentId!=='string'||b.attachmentId.length>120)error('附件无效');
+  const attachment=await E.DB.prepare('SELECT name,item_id FROM attachments WHERE id=? AND owner=?').bind(b.attachmentId,owner).first();
+  if(!attachment?.item_id||!/\.pdf$/i.test(attachment.name))error('PDF 附件不存在或无权访问',404);
+  const expected:string[]=[];
+  for(const [key,limit] of [['expectedProviderId',100],['expectedBaseUrl',500],['expectedModel',200]] as const){
+   if(typeof b[key]!=='string'||!b[key].trim()||b[key].length>limit)error('AI 服务配置不完整');
+   expected.push(b[key]);
+  }
+  const [expectedProviderId,expectedBaseUrl,expectedModel]=expected;
+  const messages=papergraphMessages(b as any);
+  request.signal.throwIfAborted();
+  const providerFetch:typeof fetch=(input,init)=>fetch(input,{...init,signal:init?.signal?AbortSignal.any([request.signal,init.signal]):request.signal});
+  const reply=await invoke(E,owner,{id:undefined,confirmed:true,prompt:'',expectedProviderId,expectedBaseUrl,expectedModel,messages,throttle:false,dialogue:true},providerFetch);
+  return json({result:parsePapergraphReply(reply.result)});
+ }
  if(path==='/api/reader/assist'&&request.method==='POST'){
   if(request.headers.get('x-pkm-user')!==owner)error('请重新打开阅读器',403);
   if(request.headers.get('content-type')?.split(';',1)[0].trim().toLowerCase()!=='application/json')error('阅读器 AI 接口需要 application/json 请求',415);
@@ -110,7 +131,7 @@ export async function handle(request:Request){let operation:any=null;try{
  if(path.startsWith('/api/research/')){
   const guard=()=>assertWorkspaceOperation(E.DB,operation);
   const runtime=createResearchRuntime(E,owner,guard);
-  const dialogue=await handleDialogueRequest({request,path,owner,db:E.DB,body,guard,runSearch:runtime.search,recoverSearchJob:runtime.recover,callModel:runtime.callModel});
+  const dialogue=await handleDialogueRequest({request,path,owner,db:E.DB,body,guard,runSearch:runtime.search,runWeb:runtime.web,recoverSearchJob:runtime.recover,callModel:runtime.callModel});
   if(dialogue)return dialogue;
   return await handleResearchRequest({request,path,owner,db:E.DB,read,write,planResearch,runResearchSearch:runtime.search});
  }
@@ -128,7 +149,20 @@ export async function handle(request:Request){let operation:any=null;try{
  if(path==='/api/collections/operate'&&request.method==='POST'){const b=await body(request,4000),current=await read(owner);if(b.revision!==current.revision)error('资料库已变化，请刷新后重试',409);let next;switch(b.command){case 'create':next=collectionOps.createCollection(current.state,{name:b.name,parentId:b.parentId});break;case 'rename':next=collectionOps.renameCollection(current.state,b.id,b.name);break;case 'move':next=collectionOps.moveCollection(current.state,b.id,b.parentId);break;case 'copy':next=collectionOps.copyCollectionSubtree(current.state,b.id,b.parentId,{name:b.name});break;case 'delete':case 'deleteItems':if(b.confirmed!==true)error('请确认删除范围');next=b.command==='delete'?collectionOps.deleteCollection(current.state,b.id):collectionOps.deleteCollectionAndItems(current.state,b.id);break;default:error('不支持的分类操作')};return json(await write(owner,next,current.revision))}
  if(path==='/api/attachment-links'&&request.method==='POST'){const b=await body(request,5000),current=await read(owner);if(b.revision!==current.revision)error('资料库已变化，请刷新后重试',409);const item=current.state.items.find((x:any)=>x.id===b.itemId);if(!item)error('条目不存在',404);const attachment=createLinkedAttachment({url:b.url,name:b.name});const prior=structuredClone(item);item.attachments.push(attachment);invalidateAI(prior,item,new Date().toISOString());return json({...await write(owner,validate(current.state),current.revision),attachment})}
  if(path==='/api/trash/purge'&&request.method==='POST'){const input=await body(request,3*1024*1024),current=await read(owner);return json(await purgeTrash({db:E.DB,bucket:E.BUCKET,owner,operation,current,input}))}
- if(path==='/api/state'&&request.method==='GET')return json({...await read(owner),cleanupPending:await pendingTrashCleanup(E.DB,owner).catch(()=>null),capabilities:{cloud:true,attachments:true,ai:secureStorage(E),scheduler:false,canvasMembership:CANVAS_MEMBERSHIP_CAPABILITY,canvasSource:CANVAS_SOURCE_CAPABILITY,canvasShapes:CANVAS_SHAPES_CAPABILITY,canvasText:CANVAS_TEXT_CAPABILITY}});
+ if(path==='/api/state'&&request.method==='GET')return json({...await read(owner),cleanupPending:await pendingTrashCleanup(E.DB,owner).catch(()=>null),capabilities:{cloud:true,attachments:true,ai:secureStorage(E),scheduler:false,canvasMembership:CANVAS_MEMBERSHIP_CAPABILITY,canvasSource:CANVAS_SOURCE_CAPABILITY,canvasShapes:CANVAS_SHAPES_CAPABILITY,canvasText:CANVAS_TEXT_CAPABILITY,canvasGeometry:true}});
+ if(path==='/api/canvas/geometry'&&request.method==='PATCH'){
+  if(request.headers.get('x-pkm-user')!==owner)error('请重新打开画布',403);
+  const {edits}=await body(request,4*1024*1024);
+  const current=await read(owner);
+  const patch=applyGeometry(current.state,edits);
+  if(!patch.changed){await assertWorkspaceOperation(E.DB,operation);return json({...current,previousRevision:current.revision,changed:false});}
+  const next=validate(patch.state);
+  assertCanvasMembershipWrite(current.state,next,{capability:CANVAS_MEMBERSHIP_CAPABILITY});
+  assertCanvasSourceWrite(current.state,next,{capability:CANVAS_SOURCE_CAPABILITY});
+  assertCanvasShapesWrite(current.state,next,{capability:CANVAS_SHAPES_CAPABILITY});
+  assertCanvasTextWrite(current.state,next,{capability:CANVAS_TEXT_CAPABILITY});
+  return json({...await write(owner,next,current.revision),previousRevision:current.revision,changed:true});
+ }
  if(path==='/api/state'&&request.method==='PUT'){const b=await body(request);if(!Number.isInteger(b.revision)||b.revision<0)error('版本号无效');const current=await read(owner); const candidate=b.state; if(!candidate||typeof candidate!=='object')error('资料库结构无效'); if(current.state.aiTemplate!==undefined)candidate.aiTemplate=current.state.aiTemplate;else delete candidate.aiTemplate; if(current.state.aiRequestTemplate!==undefined)candidate.aiRequestTemplate=current.state.aiRequestTemplate;else delete candidate.aiRequestTemplate; candidate.runs=current.state.runs; candidate.discovery=discoveryState(current.state); if(Array.isArray(candidate.subscriptions))for(const sub of candidate.subscriptions){if(!sub||typeof sub!=='object'||Array.isArray(sub))error('订阅结构无效');const old=current.state.subscriptions.find((s:any)=>s.id===sub.id);for(const k of ['lastAttempt','lastSuccess','lastRun','lastResult','searchProgress']){if(old?.[k]!==undefined&&(k==='lastAttempt'||(crossrefRetrievalKey(old)===crossrefRetrievalKey(sub))))sub[k]=old[k];else delete sub[k];}} const next=validate(candidate);if(current.revision!==b.revision)error('云端版本已变化，请刷新后重试',409);
  assertCanvasMembershipWrite(current.state,next,{capability:request.headers.get(CANVAS_MEMBERSHIP_HEADER),restoreGroupIndexes:b.restoreCanvasGroupIndexes});
  assertCanvasSourceWrite(current.state,next,{capability:request.headers.get(CANVAS_SOURCE_HEADER)});

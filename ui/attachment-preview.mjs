@@ -1,13 +1,13 @@
 export const MAX_BYTES=20*1024*1024, MAX_PIXELS=16*1024*1024;
-export function inspect(bytes,name){
+export function inspect(bytes,name,mime=""){
  if(!bytes.length||bytes.length>MAX_BYTES)throw Error('附件为空或超过 20 MB');
  const ext=(name||'').split('.').pop().toLowerCase(),v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
  const ascii=(start,n)=>String.fromCharCode(...bytes.subarray(start,start+n));
- if(ext==='pdf'&&/^%PDF-[12]\.\d/.test(ascii(0,8)))return {type:'pdf'};
+ if((ext==='pdf'||mime==='application/pdf')&&/^%PDF-[12]\.\d/.test(ascii(0,8)))return {type:'pdf'};
  let width,height,type;
- if(ext==='png'&&bytes.length>=33&&bytes.slice(0,8).every((b,i)=>b===[137,80,78,71,13,10,26,10][i])&&v.getUint32(8)===13&&ascii(12,4)==='IHDR'){
+ if((ext==='png'||mime==='image/png')&&bytes.length>=33&&bytes.slice(0,8).every((b,i)=>b===[137,80,78,71,13,10,26,10][i])&&v.getUint32(8)===13&&ascii(12,4)==='IHDR'){
   width=v.getUint32(16);height=v.getUint32(20);type='image/png';
- }else if(['jpg','jpeg'].includes(ext)&&bytes[0]===255&&bytes[1]===216){
+ }else if((['jpg','jpeg'].includes(ext)||mime==='image/jpeg')&&bytes[0]===255&&bytes[1]===216){
   let p=2;
   while(p+4<=bytes.length){
    if(bytes[p++]!==255)break;while(bytes[p]===255)p++;
@@ -31,6 +31,7 @@ let shell=null, tabbar=null, libraryTab=null, windowTitle=null, readerWindow=nul
 const node=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n};
 const button=(text,label,fn)=>{const b=node('button',text);b.type='button';b.title=label;b.setAttribute('aria-label',label);b.onclick=fn;return b};
 function readerMode(open){document.body.classList?.toggle('attachment-reader-open',open);if(shell){shell.className='attachment-reader'+(open?' is-reading':'')+(maximized?' reader-maximized':'');shell.hidden=!open}}
+export function isPreviewOpen(){return Boolean(current&&shell&&!shell.hidden)}
 export function showLibrary(){current?.suspend?.();current=null;readerMode(false);if(windowTitle)windowTitle.textContent='我的文库';for(const s of sessions.values()){s.panel.hidden=true;s.tab.setAttribute('aria-selected','false')}libraryTab?.setAttribute('aria-selected','true')}
  export function closePreview(){for(const dispose of [...thumbnails])dispose();for(const s of [...sessions.values()])s.close();shell?.remove();shell=tabbar=libraryTab=windowTitle=readerWindow=null;owner=null;maximized=false;readerMode(false)}
 function ensureShell(userId){
@@ -57,13 +58,15 @@ function makeResource(attachment,{userId,onExpired,fetcher=fetch,loadPDF=()=>imp
  const resource={controller,pdf:null,lib:null,bitmap:null,info:null,close(){if(closed)return;closed=true;controller.abort();bitmap?.close();bitmap=null;void loading?.destroy().catch(()=>{});resource.pdf=resource.bitmap=null;}};
  resource.ready=(async()=>{
   const response=await fetcher('/api/attachments/'+encodeURIComponent(attachment.id),{credentials:'same-origin',redirect:'manual',cache:'no-store',headers:{'X-PKM-User':userId},signal:controller.signal});
-  if([401,403,409].includes(response.status)||response.type==='opaqueredirect'){onExpired?.();throw Error('登录或访问权限已变化，请重新登录')}
+  if(response.status===401||response.type==='opaqueredirect'){onExpired?.();throw Error('登录已变化，请重新登录')}
+  if(response.status===403||response.status===409){const detail=await response.json().catch(()=>null);if(detail?.code==='account_changed'||detail?.code==='authentication_required')onExpired?.();throw Error(detail?.error||'没有权限打开这个文件')}
+  if(response.status===404)throw Error('这个附件已移除，或云端没有找到原文件');
   if(!response.ok)throw Error('附件无法读取，请重新打开资料');
   const bytes=await readLimited(response,controller.signal);if(closed)throw new DOMException('Aborted','AbortError');
-  const info=inspect(bytes,attachment.name||attachment.filename);resource.info=info;
+  const info=inspect(bytes,attachment.name||attachment.filename,(attachment.mime||'').toLowerCase());resource.info=info;
   if(info.type==='pdf'){
    const lib=await loadPDF();if(closed)throw new DOMException('Aborted','AbortError');lib.GlobalWorkerOptions.workerSrc='/pdfjs/pdf.worker.mjs';
-   loading=lib.getDocument({data:bytes,isEvalSupported:false,enableXfa:false,useWasm:false,useWorkerFetch:false,disableFontFace:true,isOffscreenCanvasSupported:false,isImageDecoderSupported:false,maxImageSize:MAX_PIXELS,canvasMaxAreaInBytes:32*1024*1024,disableAutoFetch:true,disableStream:true,disableRange:true,stopAtErrors:true,cMapUrl:'/pdfjs/cmaps/',cMapPacked:true,standardFontDataUrl:'/pdfjs/standard_fonts/'});
+   loading=lib.getDocument({data:bytes,isEvalSupported:false,enableXfa:false,useWasm:false,useWorkerFetch:false,disableFontFace:true,isOffscreenCanvasSupported:false,isImageDecoderSupported:false,maxImageSize:MAX_PIXELS,canvasMaxAreaInBytes:32*1024*1024,disableAutoFetch:true,disableStream:true,disableRange:true,stopAtErrors:true,cMapUrl:'/pdfjs/cmaps/',cMapPacked:true,standardFontDataUrl:'/pdfjs/standard_fonts/',wasmUrl:'/pdfjs/decoders/'});
    loading.onPassword=()=>{resource.passwordProtected=true;resource.close()};
    const pdf=await loading.promise;if(closed)throw Error(resource.passwordProtected?'加密 PDF 请下载后查看':'预览已关闭');if(pdf.numPages>500)throw Error('PDF 超过 500 页，请下载查看');resource.pdf=pdf;resource.lib=lib;
   }else{
@@ -90,7 +93,7 @@ export function mountAttachmentInfo(host,attachment,options={}){
 }
 export async function openPreview(attachment,options={}){
  ensureShell(options.userId);const id=String(attachment.id);
- if(sessions.has(id)){activate(sessions.get(id));return}
+ if(sessions.has(id)){const prior=sessions.get(id);if(!prior.failed?.()){activate(prior);return}prior.close()}
  if(sessions.size>=5)sessions.values().next().value.close();
  ensureShell(options.userId);
  const panel=node('div',undefined,'reader-panel'),tabWrap=node('div',undefined,'reader-document-tab'),tab=button('▱ '+(attachment.name||attachment.filename||'附件'),'切换文件',()=>activate(session));tab.setAttribute('role','tab');
@@ -104,7 +107,7 @@ export async function openPreview(attachment,options={}){
  const resource=makeResource(attachment,options);
  const close=()=>{if(closed)return;closed=true;reader.dispose();clearTimeout(timer);resizeObserver?.disconnect();renderTask?.cancel();resource.close();canvas.width=canvas.height=0;panel.remove();tabWrap.remove();sessions.delete(id);if(current===session)showLibrary();if(!sessions.size){shell?.remove();shell=tabbar=libraryTab=null;readerMode(false)}};
  const reader=readerTools({work,stage,textLayer,marks,resource,attachment,options,go,currentPage:()=>pageNo});
- const session={name:attachment.name||attachment.filename||'附件',panel,tab,close,suspend:reader.suspend,paint:()=>{if(resource.pdf||resource.bitmap)void paint()}};sessions.set(id,session);
+ const session={name:attachment.name||attachment.filename||'附件',panel,tab,close,failed:()=>failed,suspend:reader.suspend,paint:()=>{if(resource.pdf||resource.bitmap)void paint()}};sessions.set(id,session);
  tabWrap.append(tab,button('×','关闭 '+(attachment.name||attachment.filename||'附件'),close));activate(session);
  const fail=message=>{if(closed||failed)return;failed=true;clearTimeout(timer);renderTask?.cancel();resource.close();canvas.width=canvas.height=0;status.hidden=false;status.textContent=message;status.setAttribute('role','alert');controls.forEach(b=>b.disabled=true);reader.dispose()};
  const armTimeout=()=>{clearTimeout(timer);timer=setTimeout(()=>fail('预览超时，请关闭后重试或下载'),30000)};armTimeout();
@@ -115,7 +118,7 @@ export async function openPreview(attachment,options={}){
  const minus=button('−','缩小',()=>{zoom=Math.max(.5,zoom-.25);void paint()}),plus=button('＋','放大',()=>{zoom=Math.min(3,zoom+.25);void paint()});
  const fitWidth=button('↔','适合宽度',()=>{fitMode='width';zoom=1;void paint()}),fitPage=button('▣','适合整页',()=>{fitMode='page';zoom=1;void paint()});
  const download=node('a','↓ 下载原文件','reader-download');download.href='/api/attachments/'+encodeURIComponent(attachment.id);download.download=attachment.name||attachment.filename||'';
- const controls=[previous,next,pageInput,minus,plus,fitWidth,fitPage];controls.forEach(b=>b.disabled=true);toolbar.append(minus,plus,fitWidth,fitPage,zoomLabel,node('span','','reader-separator'),previous,next,pageInput,pages,reader.indexButton,reader.aiButton,download);
+ const controls=[previous,next,pageInput,minus,plus,fitWidth,fitPage];controls.forEach(b=>b.disabled=true);toolbar.append(minus,plus,fitWidth,fitPage,zoomLabel,node('span','','reader-separator'),previous,next,pageInput,pages,reader.indexButton,reader.aiButton,reader.graphButton,download);
  function go(value){if(!resource.pdf||!Number.isInteger(value)||value<1||value>resource.pdf.numPages){pageInput.value=String(pageNo);return}if(value!==pageNo){pageNo=value;reader.navigate();stage.scrollTop=0}void paint()}
  async function paint(){
   if(closed||failed)return;if(rendering){pending=true;return}rendering=true;armTimeout();controls.forEach(b=>b.disabled=true);
@@ -142,6 +145,18 @@ function readerTools({work,stage,textLayer,marks,resource,attachment,options,go,
  index.hidden=aid.hidden=true;work.prepend(index);work.append(aid);
  const indexButton=button('导航','目录和全文搜索',()=>toggle(index,indexButton));
  const aiButton=button('阅读助手','选文翻译和问答',()=>{capture();toggle(aid,aiButton)});
+ let graphUI=null;
+ const graphButton=button('证据图','PaperGraph 论文证据图',async()=>{
+  if(waiting()||graphUI||graphButton.disabled)return;
+  graphButton.disabled=true;
+  try{
+   const {attachPapergraph}=await import('/papergraph/reader.mjs');
+   if(waiting())return;
+   graphUI=attachPapergraph({work,resource,attachment,owner:options.userId,openModel:options.papergraph,locate});
+   graphButton.replaceWith(graphUI.trigger);graphUI.trigger.click();
+  }catch{if(!waiting()){graphButton.disabled=false;graphButton.title='无法载入证据图，点击重试'}}
+ });
+ graphButton.className='reader-tool-button';graphButton.hidden=true;graphButton.disabled=true;
  for(const b of [indexButton,aiButton]){b.className='reader-tool-button';b.disabled=true;b.setAttribute('aria-expanded','false')}
  function toggle(panel,trigger){const other=panel===index?aid:index;if(!panel.hidden){panel.hidden=true}else{if(!other.hidden){other.hidden=true;(other===index?indexButton:aiButton).setAttribute('aria-expanded','false')}panel.hidden=false}trigger.setAttribute('aria-expanded',String(!panel.hidden))}
  let disposed=false,scan=0,inputTimer=0,labels=null,layer=null,layerNonce=0,painted=null,selection=null,anchor=null,anchorJump=false,job=null;
@@ -252,7 +267,7 @@ function readerTools({work,stage,textLayer,marks,resource,attachment,options,go,
   if(entry.items?.length)renderOutline(entry.items,row,depth+1);parent.append(row);
  }}
  function start(pageCounter){
-  indexButton.disabled=aiButton.disabled=false;
+  indexButton.disabled=aiButton.disabled=graphButton.disabled=false;graphButton.hidden=!options.papergraph;
   const pdf=resource.pdf;
   void pdf.getPageLabels().then(values=>{if(waiting()||!Array.isArray(values))return;labels=values;pageCounter.textContent=pageLabel(currentPage())+' / '+pdf.numPages;if(hits.length)renderHits()}).catch(()=>{});
   void pdf.getOutline().then(entries=>{if(waiting())return;if(entries?.length)renderOutline(entries,outline);else outline.append(hint('没有内嵌目录'))}).catch(()=>{if(!waiting())outline.append(hint('无法读取目录'))});
@@ -301,6 +316,6 @@ function readerTools({work,stage,textLayer,marks,resource,attachment,options,go,
    text.append(document.createTextNode(out.slice(last)));result.replaceChildren(...(partial?[hint('本页文字较多，回答仅依据前段')]:[]),text);
   });
  }
- function dispose(){disposed=true;++scan;clearTimeout(inputTimer);job?.controller.abort();job=null;pageCache.clear();clearLayer();indexButton.disabled=aiButton.disabled=true}
- return {indexButton,aiButton,clearLayer,navigate,start,paintText,pageLabel,dispose,suspend};
+ function dispose(){disposed=true;graphUI?.dispose();++scan;clearTimeout(inputTimer);job?.controller.abort();job=null;pageCache.clear();clearLayer();indexButton.disabled=aiButton.disabled=true}
+ return {indexButton,aiButton,graphButton,clearLayer,navigate,start,paintText,pageLabel,dispose,suspend};
 }
