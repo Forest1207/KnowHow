@@ -48,7 +48,9 @@ test('only visible, nonduplicate cards receive stable unique names',()=>{
  assert.equal(cards[1].style.viewTransitionName,'');assert.equal(cards[3].style.viewTransitionName,'');
 });
 test('document detection accepts verified PDF MIME without relying on filename, not HTML',()=>{
- const file=new TextEncoder().encode('%PDF-1.4\n');
+ const encoder=new TextEncoder(),file=encoder.encode('%PDF-1.4\n');
  assert.deepEqual(inspect(file,'renamed','application/pdf'),{type:'pdf'});
- assert.throws(()=>inspect(new TextEncoder().encode('<html>'),'renamed.pdf','application/pdf'),/仅支持/);
+ assert.throws(()=>inspect(encoder.encode('<html>'),'renamed.pdf','application/pdf'),/无法预览/);
+ assert.deepEqual(inspect(encoder.encode('示例'),'sample.md','text/markdown'),{type:'text',text:'示例'});
+ assert.throws(()=>inspect(encoder.encode('<html>'),'sample.html','text/html'),/无法预览/);
 });

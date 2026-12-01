@@ -4,6 +4,9 @@ export function inspect(bytes,name,mime=""){
  const ext=(name||'').split('.').pop().toLowerCase(),v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
  const ascii=(start,n)=>String.fromCharCode(...bytes.subarray(start,start+n));
  if((ext==='pdf'||mime==='application/pdf')&&/^%PDF-[12]\.\d/.test(ascii(0,8)))return {type:'pdf'};
+ if(['md','markdown','txt'].includes(ext)||['text/markdown','text/plain'].includes(mime)){
+  try{return {type:'text',text:new TextDecoder('utf-8',{fatal:true}).decode(bytes)}}catch{throw Error('文本附件无法按 UTF-8 解码')}
+ }
  let width,height,type;
  if((ext==='png'||mime==='image/png')&&bytes.length>=33&&bytes.slice(0,8).every((b,i)=>b===[137,80,78,71,13,10,26,10][i])&&v.getUint32(8)===13&&ascii(12,4)==='IHDR'){
   width=v.getUint32(16);height=v.getUint32(20);type='image/png';
@@ -16,7 +19,7 @@ export function inspect(bytes,name,mime=""){
    if([192,193,194].includes(marker)&&size>=8){height=v.getUint16(p+3);width=v.getUint16(p+5);type='image/jpeg';break}p+=size;
   }
  }
- if(!type)throw Error('仅支持有效的 PDF、PNG 和 JPEG 附件');
+ if(!type)throw Error('此文件格式无法预览，请下载原文件');
  if(!width||!height||width>16384||height>16384||width*height>MAX_PIXELS)throw Error('图片尺寸过大，无法预览');
  return {type,width,height};
 }
@@ -26,14 +29,40 @@ export async function readLimited(response,signal){
  try{while(true){if(signal.aborted)throw new DOMException('Aborted','AbortError');const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>MAX_BYTES)throw Error('附件超过 20 MB');chunks.push(value)}const result=new Uint8Array(total);let at=0;for(const chunk of chunks){result.set(chunk,at);at+=chunk.length}return result}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
 }
 
-const sessions=new Map(), thumbnails=new Set();
+const sessions=new Map(), thumbnails=new Set(), dormantTabs=new Map();
 let shell=null, tabbar=null, libraryTab=null, windowTitle=null, readerWindow=null, current=null, owner=null, maximized=false;
 const node=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n};
 const button=(text,label,fn)=>{const b=node('button',text);b.type='button';b.title=label;b.setAttribute('aria-label',label);b.onclick=fn;return b};
+function activeDocument(id){
+ if(!owner)return;
+ try{const key='knowhow-reader:'+owner;if(id)sessionStorage.setItem(key,id);else sessionStorage.removeItem(key)}catch{}
+}
+function rememberTabs(){
+ if(!owner)return;
+ try{sessionStorage.setItem('knowhow-reader-tabs:'+owner,JSON.stringify([...dormantTabs.keys(),...sessions.keys()].slice(-5)))}catch{}
+}
+function restoreTabs(options,activeId){
+ if(!options.findAttachment||sessions.size||dormantTabs.size)return;
+ try{
+  const ids=JSON.parse(sessionStorage.getItem('knowhow-reader-tabs:'+owner)||'[]');
+  if(!Array.isArray(ids))return;
+  for(const id of ids.slice(-5)){
+   if(id===activeId||dormantTabs.has(id))continue;
+   const file=options.findAttachment(id);if(!file)continue;
+   const wrap=node('div',undefined,'reader-document-tab');
+   const tab=button(file.name||file.filename,'继续阅读',()=>options.openAttachment(file));tab.setAttribute('role','tab');tab.setAttribute('aria-selected','false');
+   wrap.append(tab,button('×','关闭文件',()=>{wrap.remove();dormantTabs.delete(id);rememberTabs()}));
+   tabbar.append(wrap);dormantTabs.set(id,wrap);
+  }
+ }catch{}
+}
+function readPosition(owner,id){
+ try{return JSON.parse(localStorage.getItem('knowhow-page:'+owner+':'+id))||{}}catch{return {}}
+}
 function readerMode(open){document.body.classList?.toggle('attachment-reader-open',open);if(shell){shell.className='attachment-reader'+(open?' is-reading':'')+(maximized?' reader-maximized':'');shell.hidden=!open}}
 export function isPreviewOpen(){return Boolean(current&&shell&&!shell.hidden)}
-export function showLibrary(){current?.suspend?.();current=null;readerMode(false);if(windowTitle)windowTitle.textContent='我的文库';for(const s of sessions.values()){s.panel.hidden=true;s.tab.setAttribute('aria-selected','false')}libraryTab?.setAttribute('aria-selected','true')}
- export function closePreview(){for(const dispose of [...thumbnails])dispose();for(const s of [...sessions.values()])s.close();shell?.remove();shell=tabbar=libraryTab=windowTitle=readerWindow=null;owner=null;maximized=false;readerMode(false)}
+export function showLibrary(){activeDocument(null);current?.suspend?.();current=null;readerMode(false);if(windowTitle)windowTitle.textContent='我的文库';for(const s of sessions.values()){s.panel.hidden=true;s.tab.setAttribute('aria-selected','false')}libraryTab?.setAttribute('aria-selected','true')}
+ export function closePreview(){dormantTabs.clear();for(const dispose of [...thumbnails])dispose();for(const s of [...sessions.values()])s.close();shell?.remove();shell=tabbar=libraryTab=windowTitle=readerWindow=null;owner=null;maximized=false;readerMode(false)}
 function ensureShell(userId){
  if(owner!==null&&owner!==userId)closePreview();owner=userId;
  if(shell)return;
@@ -52,7 +81,7 @@ function ensureShell(userId){
  tabbar.append(libraryTab);window.append(titlebar,tabbar);shell.append(window);
  const main=document.querySelector?.('main')||document.body;if(main.prepend)main.prepend(shell);else main.append(shell);
 }
-function activate(s){if(current!==s)current?.suspend?.();current=s;readerMode(true);if(windowTitle)windowTitle.textContent=s?.name||'文件阅读器';libraryTab.setAttribute('aria-selected','false');for(const entry of sessions.values()){entry.panel.hidden=entry!==s;entry.tab.setAttribute('aria-selected',String(entry===s))}s.paint?.()}
+function activate(s){if(current!==s)current?.suspend?.();current=s;activeDocument(s.id);readerMode(true);if(windowTitle)windowTitle.textContent=s?.name||'文件阅读器';libraryTab.setAttribute('aria-selected','false');for(const entry of sessions.values()){entry.panel.hidden=entry!==s;entry.tab.setAttribute('aria-selected',String(entry===s))}s.paint?.()}
 function makeResource(attachment,{userId,onExpired,fetcher=fetch,loadPDF=()=>import('/pdfjs/pdf.mjs')}={}){
  const controller=new AbortController();let loading=null,bitmap=null,closed=false;
  const resource={controller,pdf:null,lib:null,bitmap:null,info:null,close(){if(closed)return;closed=true;controller.abort();bitmap?.close();bitmap=null;void loading?.destroy().catch(()=>{});resource.pdf=resource.bitmap=null;}};
@@ -69,7 +98,7 @@ function makeResource(attachment,{userId,onExpired,fetcher=fetch,loadPDF=()=>imp
    loading=lib.getDocument({data:bytes,isEvalSupported:false,enableXfa:false,useWasm:false,useWorkerFetch:false,disableFontFace:true,isOffscreenCanvasSupported:false,isImageDecoderSupported:false,maxImageSize:MAX_PIXELS,canvasMaxAreaInBytes:32*1024*1024,disableAutoFetch:true,disableStream:true,disableRange:true,stopAtErrors:true,cMapUrl:'/pdfjs/cmaps/',cMapPacked:true,standardFontDataUrl:'/pdfjs/standard_fonts/',wasmUrl:'/pdfjs/decoders/'});
    loading.onPassword=()=>{resource.passwordProtected=true;resource.close()};
    const pdf=await loading.promise;if(closed)throw Error(resource.passwordProtected?'加密 PDF 请下载后查看':'预览已关闭');if(pdf.numPages>500)throw Error('PDF 超过 500 页，请下载查看');resource.pdf=pdf;resource.lib=lib;
-  }else{
+  }else if(info.type!=='text'){
    const decoded=await createImageBitmap(new Blob([bytes],{type:info.type}));if(closed){decoded.close();throw new DOMException('Aborted','AbortError')}bitmap=decoded;
    if(bitmap.width*bitmap.height>MAX_PIXELS)throw Error('图片尺寸过大，无法预览');resource.bitmap=bitmap;
   }
@@ -87,13 +116,16 @@ export function mountAttachmentInfo(host,attachment,options={}){
  void resource.ready.then(async r=>{
   if(disposed||r.controller.signal.aborted)return;
   if(r.pdf){const page=await r.pdf.getPage(1);if(disposed||r.controller.signal.aborted)return;const base=page.getViewport({scale:1}),scale=Math.min(2,Math.max(240,host.clientWidth||320)/base.width,Math.sqrt(2*1024*1024/(base.width*base.height)));const viewport=page.getViewport({scale});if(!Number.isFinite(viewport.width)||!Number.isFinite(viewport.height)||viewport.width<=0||viewport.height<=0||viewport.width>16384||viewport.height>16384)throw Error('无效页面尺寸');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);renderTask=page.render({canvasContext:canvas.getContext('2d'),viewport,annotationMode:0});await renderTask.promise;page.cleanup();if(!disposed)options.onMetadata?.({numPages:r.pdf.numPages,type:'pdf'});
-  }else{canvas.width=r.bitmap.width;canvas.height=r.bitmap.height;canvas.getContext('2d').drawImage(r.bitmap,0,0);if(!disposed)options.onMetadata?.({...r.info,numPages:1})}
+  }else if(r.info.type==='text'){canvas.hidden=true;frame.append(node('span',r.info.text.slice(0,140),'attachment-thumbnail-status'));options.onMetadata?.({type:'text',numPages:1})}else{canvas.width=r.bitmap.width;canvas.height=r.bitmap.height;canvas.getContext('2d').drawImage(r.bitmap,0,0);if(!disposed)options.onMetadata?.({...r.info,numPages:1})}
   if(!disposed&&!r.controller.signal.aborted){status.hidden=true;clearTimeout(timer);resource.close()}
  }).catch(error=>{if(!disposed)fail(error.message||'首页无法预览，点击打开重试')});return dispose;
 }
 export async function openPreview(attachment,options={}){
  ensureShell(options.userId);const id=String(attachment.id);
- if(sessions.has(id)){const prior=sessions.get(id);if(!prior.failed?.()){activate(prior);return}prior.close()}
+ restoreTabs(options,id);
+ if(dormantTabs.has(id)){dormantTabs.get(id).remove();dormantTabs.delete(id)}
+ if(dormantTabs.size&&sessions.size+dormantTabs.size>=5&&!sessions.has(id)){const oldest=dormantTabs.keys().next().value;dormantTabs.get(oldest).remove();dormantTabs.delete(oldest)}
+ if(sessions.has(id)){const prior=sessions.get(id);if(!prior.failed?.()){activate(prior);if(options.anchor)prior.jump(options.anchor);return}prior.close()}
  if(sessions.size>=5)sessions.values().next().value.close();
  ensureShell(options.userId);
  const panel=node('div',undefined,'reader-panel'),tabWrap=node('div',undefined,'reader-document-tab'),tab=button('▱ '+(attachment.name||attachment.filename||'附件'),'切换文件',()=>activate(session));tab.setAttribute('role','tab');
@@ -104,10 +136,19 @@ export async function openPreview(attachment,options={}){
  const textLayer=node('div',undefined,'reader-text-layer'),marks=node('div',undefined,'reader-marks');marks.setAttribute('aria-hidden','true');
  surface.append(canvas,textLayer,marks);stage.append(surface);work.append(stage);panel.append(toolbar,status,work);(readerWindow||shell).append(panel);tabbar.append(tabWrap);
  let closed=false,failed=false,pageNo=1,zoom=1,fitMode='width',renderTask=null,rendering=false,pending=false,timer,resizeObserver;
+ const position=readPosition(options.userId,id);
+ pageNo=Number.isSafeInteger(position.page)&&position.page>0?position.page:1;
+ zoom=Number.isFinite(position.zoom)?Math.min(3,Math.max(.5,position.zoom)):1;
+ fitMode=position.fitMode==='page'?'page':'width';
+ let requestedAnchor=options.anchor,restoreScroll=!requestedAnchor;
+ stage.addEventListener('scroll',()=>{if(!restoreScroll)rememberPosition()},{passive:true});
+ function rememberPosition(){
+  if(!closed&&!failed&&current===session)try{localStorage.setItem('knowhow-last-reader:'+options.userId,id);localStorage.setItem('knowhow-page:'+options.userId+':'+id,JSON.stringify({page:pageNo,zoom,fitMode,top:stage.scrollTop,left:stage.scrollLeft}))}catch{}
+ }
  const resource=makeResource(attachment,options);
- const close=()=>{if(closed)return;closed=true;reader.dispose();clearTimeout(timer);resizeObserver?.disconnect();renderTask?.cancel();resource.close();canvas.width=canvas.height=0;panel.remove();tabWrap.remove();sessions.delete(id);if(current===session)showLibrary();if(!sessions.size){shell?.remove();shell=tabbar=libraryTab=null;readerMode(false)}};
+ const close=()=>{if(closed)return;closed=true;reader.dispose();clearTimeout(timer);resizeObserver?.disconnect();renderTask?.cancel();resource.close();canvas.width=canvas.height=0;panel.remove();tabWrap.remove();sessions.delete(id);rememberTabs();if(current===session)showLibrary();if(!sessions.size&&!dormantTabs.size){shell?.remove();shell=tabbar=libraryTab=null;readerMode(false)}};
  const reader=readerTools({work,stage,textLayer,marks,resource,attachment,options,go,currentPage:()=>pageNo});
- const session={name:attachment.name||attachment.filename||'附件',panel,tab,close,failed:()=>failed,suspend:reader.suspend,paint:()=>{if(resource.pdf||resource.bitmap)void paint()}};sessions.set(id,session);
+ const session={id,jump(value){requestedAnchor=value;if(resource.pdf){reader.locate(value);requestedAnchor=null}},name:attachment.name||attachment.filename||'附件',panel,tab,close,failed:()=>failed,suspend:reader.suspend,paint:()=>{if(resource.pdf||resource.bitmap||resource.info?.type==='text')void paint()}};sessions.set(id,session);rememberTabs();
  tabWrap.append(tab,button('×','关闭 '+(attachment.name||attachment.filename||'附件'),close));activate(session);
  const fail=message=>{if(closed||failed)return;failed=true;clearTimeout(timer);renderTask?.cancel();resource.close();canvas.width=canvas.height=0;status.hidden=false;status.textContent=message;status.setAttribute('role','alert');controls.forEach(b=>b.disabled=true);reader.dispose()};
  const armTimeout=()=>{clearTimeout(timer);timer=setTimeout(()=>fail('预览超时，请关闭后重试或下载'),30000)};armTimeout();
@@ -130,14 +171,19 @@ export async function openPreview(attachment,options={}){
     if(paintedPage===pageNo)void reader.paintText(page,viewport,paintedPage);else page.cleanup();
     pages.textContent=reader.pageLabel(paintedPage)+' / '+pdf.numPages;pageInput.max=String(pdf.numPages);pageInput.value=String(pageNo);zoomLabel.textContent=Math.round(scale*100)+'%';
    }else if(bitmap){canvas.width=bitmap.width;canvas.height=bitmap.height;canvas.getContext('2d').drawImage(bitmap,0,0);const widthFit=Math.min(1,Math.max(240,stage.clientWidth-48)/bitmap.width),heightFit=Math.max(180,(stage.clientHeight||800)-48)/bitmap.height;const fit=fitMode==='page'?Math.min(widthFit,heightFit):widthFit;canvas.style.width=Math.round(bitmap.width*fit*zoom)+'px';pages.textContent='/ 1';zoomLabel.textContent=Math.round(fit*zoom*100)+'%'}
-   if(!closed&&!failed){status.hidden=true;clearTimeout(timer)}
+   if(resource.info?.type==='text'){
+    let pre=surface.querySelector('pre');
+    if(!pre){pre=node('pre',resource.info.text);pre.style.whiteSpace='pre-wrap';pre.style.overflowWrap='anywhere';surface.replaceChildren(pre)}
+    pre.style.fontSize=zoom+'em';pages.textContent='/ 1';zoomLabel.textContent=Math.round(zoom*100)+'%';
+   }
+   if(!closed&&!failed){if(restoreScroll){restoreScroll=false;stage.scrollTop=Number(position.top)||0;stage.scrollLeft=Number(position.left)||0}rememberPosition();status.hidden=true;clearTimeout(timer)}
   }catch{if(!closed&&!failed)fail('无法预览此附件，请下载查看')}finally{rendering=false;if(!closed&&!failed){controls.forEach(b=>b.disabled=false);previous.disabled=!resource.pdf||pageNo<=1;next.disabled=!resource.pdf||pageNo>=resource.pdf.numPages;pageInput.disabled=!resource.pdf;minus.disabled=zoom<=.5;plus.disabled=zoom>=3;fitWidth.setAttribute('aria-pressed',String(fitMode==='width'));fitPage.setAttribute('aria-pressed',String(fitMode==='page'));if(pending){pending=false;void paint()}}}
  }
  stage.onkeydown=e=>{if(e.key==='PageDown'){e.preventDefault();go(pageNo+1)}else if(e.key==='PageUp'){e.preventDefault();go(pageNo-1)}};
  if(typeof ResizeObserver!=='undefined'){resizeObserver=new ResizeObserver(()=>{if(current===session&&(resource.pdf||resource.bitmap))void paint()});resizeObserver.observe(stage)}
- try{await resource.ready;if(closed||failed)return;if(resource.pdf)reader.start(pages);await paint()}catch(error){if(!closed&&!failed)fail(resource.passwordProtected?'加密 PDF 请下载后查看':error.name==='AbortError'?'预览已取消，请重试':error.message||'无法预览此附件，请下载查看')}
+ try{await resource.ready;if(closed||failed)return;if(resource.pdf){pageNo=Math.min(pageNo,resource.pdf.numPages);reader.start(pages);if(requestedAnchor){const value=requestedAnchor;requestedAnchor=null;reader.locate(value)}}else pageNo=1;await paint()}catch(error){if(!closed&&!failed)fail(resource.passwordProtected?'加密 PDF 请下载后查看':error.name==='AbortError'?'预览已取消，请重试':error.message||'无法预览此附件，请下载查看')}
 }
-if(typeof window!=='undefined'){window.addEventListener('pagehide',closePreview);window.addEventListener('popstate',closePreview)}
+if(typeof window!=='undefined'){window.addEventListener('popstate',closePreview)}
 
 /* Keep page indices canonical. PDF display labels are optional and never used as addresses. */
 function readerTools({work,stage,textLayer,marks,resource,attachment,options,go,currentPage}){
@@ -293,11 +339,21 @@ function readerTools({work,stage,textLayer,marks,resource,attachment,options,go,
  }
  const excerpt=()=>selection&&selection.text.length<=18000?[{id:'S1',text:selection.text,page:selection.page,rects:selection.rects}]:[];
  async function request(payload,segments,show){
-  if(!options.assist||job||!segments.length)return;const controller=new AbortController(),id={controller,previous:[...result.childNodes]};job=id;updateControls();result.replaceChildren(hint('处理中…'));
+  if(!options.assist||job||!segments.length)return;const controller=new AbortController(),id={controller,previous:[...result.childNodes]};job=id;updateControls();result.replaceChildren(hint('处理中…'),button('取消','取消本次阅读请求',suspend));
   try{const reply=await options.assist({...payload,segments:segments.map(({id,text})=>({id,text}))},controller.signal);
    if(waiting()||job!==id)return;const out=typeof reply?.result==='string'?reply.result.trim():'';if(!out)throw Error('模型没有返回正文');show(out);
-  }catch(error){if(!waiting()&&job===id)result.replaceChildren(hint(error.message||'请求未完成','reader-hint reader-assist-error'))}
+  }catch(error){if(!waiting()&&job===id)result.replaceChildren(hint(error.message||'请求未完成','reader-hint reader-assist-error'),button('重试','重新发送本次阅读请求',()=>request(payload,segments,show)))}
   finally{if(job===id){job=null;updateControls()}}
+ }
+ function keepAnswer(title,out,sources){
+  if(!options.noteAction)return;
+  const sections=sources.map(s=>{
+   const anchor={page:s.page,...(s.rects?{rects:s.rects}:{indices:s.indices})};
+   const target='knowhow-source:'+encodeURIComponent(JSON.stringify({id:attachment.id,...anchor})).replace(/[()]/g,c=>'%'+c.charCodeAt(0).toString(16));
+   return '['+s.id+' · 第 '+s.page+' 页]('+target+')\n\n'+s.text.split('\n').map(line=>'> '+line).join('\n');
+  });
+  const body=['# '+title,out,'## '+(attachment.name||attachment.filename||'来源文档'),...sections].join('\n\n');
+  result.append(options.noteAction(body));
  }
  async function translateText(all){
   const {segments:parts,partial}=all?spansForPage():{segments:excerpt(),partial:false};if(!parts.length)return;
@@ -305,7 +361,7 @@ function readerTools({work,stage,textLayer,marks,resource,attachment,options,go,
   await request({operation:'translate',targetLanguage:language.value},[{id:'S1',text}],out=>{
    const header=button(pageLabel(location.page),'定位译文原文',()=>locate(location)),pairs=node('div',undefined,'reader-bilingual');
    for(const [title,value] of [[partial?'本页原文节选':all?'本页原文':'选文原文',text],['译文',out]]){const pane=node('section');pane.append(node('strong',title),node('p',value));pairs.append(pane)}
-   result.replaceChildren(header,...(partial?[hint('本页文字较多，只翻译了可传入的前段')]:[]),pairs);
+   result.replaceChildren(header,...(partial?[hint('本页文字较多，只翻译了可传入的前段')]:[]),pairs);keepAnswer('译文',out,[{...location,id:'S1',text}]);
   });
  }
  async function askText(){
@@ -314,8 +370,12 @@ function readerTools({work,stage,textLayer,marks,resource,attachment,options,go,
    const text=node('div',undefined,'reader-reply'),re=/\[(S[1-9]\d{0,2})\]/g;let last=0;
    for(const m of out.matchAll(re)){text.append(document.createTextNode(out.slice(last,m.index)));const source=segments.find(s=>s.id===m[1]);if(source){const b=button('['+source.id+']','定位证据：'+pageLabel(source.page),()=>locate(source));b.className='reader-citation';text.append(b)}else text.append(document.createTextNode(m[0]));last=m.index+m[0].length}
    text.append(document.createTextNode(out.slice(last)));result.replaceChildren(...(partial?[hint('本页文字较多，回答仅依据前段')]:[]),text);
+   const cited=new Set([...out.matchAll(/\[(S[1-9]\d{0,2})\]/g)].map(m=>m[1]));
+   const valid=segments.filter(s=>cited.has(s.id));
+   if(!valid.length)result.append(hint('回答未标注可定位的原文片段'));
+   keepAnswer(q,valid.length?out:out+'\n\n本回答未标注可定位的原文片段。',valid);
   });
  }
  function dispose(){disposed=true;graphUI?.dispose();++scan;clearTimeout(inputTimer);job?.controller.abort();job=null;pageCache.clear();clearLayer();indexButton.disabled=aiButton.disabled=true}
- return {indexButton,aiButton,graphButton,clearLayer,navigate,start,paintText,pageLabel,dispose,suspend};
+ return {indexButton,aiButton,graphButton,locate,clearLayer,navigate,start,paintText,pageLabel,dispose,suspend};
 }

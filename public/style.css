@@ -6337,7 +6337,8 @@ body[data-view=subscriptions] .sidebar-scroll{min-height:0;overflow-y:auto;flex:
 .research-bar{min-width:0;display:flex;align-items:center;gap:8px}
 .research-bar .research-model-wrap{flex:1;min-width:0}
 .research-model{max-width:100%;font-size:12px}
-.research-mode{flex:none;max-width:102px}
+.research-mode{flex:none;max-width:102px;font-size:14px;color:var(--ink);cursor:pointer}
+.research-mode option{color:var(--ink);background:var(--bg)}
 .research-bar>.send-button{flex:none;width:34px;height:34px;font-size:22px}
 .research-disclosure{margin:2px 7px 0;text-align:right;font-size:10px;line-height:1.6}
 .research-disclosure[open]{max-height:120px;overflow:auto}
