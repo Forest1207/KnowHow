@@ -150,6 +150,30 @@ export async function handle(request:Request){let operation:any=null;try{
  if(path==='/api/attachment-links'&&request.method==='POST'){const b=await body(request,5000),current=await read(owner);if(b.revision!==current.revision)error('资料库已变化，请刷新后重试',409);const item=current.state.items.find((x:any)=>x.id===b.itemId);if(!item)error('条目不存在',404);const attachment=createLinkedAttachment({url:b.url,name:b.name});const prior=structuredClone(item);item.attachments.push(attachment);invalidateAI(prior,item,new Date().toISOString());return json({...await write(owner,validate(current.state),current.revision),attachment})}
  if(path==='/api/trash/purge'&&request.method==='POST'){const input=await body(request,3*1024*1024),current=await read(owner);return json(await purgeTrash({db:E.DB,bucket:E.BUCKET,owner,operation,current,input}))}
  if(path==='/api/state'&&request.method==='GET')return json({...await read(owner),cleanupPending:await pendingTrashCleanup(E.DB,owner).catch(()=>null),capabilities:{cloud:true,attachments:true,ai:secureStorage(E),scheduler:false,canvasMembership:CANVAS_MEMBERSHIP_CAPABILITY,canvasSource:CANVAS_SOURCE_CAPABILITY,canvasShapes:CANVAS_SHAPES_CAPABILITY,canvasText:CANVAS_TEXT_CAPABILITY,canvasGeometry:true}});
+ if(path==='/api/notes'&&request.method==='PATCH'){
+  if(request.headers.get('x-pkm-user')!==owner)error('请重新打开笔记',403);
+  const {note,base,revision}=await body(request,3*1024*1024);
+  if(!Number.isSafeInteger(revision)||revision<0||!note||typeof note.id!=='string'||(base!==null&&base?.id!==note.id))error('笔记保存请求无效');
+  const sameNote=(a:any,b:any)=>a&&b&&['id','body','createdAt','updatedAt'].every(key=>a[key]===b[key]);
+  for(let attempt=0;attempt<3;attempt++){
+   const current=await read(owner);
+   const notes=current.state.notes||[];
+   const existing=notes.find((item:any)=>item.id===note.id);
+   if(sameNote(existing,note)){
+    await assertWorkspaceOperation(E.DB,operation);
+    return json(current);
+   }
+   if(existing?!sameNote(existing,base):base!==null)error('这篇笔记已在其他页面修改或删除',409);
+   const next={...current.state,notes:[note,...notes.filter((item:any)=>item.id!==note.id)]};
+   validate(next);
+   try{
+    const saved=await write(owner,next,current.revision);
+    return json(current.revision===revision?{note,revision:saved.revision}:saved);
+   }catch(cause:any){
+    if(cause.status!==409||cause.code||attempt===2)throw cause;
+   }
+  }
+ }
  if(path==='/api/canvas/geometry'&&request.method==='PATCH'){
   if(request.headers.get('x-pkm-user')!==owner)error('请重新打开画布',403);
   const {edits}=await body(request,4*1024*1024);
