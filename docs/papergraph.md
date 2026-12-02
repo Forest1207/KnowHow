@@ -19,8 +19,3 @@ The compact/full views, UI, and standalone exporter come from upstream.
 A fresh checkout fetches and verifies the pinned Pyodide distribution from npm
 in `node scripts/sync-ui.mjs` (also run by the app build). The deployment
 packages those exact runtime bytes; subsequent builds reuse verified assets.
-Run `node --test tests/papergraph.test.mjs` for the upstream/WASM and Reader
-pipeline checks. The browser fixture in `tests/fixtures/papergraph/browser`
-can be copied temporarily to `public/papergraph/__qa` and opened with Sites
-preview. It supplies a synthetic three-page PDF and deterministic model
-outputs. Never leave this fixture in the public build.
