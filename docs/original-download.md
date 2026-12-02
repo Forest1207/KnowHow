@@ -8,8 +8,6 @@ Library controls match the exact selected item before falling back to publicatio
 
 ## Verification
 
-- `npm run test:downloads`: deterministic regressions for direct links, metadata fallback, article-page discovery, redirects, bad content, size/time limits, cancellation, network error messages, item identity and import persistence.
 - `npm run typecheck` and `npm run build`.
-- With a disposable seeded local workspace at `http://127.0.0.1:5173`, Playwright and Chromium available: `OA_LIVE_TEST=1 node tests/browser/open-access.cjs`. This opt-in test fetches the public arXiv paper 1706.03762, saves it through the real API/D1/object-storage path, verifies duplicate protection and reload persistence, then compares the browser download with stored bytes using SHA-256. It creates synthetic local records only.
 
 The live browser test requires outbound access from the local Worker runtime. In proxy-only environments, configure the local Miniflare outbound transport to use the environment proxy; `NODE_USE_ENV_PROXY=1` alone configures Node fetch, not workerd's native network transport. The verification environment used a local Miniflare outbound-service adapter; that adapter is not shipped in production. An unavailable external publisher is not evidence of a successful download, and access-controlled PDFs still require the publisher's authorized access route.
