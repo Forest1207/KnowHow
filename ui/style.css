@@ -6869,34 +6869,33 @@ body[data-view=map] .canvas-node:hover>.canvas-resize,body[data-view=map] .canva
   box-shadow: var(--shadow-dialog);
 }
 .library-toolbar .library-operation-options:has(input) {width:min(360px,calc(100vw - 16px));padding:12px}
-/* Filter values read as part of the menu row, not separate form boxes. */
+/* Match the workbench type and align values to a stable edge. */
 .library-toolbar .library-filter-options {
-  width:min(228px,calc(100vw - 16px));padding:5px;gap:0;
+  width:min(15rem,var(--filter-available-width,calc(100vw - 16px)));min-width:0;
+  padding:.25rem;gap:0;font:clamp(.875rem,calc(.825rem + .15vw),1rem)/1.45 var(--font-sans);
 }
 .library-toolbar .library-option-field {
-  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;
-  gap:8px;min-height:40px;padding-inline:10px;border-radius:7px;
-  position:relative;color:var(--ink);font-size:.875rem;cursor:pointer;
+  display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;
+  gap:.5em;min-height:2.75em;padding-inline:.65em;border-radius:7px;
+  position:relative;color:var(--ink);font:inherit;cursor:pointer;
 }
 .library-toolbar .library-option-field:hover {background:var(--selected)}
-.library-toolbar .library-option-field:focus-within {outline:2px solid var(--accent,currentColor);outline-offset:-2px}
+.library-toolbar .library-option-field:focus-within {background:var(--selected)}
+.library-toolbar .library-option-field:has(select:focus-visible) {
+  outline:1px solid var(--muted);outline-offset:-2px;
+}
 .library-toolbar .library-option-field::after {
-  content:'';position:absolute;inset-inline-end:12px;top:50%;width:6px;height:6px;
+  content:'';position:absolute;inset-inline-end:.8em;top:50%;width:.36em;height:.36em;
   border:solid currentColor;border-width:0 1.5px 1.5px 0;
   transform:translateY(-65%) rotate(45deg);pointer-events:none;
 }
 .library-toolbar .library-option-field select {
-  appearance:none;min-width:0;width:100%;min-height:38px;
+  appearance:none;min-width:0;width:100%;min-height:2.65em;
   border:0;background:transparent;box-shadow:none;outline:none;
-  padding:4px 17px 4px 0;border-radius:0;color:var(--ink);font-size:.875rem;
-  text-align:end;text-align-last:end;cursor:pointer;
+  padding-block:0;padding-inline:0 1.25em;border-radius:0;color:var(--ink);font:inherit;
+  text-align:end;text-align-last:end;text-overflow:ellipsis;cursor:pointer;
 }
-@supports (appearance:base-select) and selector(select::picker(select)){
-  .library-toolbar .library-option-field select {appearance:base-select;justify-content:flex-end}
-  .library-toolbar .library-option-field select::picker-icon {display:none}
-  .library-toolbar .library-option-field select::picker(select) {min-width:148px}
-  .library-toolbar .library-option-field option {text-align:start;text-align-last:start}
-}
+.library-toolbar .library-option-field option {text-align:start;text-align-last:start}
 .library-toolbar :is(.library-type-menu,.library-operation-options)>button {
   min-height:34px;padding:6px 10px;border-radius:7px;color:var(--ink);font-size:14px;text-align:start;
 }

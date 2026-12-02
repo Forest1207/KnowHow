@@ -1103,18 +1103,27 @@ async function reconcileLibraryDraft(id){const draft=libraryDrafts.get(id),owner
 function newLibraryItem(type='journal-article'){if(busy||!state)return;if(collection===TRASH)collection='all';if(view!=='library'){view='library';render()}const item={id:uid(),title:'',type,authors:'',date:'',doi:'',url:'',abstract:'',note:'',tags:[],collectionIds:filedIn(),links:[],attachments:[],versions:[],provenance:{source:'manual',retrievedAt:new Date().toISOString()},ai:{status:'not_connected'}};const draft=libraryDraft(item);draft.dirty=true;selected=item.id;renderLibraryResults();$('#libraryField-title')?.focus()}
 const libraryItemTypes=[['journal-article','期刊文章'],['book','图书'],['book-chapter','图书章节'],['conference-paper','会议论文'],['thesis','学位论文'],['report','报告'],['webpage','网页'],['newspaper-article','报纸文章'],['magazine-article','杂志文章'],['dataset','数据集'],['preprint','预印本'],['standard','标准'],['patent','专利'],['manuscript','手稿'],['document','文档'],['encyclopedia-article','百科全书条目'],['dictionary-entry','词典词条'],['blog-post','博客文章'],['forum-post','论坛帖子'],['letter','信件'],['email','电子邮件'],['interview','访谈'],['presentation','演示文稿'],['computer-program','计算机程序'],['artwork','艺术品'],['map','地图'],['audio-recording','音频'],['video-recording','视频'],['film','电影'],['podcast','播客'],['radio-broadcast','广播节目'],['tv-broadcast','电视节目'],['case','法律案例'],['bill','法案'],['statute','法规'],['hearing','听证会'],['instant-message','即时消息'],['note','笔记']];
 function bindLibraryMenus(bar){
- const menus=[...bar.querySelectorAll('details')];
+ const menus=[...bar.querySelectorAll('details')],viewport=window.visualViewport;
  let active=null;
  function position(){
   if(!active?.open||!bar.isConnected)return;
   const anchor=active.querySelector('summary').getBoundingClientRect();
   const panel=active.lastElementChild;
-  const margin=8,gap=6,width=document.documentElement.clientWidth,height=window.innerHeight;
-  const below=height-anchor.bottom-gap-margin,above=anchor.top-gap-margin;
+  const margin=8,gap=6,isFilter=active.classList.contains('library-filter-menu');
+  const left=isFilter?(viewport?.offsetLeft||0):0,top=isFilter?(viewport?.offsetTop||0):0;
+  const width=(isFilter&&viewport?.width)||document.documentElement.clientWidth;
+  const height=(isFilter&&viewport?.height)||window.innerHeight;
+  const right=left+width,bottom=top+height;
+  if(isFilter){
+   if(anchor.right<=left||anchor.left>=right||anchor.bottom<=top||anchor.top>=bottom){active.open=false;return}
+   panel.style.setProperty('--filter-available-width',Math.max(0,width-margin*2)+'px');
+  }
+  const below=bottom-anchor.bottom-gap-margin,above=anchor.top-top-gap-margin;
   const upwards=below<Math.min(panel.scrollHeight,240)&&above>below;
   panel.style.maxHeight=Math.max(0,upwards?above:below)+'px';
-  panel.style.left=Math.max(margin,Math.min(anchor.left,width-panel.offsetWidth-margin))+'px';
-  panel.style.top=(upwards?Math.max(margin,anchor.top-gap-panel.offsetHeight):anchor.bottom+gap)+'px';
+  const desiredLeft=isFilter?anchor.right-panel.offsetWidth:anchor.left;
+  panel.style.left=Math.max(left+margin,Math.min(desiredLeft,right-panel.offsetWidth-margin))+'px';
+  panel.style.top=(upwards?Math.max(top+margin,anchor.top-gap-panel.offsetHeight):Math.max(top+margin,anchor.bottom+gap))+'px';
  }
  function outside(e){if(active&&!active.contains(e.target))active.open=false}
  function escape(e){
@@ -1127,6 +1136,7 @@ function bindLibraryMenus(bar){
   document.removeEventListener('pointerdown',outside,true);
   document.removeEventListener('keydown',escape,true);
   window.removeEventListener('resize',position);
+  viewport?.removeEventListener('resize',position);viewport?.removeEventListener('scroll',position);
   document.removeEventListener('scroll',position,true);
   observer.disconnect();
  }
@@ -1139,6 +1149,7 @@ function bindLibraryMenus(bar){
    document.addEventListener('pointerdown',outside,true);
    document.addEventListener('keydown',escape,true);
    window.addEventListener('resize',position);
+   viewport?.addEventListener('resize',position);viewport?.addEventListener('scroll',position);
    document.addEventListener('scroll',position,true);
    observer.observe(document.getElementById('content'),{childList:true});
   });
