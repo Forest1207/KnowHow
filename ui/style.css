@@ -6869,9 +6869,34 @@ body[data-view=map] .canvas-node:hover>.canvas-resize,body[data-view=map] .canva
   box-shadow: var(--shadow-dialog);
 }
 .library-toolbar .library-operation-options:has(input) {width:min(360px,calc(100vw - 16px));padding:12px}
-.library-toolbar .library-filter-options {width:min(230px,calc(100vw - 16px));padding:12px;gap:12px}
-.library-option-field {display:grid;gap:5px;color:var(--muted);font-size:0.875rem}
-.library-toolbar .library-option-field select {color:var(--ink);font-size:14px;min-height:34px;width:100%}
+/* Filter values read as part of the menu row, not separate form boxes. */
+.library-toolbar .library-filter-options {
+  width:min(228px,calc(100vw - 16px));padding:5px;gap:0;
+}
+.library-toolbar .library-option-field {
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;
+  gap:8px;min-height:40px;padding-inline:10px;border-radius:7px;
+  position:relative;color:var(--ink);font-size:.875rem;cursor:pointer;
+}
+.library-toolbar .library-option-field:hover {background:var(--selected)}
+.library-toolbar .library-option-field:focus-within {outline:2px solid var(--accent,currentColor);outline-offset:-2px}
+.library-toolbar .library-option-field::after {
+  content:'';position:absolute;inset-inline-end:12px;top:50%;width:6px;height:6px;
+  border:solid currentColor;border-width:0 1.5px 1.5px 0;
+  transform:translateY(-65%) rotate(45deg);pointer-events:none;
+}
+.library-toolbar .library-option-field select {
+  appearance:none;min-width:0;width:100%;min-height:38px;
+  border:0;background:transparent;box-shadow:none;outline:none;
+  padding:4px 17px 4px 0;border-radius:0;color:var(--ink);font-size:.875rem;
+  text-align:end;text-align-last:end;cursor:pointer;
+}
+@supports (appearance:base-select) and selector(select::picker(select)){
+  .library-toolbar .library-option-field select {appearance:base-select;justify-content:flex-end}
+  .library-toolbar .library-option-field select::picker-icon {display:none}
+  .library-toolbar .library-option-field select::picker(select) {min-width:148px}
+  .library-toolbar .library-option-field option {text-align:start;text-align-last:start}
+}
 .library-toolbar :is(.library-type-menu,.library-operation-options)>button {
   min-height:34px;padding:6px 10px;border-radius:7px;color:var(--ink);font-size:14px;text-align:start;
 }
