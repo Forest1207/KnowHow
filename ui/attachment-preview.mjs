@@ -254,18 +254,24 @@ function readerTools({work,stage,textLayer,marks,resource,attachment,options,go,
   }catch{if(!waiting()&&nonce===layerNonce){textLayer.replaceChildren();marks.replaceChildren();updateControls()}}
   finally{try{page.cleanup()}catch{}}
  }
- function markRect(x,y,w,h,first=false){if(![x,y,w,h].every(Number.isFinite)||w<=0||h<=0)return null;const box=node('div',undefined,'reader-mark'+(first?' is-primary':''));Object.assign(box.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});marks.append(box);return box}
+ function markRect(x,y,w,h,first=false){if(![x,y,w,h].every(Number.isFinite)||w<=0||h<=0)return null;const box=node('div',undefined,'reader-mark'+(anchor?.searchRanges?' reader-search-mark':'')+(first?' is-primary':''));Object.assign(box.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});marks.append(box);return box}
  function drawMarks(scroll=false){
   marks.replaceChildren();if(!painted||!anchor||anchor.page!==painted.page)return;const base=marks.getBoundingClientRect();if(!base.width||!base.height)return;
   let first=null;
   if(anchor.rects?.length){for(const [a,b,c,d] of anchor.rects){const [x1,y1]=painted.viewport.convertToViewportPoint(a,b),[x2,y2]=painted.viewport.convertToViewportPoint(c,d);const box=markRect(Math.min(x1,x2),Math.min(y1,y2),Math.abs(x2-x1),Math.abs(y2-y1),!first);first||=box}}
-  else if(Array.isArray(anchor.indices)){for(const i of anchor.indices){const r=painted.spans[i]?.getBoundingClientRect();if(!r)continue;const box=markRect(r.left-base.left,r.top-base.top,r.width,r.height,!first);first||=box}}
+  else if(Array.isArray(anchor.indices)){for(const i of anchor.indices){
+   const span=painted.spans[i],match=anchor.searchRanges?.find(hit=>hit.index===i);if(!span)continue;
+   let rects=[];
+   if(match&&span.textContent===match.text&&span.firstChild?.nodeType===3&&span.firstChild.length===match.text.length){const range=document.createRange();range.setStart(span.firstChild,match.start);range.setEnd(span.firstChild,match.end);rects=[...range.getClientRects()].filter(r=>r.width&&r.height)}
+   if(!rects.length)rects=[span.getBoundingClientRect()];
+   for(const r of rects){const box=markRect(r.left-base.left,r.top-base.top,r.width,r.height,!first);first||=box}
+  }}
   if(scroll&&first){anchorJump=false;const r=first.getBoundingClientRect(),s=stage.getBoundingClientRect();stage.scrollTop+=r.top-s.top-stage.clientHeight/3;stage.scrollLeft+=r.left-s.left-stage.clientWidth/4}
  }
  function locate(value){anchor=value;anchorJump=true;if(currentPage()!==value.page)go(value.page);else drawMarks(true)}
  function renderHits(){
   hitList.replaceChildren();previous.disabled=next.disabled=!hits.length;
-  for(const [i,h] of hits.slice(0,160).entries()){const b=button(pageLabel(h.page)+' · '+h.preview,'跳转搜索结果',()=>choose(i));b.setAttribute('aria-current',String(i===hitIndex));hitList.append(b)}
+  for(const [i,h] of hits.slice(0,160).entries()){const b=button(pageLabel(h.page)+' · '+h.preview,'跳转搜索结果',()=>choose(i));const offset=h.previewOffset;b.replaceChildren(document.createTextNode(pageLabel(h.page)+' · '+h.preview.slice(0,offset)),node('mark',h.preview.slice(offset,offset+h.previewLength),'reader-search-hit'),document.createTextNode(h.preview.slice(offset+h.previewLength)));b.setAttribute('aria-current',String(i===hitIndex));hitList.append(b)}
  }
  function choose(i){if(!hits.length)return;hitIndex=(i+hits.length)%hits.length;locate(hits[hitIndex]);renderHits()}
  function jump(delta){choose(hitIndex<0?(delta<0?hits.length-1:0):hitIndex+delta)}
@@ -276,20 +282,36 @@ function readerTools({work,stage,textLayer,marks,resource,attachment,options,go,
   const items=content.items.filter(item=>typeof item.str==='string');
   if(pageCache.size<60&&items.length<3000)pageCache.set(n,items);return items;
  }
+ function pdfSearchOffsets(original,folded){
+  const map=[];let start=0,pending=null;
+  for(const part of original.match(/\P{M}\p{M}*|\p{M}+/gu)||[]){
+   const end=start+part.length;
+   for(const ch of part.normalize('NFKC').toLowerCase()){
+    if(/\s/u.test(ch)){if(map.length)pending=pending?[pending[0],end]:[start,end];continue}
+    if(pending){map.push(pending);pending=null}
+    for(let n=ch.length;n>0;n--)map.push([start,end]);
+   }
+   start=end;
+  }
+  return map.length===folded.length?map:null;
+ }
  function matching(items,key,page){
-  const found=[];let flat='',mapping=[],prev=null;
+  const found=[];let flat='',mapping=[],runs=[],prev=null;
   function flush(){
    for(let i=0;(i=flat.indexOf(key,i))>=0&&found.length<36;i+=Math.max(1,key.length)){
     const indices=[...new Set(mapping.slice(i,i+key.length).filter(Number.isInteger))];
-    if(indices.length)found.push({page,indices,preview:flat.slice(Math.max(0,i-22),i+key.length+48)});
+    if(indices.length){const previewStart=Math.max(0,i-22),searchRanges=[];
+     for(const run of runs){const start=Math.max(0,i-run.start),end=Math.min(run.value.length,i+key.length-run.start);if(start>=end)continue;const offsets=pdfSearchOffsets(run.text,run.value);if(offsets)searchRanges.push({index:run.index,text:run.text,start:offsets[start][0],end:offsets[end-1][1]})}
+     found.push({page,indices,searchRanges,preview:flat.slice(previewStart,i+key.length+48),previewOffset:i-previewStart,previewLength:key.length});
+    }
    }
-   flat='';mapping=[];
+   flat='';mapping=[];runs=[];
   }
   for(const [index,item] of items.entries()){
    const [a,b,,,x,y]=item.transform||[],sameLine=prev&&Math.abs(y-prev.y)<=Math.max(2,Math.abs(a||b||2)*.45);
    // Never match across a column gap or across lines of uncertain reading order.
    if(prev&&(!sameLine||x<prev.x-2||x>prev.end+Math.max(12,Math.abs(a||b||0)*1.2)))flush();
-   const v=normalized(item.str);if(v){if(flat){flat+=' ';mapping.push(index)}flat+=v;for(let z=0;z<v.length;z++)mapping.push(index)}
+   const v=normalized(item.str);if(v){if(flat){flat+=' ';mapping.push(index)}runs.push({index,start:flat.length,value:v,text:item.str});flat+=v;for(let z=0;z<v.length;z++)mapping.push(index)}
    prev={x,y,end:x+(item.width||0)};if(item.hasEOL)flush();
   }
   flush();return found;

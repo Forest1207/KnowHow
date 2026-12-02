@@ -228,3 +228,7 @@ body.attachment-reader-open{overflow:hidden}
 .papergraph-host{min-height:0;flex:1;position:relative}
 .papergraph-empty{padding:24px;color:inherit;font-size:15px}
 .papergraph-frame{border:0;width:100%;height:100%;display:block}
+
+.reader-search-hit {background:#ffdf61;color:#211808;border-radius:3px;box-shadow:inset 0 0 0 1px #b68c12;padding-inline:.12em}
+.reader-mark.reader-search-mark {background:#ffdf6180;outline:1px solid #b68c12;border-radius:2px}
+.reader-mark.reader-search-mark.is-primary {background:#ffdf61a0;outline:1px solid #9e7507}

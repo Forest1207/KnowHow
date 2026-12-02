@@ -883,7 +883,7 @@ let hoverNode=null, hoverComparison=null, selNode=null, selEdge=null, activeRout
 let activeClaimId=null,claimChain=null,detailSelection=null,claimCameraFitted=false;
 let hi = null;   // {nd:Set, eg:Set} of highlighted ids (route or neighbor focus); null = all lit
 let kindOff = new Set();
-let searchHit = new Set();
+let searchHit = new Set(), searchText='';
 const revealedDetailGaps=new Set();
 
 function visibleNode(n){
@@ -1136,13 +1136,25 @@ function draw(){
       }
     }
     // labels
-    if(lit && (showLabels || isHover || isSel || n.r>13 || (hi&&!hi.soft))){
-      const t=n.label.length>34?n.label.slice(0,32)+"…":n.label;
+    if(lit && (showLabels || isHover || isSel || isSearch || n.r>13 || (hi&&!hi.soft))){
+      const raw=String(n.label||''), id=String(n.id||''), matchLabel=isSearch&&searchText&&raw.toLowerCase().includes(searchText), matchId=isSearch&&searchText&&id.toLowerCase().includes(searchText);
+      const label=matchId&&!matchLabel?id:raw, at=isSearch&&searchText?label.toLowerCase().indexOf(searchText):-1;
+      const from=at<0?0:Math.max(0,at-10), length=at<0?32:Math.max(32,searchText.length+18);
+      const t=(from?'…':'')+label.slice(from,from+length)+(label.length>from+length?'…':'');
       ctx.font=(isSel?"600 ":"500 ")+"12px ui-sans-serif,-apple-system,'Segoe UI',sans-serif";
       ctx.textAlign="center"; ctx.textBaseline="top";
       ctx.globalAlpha=lit?(isHover||isSel?1:0.82):0.11;
       ctx.lineWidth=3; ctx.strokeStyle=P.labelHalo; ctx.lineJoin="round";
-      ctx.strokeText(t,x,y+R+4); ctx.fillStyle=n.gap?P.labelGapFill:P.labelFill; ctx.fillText(t,x,y+R+4);
+      if(at>=0){
+        const index=at-from+(from?1:0),left=x-ctx.measureText(t).width/2;
+        const w=ctx.measureText(t.slice(index,index+searchText.length)).width;
+        const x0=left+ctx.measureText(t.slice(0,index)).width;
+        ctx.save();ctx.globalAlpha=1;ctx.fillStyle='#ffdf61';ctx.strokeStyle='#b68c12';ctx.lineWidth=1;ctx.fillRect(x0-2,y+R+3,w+4,16);ctx.strokeRect(x0-2,y+R+3,w+4,16);ctx.restore();
+        ctx.textAlign='left';ctx.fillStyle=n.gap?P.labelGapFill:P.labelFill;
+        ctx.fillText(t.slice(0,index),left,y+R+4);
+        ctx.fillText(t.slice(index+searchText.length),x0+w,y+R+4);
+        ctx.fillStyle='#211808';ctx.fillText(t.slice(index,index+searchText.length),x0,y+R+4);
+      }else {ctx.strokeText(t,x,y+R+4);ctx.fillStyle=n.gap?P.labelGapFill:P.labelFill;ctx.fillText(t,x,y+R+4);}
     }
   });
 
@@ -2001,7 +2013,8 @@ function revealSearchMatches(query){
   return matches;
 }
 document.getElementById("pg-search").addEventListener("input",ev=>{
-  searchHit=revealSearchMatches(ev.target.value);
+  searchText=ev.target.value.trim().toLowerCase().slice(0,160);
+  searchHit=revealSearchMatches(searchText);
   if(searchHit.size){
     settleVisible(80);
     fitIds(searchHit);
