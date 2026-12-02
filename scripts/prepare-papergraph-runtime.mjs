@@ -25,7 +25,9 @@ export async function preparePapergraphRuntime(){
   const data=Buffer.from(await response.arrayBuffer());
   if(hash(data)!=='89d5d952675eb08e11286e52c7238f1248ce71726e896db9703e73bef23dc343')throw Error('PaperGraph runtime SHA-256 mismatch');
   const archive=join(folder,'runtime.tgz');await writeFile(archive,data);
-  execFileSync('tar',['-xzf',archive,'-C',folder,...files.map(f=>'package/'+f)]);
+  // --force-local: on Windows, bsdtar would otherwise parse the drive letter
+  // in C:\... as a remote host and fail with "Cannot connect to C:".
+  execFileSync('tar',['--force-local','-xzf',archive,'-C',folder,...files.map(f=>'package/'+f)]);
   await mkdir(target,{recursive:true});
   const source=join(folder,'package');
   for(const file of files){if(!await intact(source,file))throw Error('Invalid PaperGraph runtime file: '+file);await copyFile(join(source,file),join(target,file))}

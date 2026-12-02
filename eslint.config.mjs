@@ -12,6 +12,13 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated and vendored assets (not hand-written source):
+    "public/**", // output of scripts/sync-ui.mjs, incl. pdf.js and whiteboard bundles
+    "vendor/**",
+    "dist/**",
+    ".wrangler/**",
+    ".tmp/**",
+    "licenses/**",
   ]),
 ]);
 
