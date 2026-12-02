@@ -27,7 +27,7 @@ import { authRoutes, identity, resolveMember, strictOrigin } from './auth';
 import { validate, createLinkedAttachment } from './pkm.mjs';
 import * as collectionOps from './collection-operations.mjs';
 import { lookupIdentifier } from './identifier-lookup.mjs';
-import { downloadOpenAccessPdf } from './open-access.mjs';
+import { downloadOpenAccessPdf, openAccessTargets } from './open-access.mjs';
 import { probeFrame } from './web-frame.mjs';
 import { lookupReferences, lookupItemMetrics, lookupReferenceDetail } from './references.mjs';
 import { latestTopJournalArticles } from './top-journals.mjs';
@@ -137,7 +137,30 @@ export async function handle(request:Request){let operation:any=null;try{
  }
  if(path==='/api/web/frame'&&request.method==='GET')return json(await probeFrame(u.searchParams.get('url'),u.origin));
  if(path==='/api/identifiers/lookup'&&request.method==='POST'){const b=await body(request,2000);const result=await lookupIdentifier(E.DB,b.identifier,{enrich:true,openAlexApiKey:E.OPENALEX_API_KEY});await assertWorkspaceOperation(E.DB,operation);return json(result)}
- if(path==='/api/identifiers/attach'&&request.method==='POST'){const b=await body(request,4000),current=await read(owner),item=current.state.items.find((i:any)=>i.id===b.itemId);if(!item)error('条目不存在',404);const c=b.candidate;if(!c||typeof c!=='object'||Array.isArray(c))error('候选信息无效');const pick=(v:any,max:number)=>typeof v==='string'?v.slice(0,max):'',candidate={doi:pick(c.doi,500),pmid:pick(c.pmid,20),pmcid:pick(c.pmcid,30),arxiv:pick(c.arxiv,100),isbn:pick(c.isbn,20),title:pick(c.title,1000)};let download;try{download=await downloadOpenAccessPdf(candidate,{openAlexApiKey:E.OPENALEX_API_KEY})}catch(e:any){return json({attached:false,reason:e?.message||'开放获取全文暂不可用'})}if(!download)return json({attached:false,reason:'没有开放获取全文'});if(download.bytes.byteLength>20*1024*1024)error('附件上限 20 MB',413);const saved=await storeAttachment({db:E.DB,bucket:E.BUCKET,owner,operation,current,itemId:item.id,bytes:download.bytes,name:download.filename,mime:'application/pdf'});return json({attached:true,...saved})}
+ if(path==='/api/identifiers/attach'&&request.method==='POST'){
+  const b=await body(request,4000),check=b.checkOnly===true;
+  const current=await read(owner),item=current.state.items.find((i:any)=>i.id===b.itemId&&!i.deletedAt);
+  if(!check&&!item)error('条目不存在',404);
+  const pdf=(i:any)=>i?.attachments?.find((a:any)=>a.kind!=='link'&&(a.mime==='application/pdf'||/\.pdf$/i.test(a.name||a.filename)));
+  if(pdf(item))return json({attached:true,...current});
+  const c=b.candidate;if(!c||typeof c!=='object'||Array.isArray(c))error('候选信息无效');
+  const pick=(v:any,max:number)=>typeof v==='string'?v.slice(0,max):'';
+  const candidate={doi:pick(c.doi,500),pmid:pick(c.pmid,20),pmcid:pick(c.pmcid,30),arxiv:pick(c.arxiv,100),title:pick(c.title,1000)};
+  if(check){
+   const {targets}=await openAccessTargets(candidate,{openAlexApiKey:E.OPENALEX_API_KEY,signal:request.signal});
+   return json({status:targets.length?'available':'missing',url:targets[0]||''});
+  }
+  const download=await downloadOpenAccessPdf(candidate,{openAlexApiKey:E.OPENALEX_API_KEY,signal:request.signal});
+  if(!download)return json({attached:false,status:'missing'});
+  for(let attempt=0;attempt<2;attempt++){
+   const latest=await read(owner),target=latest.state.items.find((i:any)=>i.id===item.id&&!i.deletedAt);
+   if(!target)error('条目已移除',404);
+   if(pdf(target))return json({attached:true,...latest});
+   if(['doi','pmid','pmcid','arxiv'].some(k=>(target[k]||'')!==(item[k]||'')))error('文献标识符已更新，请重新查找',409);
+   try{return json({attached:true,...await storeAttachment({db:E.DB,bucket:E.BUCKET,owner,operation,current:latest,itemId:item.id,bytes:download.bytes,name:download.filename,mime:'application/pdf'})})}
+   catch(e:any){if(attempt||e?.status!==409)throw e}
+  }
+ }
   if(path==='/api/bulletin/config'&&request.method==='POST'){const b=await body(request,4000),current=await read(owner),field=typeof b.field==='string'?b.field:'';if(!Object.hasOwn(TOP_JOURNAL_FIELDS,field))error('未知领域');const days=Math.max(1,Math.min(90,Number(b.days)||30)),feeds=(Array.isArray(b.feeds)?b.feeds:[]).slice(0,10).map((feed:any)=>({url:typeof feed?.url==='string'?feed.url.slice(0,2000):'',name:typeof feed?.name==='string'?feed.name.slice(0,200):''})).filter((feed:any)=>/^https:\/\//i.test(feed.url)),config={enabled:b.enabled!==false,field,days,feeds,lastRun:typeof b.lastRun==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(b.lastRun)?b.lastRun:(typeof current.state.autoBulletin?.lastRun==='string'?current.state.autoBulletin.lastRun:'')};current.state.autoBulletin=config;const saved=await write(owner,validate(current.state),current.revision);return json({...saved,config})}
   if(path==='/api/top-journals/latest'&&request.method==='POST'){const b=await body(request,2000);const result=await latestTopJournalArticles(b.field,{days:b.days,rows:b.rows});await assertWorkspaceOperation(E.DB,operation);return json(result)}
   if(path==='/api/wechat/feed'&&request.method==='POST'){const b=await body(request,4000);const result=await fetchWechatFeed(b.url);await assertWorkspaceOperation(E.DB,operation);return json(result)}
