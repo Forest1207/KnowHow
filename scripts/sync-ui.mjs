@@ -9,15 +9,20 @@ const shapes=await readFile('lib/canvas-shapes.mjs');
 const shapesAsset='canvas-shapes.'+createHash('sha256').update(shapes).digest('hex').slice(0,16)+'.mjs';
 const geometry=await readFile('lib/canvas-geometry.mjs');
 const geometryAsset='canvas-geometry.'+createHash('sha256').update(geometry).digest('hex').slice(0,16)+'.mjs';
-const appSource=await readFile(source+'app.js','utf8');
+const projectModel=await readFile('lib/research-projects.mjs');
+const projectAsset='research-projects.'+createHash('sha256').update(projectModel).digest('hex').slice(0,16)+'.mjs';
+const appSource=(await readFile(source+'app.js','utf8')).replace('// @project-ui',await readFile(source+'projects.js','utf8'));
 if(!appSource.includes("import('./canvas-shapes.mjs')")||!appSource.includes("import('./canvas-geometry.mjs')"))throw new Error('Missing shared canvas shapes import');
 const readerPreview=await readFile(source+'attachment-preview.mjs');
 const readerVersion=createHash('sha256').update(readerPreview).digest('hex').slice(0,16);
 const motionVersion=createHash('sha256').update(await readFile('public/page-motion.mjs')).digest('hex').slice(0,16);
-const app=appSource.replace("import('/page-motion.mjs')","import('/page-motion.mjs?v="+motionVersion+"')").replace("import('./canvas-shapes.mjs')","import('./"+shapesAsset+"')").replace("import('./canvas-geometry.mjs')","import('./"+geometryAsset+"')").replaceAll("import('/attachment-preview.mjs')","import('/attachment-preview.mjs?v="+readerVersion+"')");
+const app=appSource.replace("import('./research-projects.mjs')","import('./"+projectAsset+"')").replace("import('/page-motion.mjs')","import('/page-motion.mjs?v="+motionVersion+"')").replace("import('./canvas-shapes.mjs')","import('./"+shapesAsset+"')").replace("import('./canvas-geometry.mjs')","import('./"+geometryAsset+"')").replaceAll("import('/attachment-preview.mjs')","import('/attachment-preview.mjs?v="+readerVersion+"')");
 const appAsset='app.'+createHash('sha256').update(app).digest('hex').slice(0,16)+'.js';
 await mkdir('public',{recursive:true});
 await writeFile('public/'+appAsset,app);
+await writeFile('public/app.js',app);
+await writeFile('public/'+projectAsset,projectModel);
+await writeFile('public/research-projects.mjs',projectModel);
 await writeFile('public/'+shapesAsset,shapes);
 await writeFile('public/canvas-shapes.mjs',shapes);
 await writeFile('public/'+geometryAsset,geometry);
@@ -31,7 +36,7 @@ let loginHtml=await readFile(source+'login.html','utf8');
 loginHtml=loginHtml.replace(/href="(\/?login\.css)"/,'href="$1'+await version('login.css')+'"');
 await writeFile('lib/ui.ts','export const html = '+JSON.stringify(html)+';\n');
 await writeFile('lib/login-ui.ts','export const loginHtml = '+JSON.stringify(loginHtml)+';\n');
-for(const file of ['app.js','style.css','appearance.js','appearance.css','login.js','login.css']) await copyFile(source+file,'public/'+file);
+for(const file of ['style.css','appearance.js','appearance.css','login.js','login.css']) await copyFile(source+file,'public/'+file);
 
 await copyFile('ui/attachment-preview.mjs','public/attachment-preview.mjs');
 await copyFile('ui/attachment-reader.css','public/attachment-reader.css');
@@ -49,3 +54,5 @@ for(const file of await readdir('public'))if(/^app\.[a-f0-9]{16}\.js$/.test(file
 for(const file of await readdir('public'))if(/^canvas-shapes\.[a-f0-9]{16}\.mjs$/.test(file)&&file!==shapesAsset)await unlink('public/'+file);
 
 for(const file of await readdir('public'))if(/^canvas-geometry\.[a-f0-9]{16}\.mjs$/.test(file)&&file!==geometryAsset)await unlink('public/'+file);
+
+for(const file of await readdir('public'))if(/^research-projects\.[a-f0-9]{16}\.mjs$/.test(file)&&file!==projectAsset)await unlink('public/'+file);

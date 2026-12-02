@@ -90,3 +90,9 @@ Attachment upload uses a Finder-like **最近使用** panel: selecting a recent 
 The 公众号 / 前沿简报 settings are stored in `state.autoBulletin` (field, days, enabled, RSS sources). `POST /api/cron/bulletin` runs a server-side daily sync for every workspace with `autoBulletin.enabled`: it fetches the configured field's Crossref journals and up to three RSS sources, adds new items with field tags, and updates the workspace with CAS.
 
 Set `BULLETIN_CRON_SECRET` in the Worker environment. The included `.github/workflows/bulletin-cron.yml` calls the endpoint daily at 22:00 UTC (07:00 Asia/Tokyo); configure repository secrets `BULLETIN_URL` (deployment origin) and `BULLETIN_CRON_SECRET`. Any external scheduler can call the same endpoint with `Authorization: Bearer <secret>`. Without the secret the endpoint returns 503.
+
+## 研究项目工作流（第一期）
+
+项目支持总览、研究问题、资料和任务四个页面。证据按具体结论分别标记支持、反对、补充背景或待分类，并保留经服务端核对的来源摘录快照。任务可设置状态与截止日期，文献阅读状态按项目手动记录。项目对话的上下文由服务端从当前账号资料组装。
+
+项目格式、并发保存、兼容约束与验证方式见 [研究项目工作流说明](docs/research-project-workflow.md)。运行 `npm run test:projects` 验证契约与保存逻辑。AI 自动证据分析、置信度、画布引用和成果输出属于后续阶段。
