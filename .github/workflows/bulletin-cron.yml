@@ -15,8 +15,8 @@ jobs:
           BULLETIN_URL: ${{ secrets.BULLETIN_URL }}
           BULLETIN_SECRET: ${{ secrets.BULLETIN_CRON_SECRET }}
         run: |
-          test -n "$BULLETIN_URL"
-          test -n "$BULLETIN_SECRET"
+          test -n "$BULLETIN_URL" || { echo "::error::Configure the BULLETIN_URL repository secret"; exit 1; }
+          test -n "$BULLETIN_SECRET" || { echo "::error::Configure the BULLETIN_CRON_SECRET repository secret"; exit 1; }
           curl --fail-with-body --silent --show-error \
             -X POST "$BULLETIN_URL/api/cron/bulletin" \
             -H "Authorization: Bearer $BULLETIN_SECRET"
