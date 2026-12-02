@@ -1,3 +1,4 @@
+import {tracking,syncSource,addLead,articleKey} from './wechat-tracking.mjs';
 import {applyGeometry} from './canvas-geometry.mjs';
 import {assertCanvasTextWrite,CANVAS_TEXT_CAPABILITY,CANVAS_TEXT_HEADER} from './canvas-text.mjs';
 import {assertCanvasShapesWrite,CANVAS_SHAPES_CAPABILITY,CANVAS_SHAPES_HEADER} from './canvas-shapes.mjs';
@@ -163,9 +164,35 @@ export async function handle(request:Request){let operation:any=null;try{
  }
   if(path==='/api/bulletin/config'&&request.method==='POST'){const b=await body(request,4000),current=await read(owner),field=typeof b.field==='string'?b.field:'';if(!Object.hasOwn(TOP_JOURNAL_FIELDS,field))error('未知领域');const days=Math.max(1,Math.min(90,Number(b.days)||30)),feeds=(Array.isArray(b.feeds)?b.feeds:[]).slice(0,10).map((feed:any)=>({url:typeof feed?.url==='string'?feed.url.slice(0,2000):'',name:typeof feed?.name==='string'?feed.name.slice(0,200):''})).filter((feed:any)=>/^https:\/\//i.test(feed.url)),config={enabled:b.enabled!==false,field,days,feeds,lastRun:typeof b.lastRun==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(b.lastRun)?b.lastRun:(typeof current.state.autoBulletin?.lastRun==='string'?current.state.autoBulletin.lastRun:'')};current.state.autoBulletin=config;const saved=await write(owner,validate(current.state),current.revision);return json({...saved,config})}
   if(path==='/api/top-journals/latest'&&request.method==='POST'){const b=await body(request,2000);const result=await latestTopJournalArticles(b.field,{days:b.days,rows:b.rows});await assertWorkspaceOperation(E.DB,operation);return json(result)}
-  if(path==='/api/wechat/feed'&&request.method==='POST'){const b=await body(request,4000);const result=await fetchWechatFeed(b.url);await assertWorkspaceOperation(E.DB,operation);return json(result)}
-  if(path==='/api/wechat/feed-import'&&request.method==='POST'){const b=await body(request,4000),feed=await fetchWechatFeed(b.url),current=await read(owner),field=typeof b.field==='string'?b.field.trim().slice(0,50):'',limit=Math.max(1,Math.min(5,Number(b.limit)||3));let imported=0;for(const entry of feed.items.slice(0,limit)){if(current.state.items.some((item:any)=>item.url===entry.url))continue;try{const article=await importWechatArticle(entry.url);if(current.state.items.some((item:any)=>item.url===article.url))continue;current.state.items.unshift(newWechatItem(article,field));imported++}catch{}}if(!imported)return json({...current,imported:0});const saved=await write(owner,validate(current.state),current.revision);return json({...saved,imported})}
-  if(path==='/api/wechat/import'&&request.method==='POST'){const b=await body(request,4000),article=await importWechatArticle(b.url),current=await read(owner),existing=current.state.items.find((item:any)=>item.url===article.url);if(existing)return json({...current,itemId:existing.id,existing:true});const field=typeof b.field==='string'?b.field.trim().slice(0,50):'',item=newWechatItem(article,field);current.state.items.unshift(item);const saved=await write(owner,validate(current.state),current.revision);return json({...saved,itemId:item.id,existing:false})}
+  if(path.startsWith('/api/wechat/')&&request.method==='POST'){
+   const b=await body(request,6000),current=await read(owner),state=current.state,box=tracking(state);
+   const action=path.slice('/api/wechat/'.length),url=String(b.url||'').trim();
+   const source=box.sources.find((s:any)=>s.id===b.id||s.url===url);
+   if(action==='source'||action==='feed-import'||action==='sync'){
+    if(action==='sync'&&!source)error('内容源已移除',404);
+    const s=source||{id:crypto.randomUUID(),url,domains:[],seen:[],failures:0};
+    if(!source){let u;try{u=new URL(url)}catch{error('请输入有效的 HTTPS Feed 地址')}if(u?.protocol!=='https:'||box.sources.length>=30)error('Feed 地址无效或已达到 30 个源');box.sources.push(s)}
+    if(action==='source'){s.domains=state.topics.filter((t:any)=>Array.isArray(b.domains)&&b.domains.includes(t.id)).map((t:any)=>t.id);s.interest=String(b.interest||'').slice(0,500)}
+    await syncSource(state,s);
+   }else if(action==='remove-source'){
+    box.sources=box.sources.filter((s:any)=>s!==source);
+   }else if(action==='article'||action==='import'){
+    const article=await importWechatArticle(url);
+    await addLead(state,{id:'manual',domains:[],name:article.account},article);
+   }else if(action==='review'){
+    const lead=box.entries.find((e:any)=>e.id===b.id);if(!lead)error('线索已移除',404);
+    if(b.decision==='ignore'){if(lead.status!=='已保存')lead.status='已忽略'}
+    else if(b.decision==='save'){
+     let item=state.items.find((i:any)=>!i.deletedAt&&articleKey(i.url)===articleKey(lead.url));
+     if(!item){item=newWechatItem({...lead,content:''},'');state.items.unshift(item)}
+     const domains=Array.isArray(b.domains)?b.domains:lead.domains;
+     for(const t of state.topics.filter((t:any)=>domains.includes(t.id)))if(!item.links.some((l:any)=>l.topic===t.id))item.links.push({topic:t.id,relation:'补充',note:'公众号研究线索'});
+     item.provenance={...item.provenance,originalReferences:lead.refs};lead.status='已保存';lead.itemId=item.id;
+    }else error('未知审核操作');
+   }else if(action==='feed'){return json(await fetchWechatFeed(url))}
+   else error('无效操作',404);
+   const saved=await write(owner,validate(state),current.revision);return json({...saved,imported:0});
+  }
   if(path==='/api/items/references'&&request.method==='POST'){const b=await body(request,2000),current=await read(owner),item=current.state.items.find((i:any)=>i.id===b.itemId);if(!item)error('条目不存在',404);const result=await lookupReferences(item);await assertWorkspaceOperation(E.DB,operation);return json(result)}
   if(path==='/api/items/metrics'&&request.method==='POST'){const b=await body(request,2000),current=await read(owner),item=current.state.items.find((i:any)=>i.id===b.itemId);if(!item)error('条目不存在',404);const result=await lookupItemMetrics(item);await assertWorkspaceOperation(E.DB,operation);return json(result)}
   if(path==='/api/references/detail'&&request.method==='POST'){const b=await body(request,5000);if(!b.reference||typeof b.reference!=='object'||Array.isArray(b.reference))error('参考文献信息无效');const result=await lookupReferenceDetail(b.reference);await assertWorkspaceOperation(E.DB,operation);return json(result)}

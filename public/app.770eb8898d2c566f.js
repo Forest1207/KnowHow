@@ -71,7 +71,7 @@ function revealLibraryItem(id){
  view='library';selected=item.id;selectedAttachment=null;render();return true
 }
 function libraryReadingContext(){return JSON.stringify([view,collection,selected,selectedAttachment,query,tag,sort,detailTab,previewGeneration])}
-const labels={library:'资料库',topics:'知识域',map:'思维图',subscriptions:'文献检索',bulletin:'前沿简报',journals:'期刊追踪',wechat:'公众号',notes:'笔记',web:'页面浏览'};
+const labels={library:'资料库',topics:'知识域',map:'思维图',subscriptions:'文献检索',bulletin:'前沿简报',journals:'期刊追踪',wechat:'内容源追踪',notes:'笔记',web:'页面浏览'};
 const modes={organize:{label:'资料库',views:['library']},topics:{label:'知识域',views:['topics']},map:{label:'思维图',views:['map']},discover:{label:'检索',views:['subscriptions']},read:{label:'阅读',views:['bulletin','journals','wechat']},notes:{label:'笔记',views:['notes']},web:{label:'浏览器',views:['web']}};
 const modeOf=v=>Object.keys(modes).find(m=>modes[m].views.includes(v))||'organize',modeViews={};
 function setMode(m){if(!modes[m]||busy||((m==='web'||m==='notes')&&(sessionExpired||!state)))return;if(modeOf(view)===m&&modes[m].views.includes(view))return;view=modeViews[m]||modes[m].views[0];selected=null;render(true)}
@@ -968,7 +968,7 @@ function bulletinDateCutoff(period,now=new Date()){
  today.setDate(today.getDate()-(period==='week'?(today.getDay()+6)%7:29));return `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
 }
 function itemDisplayType(item){if(item.metadataOverrides?.includes('type'))return item.type||'文献';const confirmation=item.provenance?.typeConfirmation;if(confirmation?.source==='user'&&['article','review'].includes(confirmation.type))return confirmation.type==='article'?'研究论文':'综述';return item.type||'文献'}
-function bulletinIsLiterature(item){const type=String(itemDisplayType(item)).trim();if(item.provenance?.source==='wechat'||item.provenance?.source==='top-journal')return true;if(/项目|研究问题|报告|笔记|report|note/i.test(type))return false;return !type||/article|review|preprint|posted-content|文献|论文|综述|预印本/i.test(type)||Boolean(item.doi||bulletinJournalOf(item)||bulletinEditorial(item.note)||(item.ai?.status==='success'&&item.ai?.review?.schemaVersion===1))}
+function bulletinIsLiterature(item){const type=String(itemDisplayType(item)).trim();if(item.provenance?.source==='wechat')return false;if(item.provenance?.source==='top-journal')return true;if(/项目|研究问题|报告|笔记|report|note/i.test(type))return false;return !type||/article|review|preprint|posted-content|文献|论文|综述|预印本/i.test(type)||Boolean(item.doi||bulletinJournalOf(item)||bulletinEditorial(item.note)||(item.ai?.status==='success'&&item.ai?.review?.schemaVersion===1))}
 function bulletinItems(items,period,topic,journal,now=new Date()){
  const cutoff=bulletinDateCutoff(period,now),today=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
  return items.filter(x=>bulletinIsLiterature(x)&&(!cutoff||(/^\d{4}-\d{2}-\d{2}/.test(x.date||'')&&x.date.slice(0,10)>=cutoff&&x.date.slice(0,10)<=today))&&(!topic||bulletinTopicOf(x)===topic)&&(!journal||bulletinJournalOf(x)===journal)).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
@@ -985,6 +985,9 @@ function bulletin(p){
  autoStatus.textContent=auto.enabled?'打开应用时自动抓取顶刊和公众号源':'自动同步已关闭';
  const runAuto=async()=>{autoRun.disabled=true;autoStatus.textContent='正在同步顶刊与公众号源…';try{await syncAutoBulletin({force:true});autoStatus.textContent='同步完成'}catch{autoStatus.textContent='同步失败'}finally{autoRun.disabled=false}};
  page.append(autoBar);
+ const leads=state.wechatTracking?.entries.filter(e=>e.important&&!['已忽略','疑似转载'].includes(e.status)).slice(0,8)||[];
+ if(leads.length){const section=block(page,'公众号重要线索');for(const e of leads)if(safeURL(e.url))section.append(link(e.title,e.url),el('p','hint',e.reason))}
+
  const toolbar=el('div','bulletin-toolbar'),period=el('select'),topicsSelect=el('select'),journals=el('select'),collectionsSelect=el('select');
  if(!state.collections.some(c=>c.id===bulletinCollection))bulletinCollection='';
  const collectionItems=liveItems().filter(x=>!bulletinCollection||(x.collectionIds||[]).includes(bulletinCollection));
@@ -4970,8 +4973,10 @@ async function syncAutoBulletin({force=false}={}){
   const next=clone(state),seen=new Set(next.items.map(item=>String(item.doi||'').toLowerCase()).filter(Boolean));let topAdded=0;
   for(const candidate of (result.items||[]).slice(0,30)){const doi=String(candidate.doi||'').toLowerCase();if(!doi||seen.has(doi))continue;next.items.unshift(topJournalItem(candidate,label));seen.add(doi);topAdded++}
   if(topAdded&&await mutate(next,`前沿简报自动更新 ${topAdded} 条`)){added+=topAdded;queueImportedOriginals(next.items.slice(0,topAdded))}
-  for(const feed of config.feeds.slice(0,3)){
-   try{const response=await api('/api/wechat/feed-import',{method:'POST',body:JSON.stringify({url:feed.url,field:label,limit:2})});if(response.state){state=response.state;revision=response.revision;added+=response.imported||0}}catch{}
+  for(const source of (state.wechatTracking?.sources||config.feeds)){
+   if(!force&&source.lastAttempt?.slice(0,10)===today)continue;
+   const response=await api('/api/wechat/sync',{method:'POST',body:JSON.stringify({url:source.url})});
+   if(workspaceResponseCanAdvance(response)){state=response.state;revision=response.revision}
   }
   if(added)render();
   config.lastRun=today;saveAutoBulletin();notify(added?`前沿简报自动更新 ${added} 条`:'前沿简报已是最新');return true;
@@ -5005,56 +5010,66 @@ function topJournalPanel(){
 }
 const wechatFields={bioinformatics:'生物信息学','medical-ai':'医学人工智能','computer-science':'计算机科学'};
 let wechatFeedResult=null,wechatFeedLoading=false,wechatFeedError='';
+async function wechatAction(action,input){
+ const owner=sessionUser?.id,epoch=sessionEpoch;
+ try{
+  const result=await api('/api/wechat/'+action,{method:'POST',body:JSON.stringify(input)});
+  if(!sessionRequestCurrent(epoch,owner)||sessionExpired)return false;
+  if(workspaceResponseCanAdvance(result)){state=result.state;revision=result.revision}
+  render();return true;
+ }catch(e){if(sessionRequestCurrent(epoch,owner))notify(e.message,true);return false}
+}
+function wechatDomains(parent,current=[]){
+ const group=el('fieldset','wide');group.append(el('legend','','关联研究项目'));
+ const boxes=[];
+ for(const t of projectTopics()){const label=el('label'),input=el('input');input.type='checkbox';input.value=t.id;input.checked=current.includes(t.id);label.append(input,document.createTextNode(t.title));group.append(label);boxes.push(input)}
+ if(boxes.length)parent.append(group);
+ return ()=>boxes.filter(x=>x.checked).map(x=>x.value);
+}
+function editWechatSource(source){
+ let domains;
+ openEditor(source?'编辑内容源':'添加 RSS / Atom 内容源',async f=>{
+  if(await wechatAction('source',{id:source?.id,url:f.get('url'),interest:f.get('interest'),domains:domains()}))$('#editor').close();
+ });
+ const url=field('url','Feed 地址',source?.url,'url',true);url.required=true;url.readOnly=Boolean(source);
+ field('interest','关注词（用逗号分隔）',source?.interest,'text',true);
+ domains=wechatDomains($('#fields'),source?.domains);
+}
 function renderWechat(p){
- p.append(title('公众号',''));
- const panel=el('section','panel wechat-import'),form=el('form','wechat-import-form'),field=el('select'),url=el('input'),submit=el('button','primary','抓取并加入资料库');
- field.setAttribute('aria-label','领域');for(const [key,label] of Object.entries(wechatFields))field.add(new Option(label,key));field.value='bioinformatics';
- url.type='url';url.required=true;url.placeholder='https://mp.weixin.qq.com/s/...';url.setAttribute('aria-label','公众号文章链接');url.autocomplete='off';
- submit.type='submit';
- form.append(field,url,submit);panel.append(form,el('p','hint','仅支持单篇公开文章；正文和原文链接会加入资料库。'));
- const status=el('p','hint wechat-import-status');panel.append(status);
- const feedForm=el('form','wechat-feed-form'),feedUrl=el('input'),feedButton=el('button','outline','同步订阅源');
- feedUrl.type='url';feedUrl.placeholder='We-MP-RSS 等服务的 RSS / Atom 地址';feedUrl.setAttribute('aria-label','公众号 RSS 订阅源');feedUrl.autocomplete='off';feedButton.type='submit';
- feedForm.append(feedUrl,feedButton);const feedStatus=el('p','hint wechat-feed-status'),feedList=el('div','wechat-feed-list');
- panel.append(el('h3','wechat-feed-heading','RSS 订阅源'),feedForm,el('p','hint','用于同步已授权服务生成的公众号 RSS；单个订阅最多返回 20 条。'),feedStatus,feedList);
- const paintFeed=()=>{
-  feedButton.disabled=wechatFeedLoading;feedUrl.disabled=wechatFeedLoading;feedList.replaceChildren();
-  if(wechatFeedLoading){feedStatus.textContent='正在同步订阅源…';return}
-  if(wechatFeedError){feedStatus.textContent=wechatFeedError;return}
-  if(!wechatFeedResult){feedStatus.textContent='';return}
-  feedStatus.textContent=`${wechatFeedResult.feedTitle||'订阅源'} · ${wechatFeedResult.count||0} 条`;
-  if(!wechatFeedResult.items?.length){feedList.append(el('p','hint','订阅源没有文章'));return}
-  for(const entry of wechatFeedResult.items){const row=el('article','wechat-feed-entry');const title=el('strong','',entry.title||'未命名');row.append(title);if(entry.date)row.append(el('p','hint',entry.date));if(entry.summary)row.append(el('p','hint',entry.summary.slice(0,180)));const actions=el('div','wechat-feed-actions');actions.append(link('打开原文',entry.url));actions.append(btn('加入资料库',()=>void importWechatFeedEntry(entry,wechatFields[field.value]||field.value,feedStatus),'outline'));row.append(actions);feedList.append(row)}
- };
- const savedFeedBox=el('div','wechat-saved-feeds');panel.append(savedFeedBox);
- const paintSavedFeeds=()=>{
-  savedFeedBox.replaceChildren();const config=autoBulletinConfig();if(!config.feeds.length)return;savedFeedBox.append(el('h3','','自动同步源'));
-  for(const feed of config.feeds){const row=el('div','wechat-saved-feed');row.append(link(feed.name||feed.url,feed.url));row.append(btn('移除',()=>{config.feeds=config.feeds.filter(item=>item.url!==feed.url);saveAutoBulletin();paintSavedFeeds()},'text-btn'));savedFeedBox.append(row)}
- };
- const importWechatFeedEntry=async(entry,label,statusNode)=>{
-  if(busy||sessionExpired)return;lock(true);statusNode.textContent='正在抓取文章正文…';
-  try{const result=await api('/api/wechat/import',{method:'POST',body:JSON.stringify({url:entry.url,field:label})});if(!result.state||result.revision===undefined||!result.itemId)throw Error('导入响应不完整');state=result.state;revision=result.revision;selected=result.itemId;selectedAttachment=null;view='library';collection='all';query='';tag='';detailTab='reading';render();notify(result.existing?'该文章已在资料库中':'公众号文章已加入资料库')}catch(error){statusNode.textContent=error.message||'抓取失败'}finally{lock(false)}
- };
- feedForm.onsubmit=async event=>{
-  event.preventDefault();if(busy||sessionExpired||wechatFeedLoading)return;const target=feedUrl.value.trim();if(!target)return;
-  wechatFeedLoading=true;wechatFeedError='';wechatFeedResult=null;paintFeed();lock(true);
-  try{const result=await api('/api/wechat/feed',{method:'POST',body:JSON.stringify({url:target})});if(sessionExpired)return;wechatFeedResult=result;const config=autoBulletinConfig();if(!config.feeds.some(feed=>feed.url===result.url||feed.url===target)){config.feeds.push({url:result.url||target,name:result.feedTitle||''});saveAutoBulletin();paintSavedFeeds()}}catch(error){wechatFeedError=error.message||'同步失败'}finally{wechatFeedLoading=false;lock(false);paintFeed()}
- };
- const recent=state.items.filter(item=>item.provenance?.source==='wechat').slice(0,10);
- if(recent.length){const list=el('div','wechat-recent');list.append(el('h3','','最近导入'));for(const item of recent){list.append(btn(item.title||'未命名公众号文章',()=>{view='library';collection='all';query='';tag='';selected=item.id;detailTab='reading';render()},'text-btn'))}panel.append(list)}
- form.onsubmit=async event=>{
-  event.preventDefault();if(busy||sessionExpired)return;
-  const target=url.value.trim(),label=wechatFields[field.value]||field.value;if(!target)return;
-  lock(true);status.textContent='正在抓取公众号文章…';
-  try{
-   const result=await api('/api/wechat/import',{method:'POST',body:JSON.stringify({url:target,field:label})});
-   if(!result.state||result.revision===undefined||!result.itemId)throw Error('导入响应不完整，请刷新核实');
-   state=result.state;revision=result.revision;selected=result.itemId;selectedAttachment=null;view='library';collection='all';query='';tag='';detailTab='reading';render();notify(result.existing?'该文章已在资料库中':'公众号文章已加入资料库');
-  }catch(error){status.textContent=error.message||'抓取失败'}finally{lock(false)}
- };
- p.append(panel);
- paintFeed();
- paintSavedFeeds();
+ const box=state.wechatTracking||{sources:autoBulletinConfig().feeds,entries:[]};
+ const actions=el('div','panel-actions');actions.append(btn('添加内容源',()=>editWechatSource(null),'primary'),btn('导入文章链接',()=>{
+  openEditor('将文章放入收件箱',async f=>{if(await wechatAction('article',{url:f.get('url')}))$('#editor').close()});
+  field('url','公众号原文链接','','url',true).required=true;
+ },'outline'));p.append(title('内容源追踪','',actions));
+ const sources=block(p,'内容源');
+ for(const source of box.sources){
+  const card=el('article','panel');card.append(el('h3','',source.name||source.url),el('p','',source.status||'等待首次检测'));
+  const info=[source.format,source.lastSuccess?'上次成功 '+new Date(source.lastSuccess).toLocaleString():null,source.lastAdded!=null?'本次新增 '+source.lastAdded+' 篇':null,source.failures?'连续失败 '+source.failures+' 次':null];
+  card.append(el('p','hint',info.filter(Boolean).join(' · ')));
+  const refresh=btn('检查更新',async()=>{refresh.disabled=true;try{await wechatAction('sync',{url:source.url})}finally{refresh.disabled=false}},'text-btn');
+  card.append(refresh,btn('编辑',()=>editWechatSource(source),'text-btn'),btn('移除来源',()=>wechatAction('remove-source',{id:source.id,url:source.url}),'text-btn'));sources.append(card);
+ }
+ if(!box.sources.length)sources.append(el('p','hint','添加 RSS 或 Atom 地址以持续追踪。单篇文章可直接放入收件箱。'));
+ const inbox=block(p,'公众号收件箱'),filter=el('select');filter.setAttribute('aria-label','收件箱状态');
+ for(const status of ['待处理','重要更新','可能相关','待读','已保存','已忽略','疑似转载','全部'])filter.add(new Option(status,status));
+ const list=el('div','wechat-feed-list');inbox.append(filter,list);
+ function draw(){list.replaceChildren();
+  for(const e of box.entries.filter(e=>filter.value==='全部'||(filter.value==='待处理'?!['已保存','已忽略','疑似转载'].includes(e.status):e.status===filter.value))){
+   const row=el('article','panel');row.append(el('h3','',e.title),el('p','hint',[e.account,e.date,e.kind,e.status].filter(Boolean).join(' · ')));
+   if(e.summary)row.append(el('p','',e.summary));row.append(el('p','',e.reason));
+   const projects=state.topics.filter(t=>e.domains.includes(t.id));if(projects.length)row.append(el('p','hint',projects.map(t=>t.title).join(' · ')));
+   if(e.refs.length){const refs=block(row,'原始来源线索');for(const r of e.refs)if(safeURL(r.url))refs.append(link(r.label,r.url))}
+   if(safeURL(e.url))row.append(link('查看原文',e.url));
+   if(e.status!=='已保存')row.append(btn('确认入库',()=>{
+    let domains;openEditor('保存文章线索',async()=>{if(await wechatAction('review',{id:e.id,decision:'save',domains:domains()}))$('#editor').close()});
+    $('#fields').append(el('p','wide',e.title));domains=wechatDomains($('#fields'),e.domains);
+   },'outline'));
+   if(!['已保存','已忽略'].includes(e.status))row.append(btn('忽略',()=>wechatAction('review',{id:e.id,decision:'ignore'}),'text-btn'));
+   list.append(row);
+  }
+  if(!list.childNodes.length)list.append(el('p','hint','暂无此状态的文章'));
+ }
+ filter.onchange=draw;draw();
 }
 function legacySubscriptions(p){p.append(topJournalPanel());p.append(append(el('div','panel-actions'),btn('＋ 新建检索',()=>subscriptionEditor(),'primary')));if(!state.subscriptions.length)p.append(empty('还没有检索配置',''));state.subscriptions.forEach(s=>{const c=el('article','panel subscription-card');append(c,el('h2','',s.name),el('p','',[s.journalIssn,s.query].filter(Boolean).join(' · ')));c.append(el('p','hint',`${s.fromDate||'不限'} 至 ${s.untilDate||'至今'}`));const a=el('div','panel-actions');append(a,btn(searchActionLabel(s),()=>runSearch(s.id),'primary'),btn('编辑配置',()=>subscriptionEditor(s)));c.append(a);p.append(c)});mountDiscovery(p)}
 
