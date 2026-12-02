@@ -4745,15 +4745,6 @@ function researchTurnView(turn){const box=el('article','research-turn');box.appe
   reply.append(researchNoteAction(['# '+turn.question,answer.text,...sources].join('\n\n'),'answer-'+turn.id),btn('保存到研究项目',()=>saveProjectAnswer(turn,citations),'text-btn'));
  }
  box.append(reply);box.dataset.turnId=turn.id;box.querySelectorAll('details').forEach((node,index)=>node.dataset.researchKey=turn.id+':'+index);return box}
-function appendResearchResume(hero){
- const actions=el('div','research-followup-list');
- try{
-  const id=localStorage.getItem('knowhow-last-reader:'+sessionUser.id);
-  const file=id&&findReaderAttachment(id);
-  if(file)actions.append(btn('继续阅读 · '+attachmentDisplayTitle(file),()=>previewAttachment(file),'research-followup'));
- }catch{}
- if(actions.childNodes.length)hero.append(actions);
-}
 function answerStylePicker(){
  const choices=[['auto','自动'],['direct','直接回答'],['teach','教学讲解'],['research','研究分析'],['execute','执行协作']];
  const wrap=el('div','research-menu-wrap answer-style-picker');
@@ -4818,7 +4809,7 @@ function renderResearch(p){
  const toolbar=el('div','research-toolbar'),heading=el('div'),toggle=btn('☰',()=>$('#menuToggle')?.click(),'icon-button research-sidebar-toggle');toggle.setAttribute('aria-label','展开对话记录');heading.append(el('h2','',researchConversation?.title||'新对话'));toolbar.append(toggle,heading);
  if(researchSession){const papersButton=btn('文献 · '+(researchSession.candidates?.length||0),()=>{researchPapersOpen=!researchPapersOpen;researchRefresh();if(researchPapersOpen)$('#researchPapers')?.focus({preventScroll:true})},'research-papers-toggle');papersButton.setAttribute('aria-expanded',String(researchPapersOpen));toolbar.append(papersButton)}p.append(toolbar);
  const workspace=el('div','research-workspace'+(researchPapersOpen&&researchSession?' papers-open':'')),scroll=el('div','research-scroll'),thread=el('div','research-thread');scroll.id='researchScroll';scroll.tabIndex=0;scroll.setAttribute('aria-label','对话消息');thread.id='researchThread';thread.setAttribute('aria-busy',String(researchPending||researchLoading));
- if(!researchConversation?.turns?.length&&!researchPending&&!researchLoading){const hero=el('div','research-hero');hero.append(el('h2','','你想研究什么问题？'));appendResearchResume(hero);thread.append(hero)}
+ if(!researchConversation?.turns?.length&&!researchPending&&!researchLoading){const hero=el('div','research-hero');hero.append(el('h2','','你想研究什么问题？'));thread.append(hero)}
  for(const turn of researchConversation?.turns||[])thread.append(researchTurnView(turn));
  if(researchPending&&researchStage==='responding')thread.append(researchBubble(researchRetry?.question||researchQuestion,researchRetry?.file?.name||''));
  if(researchPending&&researchStage==='responding')thread.append(researchLiveView());else if(researchPending||researchLoading){const status=el('p','research-status',researchLoading?'正在恢复对话…':researchStage==='reading'?'正在提取附件文字…':researchStage==='importing'?'正在入库…':researchMode==='search'?'正在检索并整理文献…':'正在回复…');status.setAttribute('role','status');status.setAttribute('aria-live','polite');thread.append(status)}
