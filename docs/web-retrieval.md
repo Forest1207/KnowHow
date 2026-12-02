@@ -10,3 +10,5 @@ primary websites. Set an authorized **BRAVE_SEARCH_API_KEY** Site secret
 for wider web-index coverage. Do not commit the secret. The Riemann smoke
 test independently retrieves the live Clay and Lean pages; their current
 contents determine the displayed evidence, not a stored status.
+
+明确请求论文时，即使用户说「联网」，仍走学术索引；明确找官网、发布页或 GitHub 仓库时走网页检索。公开 GitHub 仓库的完整链接或 `owner/repo` 可优先查官方仓库记录，不打开任意网页。无通用搜索 API 配置时，覆盖仍限于公共索引和已有的权威来源。
