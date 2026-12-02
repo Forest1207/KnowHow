@@ -34,11 +34,7 @@
 
 不配置协作服务时可用私人白板，界面明确显示未部署，禁止分享。回退应用前先停止协作写入并备份数据；不要回滚/删除白板表或让旧页面编辑已迁移作用域。原工作空间快照可下载人工核对，不自动覆盖新研究记录。
 
-## 验证
+## 构建
 
-- `npm run test:whiteboard`：真实 Miniflare D1/R2/SQLite Durable Object/WebSocket，迁移备份、来源隔离、重复请求、并发写入、权限撤销、重连、2,000 元素/20 连接。
-- `npm run test:whiteboard:browser`：先启动本地应用并运行 `node scripts/seed-local.mjs`，使用已安装的 Playwright 和 Chromium 验证实际绘制、撤销/重做、断网草稿、刷新恢复、PNG/SVG/JSON 导出和确认研究摘要。
-- `npm run test:whiteboard:collaboration`：三个独立 Chromium 页面，双编辑者并发、只读场景导出、重连和通过真实成员接口撤销连接。
-- `npm run typecheck`、`npm run build`、`npm run build:collab`。
-
-浏览器测试只访问 `127.0.0.1:5173`，创建带“浏览器白板测试”前缀的独立白板。`tests/whiteboard/fixture-worker.mjs` 的测试身份头仅用于测试环境，不被生产打包入口导入。
+- `npm run build` 构建主应用。
+- `npm run build:collab` 检查协作 Worker 打包，不执行部署。
