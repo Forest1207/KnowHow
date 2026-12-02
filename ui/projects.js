@@ -21,16 +21,17 @@ function projectSourceView(parent,source){
 // A form keeps its original revision and stable request ID until success or explicit refresh.
 function projectEditor(titleText,projectId,key,makeOperation,fill){
  const owner=sessionUser.id,epoch=sessionEpoch,storageKey='knowhow-project-draft:'+owner+':'+key;let expectedRevision=revision,receipt=null,saving=false,errorBox,reloadButton,retryButton;
- const current=()=>owner===sessionUser?.id&&epoch===sessionEpoch&&!sessionExpired&&editing===submit&&$('#editor').open;
+ const sessionCurrent=()=>owner===sessionUser?.id&&epoch===sessionEpoch&&!sessionExpired;
+ const current=()=>sessionCurrent()&&editing===submit&&$('#editor').open;
  const stash=()=>{if(!current()||saving)return;try{sessionStorage.setItem(storageKey,JSON.stringify({revision:expectedRevision,receipt,values:[...$('#fields').querySelectorAll('[name]')].map(i=>[i.name,i.value])}))}catch{}};
  const adopt=d=>{if(!d?.state||!Number.isSafeInteger(d.revision)||!workspaceResponseCanAdvance(d))throw Error('保存结果未确认');state=d.state;revision=d.revision;libraryUndoStack=[];libraryRedoStack=[]};
- const freeze=value=>{for(const i of $('#fields').querySelectorAll('input,textarea,select,button'))i.disabled=value;$('#saveEditor').disabled=value;$('#cancelEditor').disabled=value};
- const finish=()=>{try{sessionStorage.removeItem(storageKey);sessionStorage.removeItem('knowhow-project-id:'+owner+':'+key)}catch{}$('#editor').close();if(projectId)projectPage=projectId;render();notify('项目已保存')};
+ const freeze=value=>{for(const i of $('#fields').querySelectorAll('input,textarea,select,button'))i.disabled=value;$('#saveEditor').disabled=value};
+ const finish=()=>{const visible=current();try{sessionStorage.removeItem(storageKey);sessionStorage.removeItem('knowhow-project-id:'+owner+':'+key)}catch{}if(visible){$('#editor').close();if(projectId)projectPage=projectId;render()}notify('项目已保存')};
  async function send(payload){
   if(!current()||saving||busy)return; if(canvasGeometryStatus().pending){throw Error('请先完成画布位置保存，再保存项目')}
   saving=true;freeze(true);lock(true);errorBox.textContent='';
-  try{const d=await api('/api/projects/'+encodeURIComponent(projectId),{method:'PATCH',body:JSON.stringify(payload)});if(!current())return;adopt(d);finish()}
-  catch(error){if(current()){if([400,404,410,413].includes(error.status))receipt=null;errorBox.textContent=error.message;reloadButton.hidden=false;retryButton.hidden=!receipt;}}
+  try{const d=await api('/api/projects/'+encodeURIComponent(projectId),{method:'PATCH',body:JSON.stringify(payload)});if(!sessionCurrent())return;adopt(d);finish()}
+  catch(error){if(current()){if([400,404,410,413].includes(error.status))receipt=null;errorBox.textContent=error.message;reloadButton.hidden=false;retryButton.hidden=!receipt;}else if(sessionCurrent())notify(error.message,true)}
   finally{lock(false);saving=false;if(current()){freeze(false);if(receipt)for(const i of $('#fields').querySelectorAll('input,textarea,select'))i.disabled=true;stash()}}
  }
  async function submit(form){
