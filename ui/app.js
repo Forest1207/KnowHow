@@ -70,7 +70,6 @@ function revealLibraryItem(id){
  if(tag&&!(item.tags||[]).includes(tag))tag='';if(!libraryItemMatches(item,searchTerms(query)))query='';
  view='library';selected=item.id;selectedAttachment=null;render();return true
 }
-function libraryReadingContext(){return JSON.stringify([view,collection,selected,selectedAttachment,query,tag,sort,detailTab,previewGeneration])}
 const labels={library:'资料库',topics:'知识域',map:'思维图',subscriptions:'文献检索',bulletin:'前沿简报',journals:'期刊追踪',wechat:'内容源追踪',notes:'笔记',web:'页面浏览'};
 const modes={organize:{label:'资料库',views:['library']},topics:{label:'知识域',views:['topics']},map:{label:'思维图',views:['map']},discover:{label:'检索',views:['subscriptions']},read:{label:'阅读',views:['bulletin','journals','wechat']},notes:{label:'笔记',views:['notes']},web:{label:'浏览器',views:['web']}};
 const modeOf=v=>Object.keys(modes).find(m=>modes[m].views.includes(v))||'organize',modeViews={};
@@ -1527,7 +1526,6 @@ async function applyIdentifiedMetadata(item,candidate){
 }
 let macFileDialog=null,macFileInput=null,macFileItem=null,macFileChosen=null,macFileSubmit=null,macFileOwner=null,macSelectedAttachment=null;
 function closeMacFilePicker(){const dialog=macFileDialog;macFileDialog=null;macFileInput=null;macFileItem=null;macFileChosen=null;macFileSubmit=null;macFileOwner=null;macSelectedAttachment=null;try{dialog?.close()}catch{}dialog?.remove?.();document.body.classList?.remove?.('mac-file-open')}
-function fileSizeLabel(size){return !Number.isFinite(size)||size<=0?'—':size>=1024*1024?(size/1024/1024).toFixed(1)+' MB':Math.max(1,Math.ceil(size/1024))+' KB'}
 function fileTypeLabel(file){const name=String(file?.name||''),type=String(file?.type||'');if(/\.pdf$/i.test(name)||type==='application/pdf')return 'PDF 文档';if(/\.(png|jpe?g)$/i.test(name)||type.startsWith('image/'))return '图片';if(/\.md$/i.test(name))return 'Markdown';if(/\.txt$/i.test(name)||type.startsWith('text/'))return '文本';const ext=name.split('.').pop();return ext&&ext!==name?ext.toUpperCase()+' 文件':'未知类型'}
 function fileDateLabel(value){if(!value)return '—';const date=new Date(value);return Number.isNaN(date.getTime())?'—':date.toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}
 async function submitMacFile(){
@@ -1627,37 +1625,13 @@ function topicReader(t){
  const linked=liveItems().filter(x=>(x.links||[]).some(l=>l.topic===t.id));for(const [heading,records]of [['研究问题',linked.filter(x=>x.type==='研究问题')],['文献与资料',linked.filter(x=>x.type!=='研究问题')]]){if(!records.length)continue;const section=block(body,heading);records.forEach(x=>{section.append(btn(x.title,()=>{$('#editor').close();view='library';collection='all';query='';tag='';selected=x.id;detailTab='reading';render()},'topic-connection text-btn'));(x.links||[]).filter(l=>l.topic===t.id).forEach(l=>section.append(el('p','hint',l.relation+(l.note?' · '+l.note:''))))})}
  $('#fields').append(body);
 }
-let topicQuery='';
-function topicMatches(t,search){const needle=String(search||'').trim().toLocaleLowerCase();return !needle||[t.title,t.field,t.note,t.question].join(' ').toLocaleLowerCase().includes(needle)}
 /* Research projects reference library objects by ID. Answers retain a source snapshot. */
 // @project-ui
 // @whiteboard-ui
 
-function graphEdgeGeometry(e,positions,edges){
- const a=positions.get(e.from),b=positions.get(e.to);if(!a||!b)return null;
- const dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy)||1,nx=-dy/length,ny=dx/length;
- const same=edges.filter(x=>x.from===e.from&&x.to===e.to),index=Math.max(0,same.indexOf(e)),reciprocal=edges.some(x=>x.from===e.to&&x.to===e.from);
- const offset=reciprocal?36+index*28:(index-(same.length-1)/2)*36;
- const cx=(a.x+b.x)/2+nx*offset,cy=(a.y+b.y)/2+ny*offset;
- const startLength=Math.hypot(cx-a.x,cy-a.y)||1,endLength=Math.hypot(b.x-cx,b.y-cy)||1;
- const startTrim=Math.min(22,startLength*.4),endTrim=Math.min(25,endLength*.4);
- const sx=a.x+(cx-a.x)/startLength*startTrim,sy=a.y+(cy-a.y)/startLength*startTrim,tx=b.x-(b.x-cx)/endLength*endTrim,ty=b.y-(b.y-cy)/endLength*endTrim;
- return {path:`M ${sx} ${sy} Q ${cx} ${cy} ${tx} ${ty}`,x:(sx+2*cx+tx)/4+nx*9,y:(sy+2*cy+ty)/4+ny*9};
-}
 let networkFocus='',networkTrail=[],networkQuery='';
 let networkViewport={zoom:1,x:450,y:240};
-function networkNeighbors(id){return new Set(state.edges.filter(e=>e.from===id||e.to===id).flatMap(e=>[e.from,e.to]))}
 function selectNetworkTopic(id,remember=true){if(id&&!state.topics.some(t=>t.id===id))return;if(remember&&id!==networkFocus)networkTrail.push(networkFocus);networkFocus=id;networkQuery='';networkViewport={zoom:1,x:450,y:240};render();(id?$('#networkFocusNode'):$('#networkOverview'))?.focus()}
-function networkBack(){if(!networkTrail.length)return;selectNetworkTopic(networkTrail.pop(),false)}
-function networkContext(parent,topic){
- const card=el('aside','network-context');card.setAttribute('aria-label',topic?'知识域详情':'知识域目录');parent.append(card);
- if(!topic){card.append(el('h2','','知识域'));state.topics.slice(0,80).forEach(t=>{const row=btn('',()=>selectNetworkTopic(t.id),'network-topic-row');append(row,el('span','',t.title),el('span','network-count',state.edges.filter(e=>e.from===t.id||e.to===t.id).length));card.append(row)});return}
- if(topic.field)card.append(el('p','network-eyebrow',topic.field));card.append(el('h2','network-context-title',topic.title));
- const actions=el('div','network-context-actions');append(actions,btn('阅读',()=>topicReader(topic),'outline'),btn('编辑',()=>topicEditor(topic),'text-btn'));card.append(actions);
- if(topic.note)card.append(el('p','network-summary',topic.note));if(topic.question){const question=block(card,'待探索的问题');question.append(el('p','network-question',topic.question))}
- const edges=state.edges.filter(e=>e.from===topic.id||e.to===topic.id);if(edges.length){const connections=block(card,'知识连接');edges.forEach(e=>{const other=state.topics.find(t=>t.id===(e.from===topic.id?e.to:e.from));if(!other)return;const row=btn('',()=>selectNetworkTopic(other.id),'network-neighbor');append(row,el('span','network-neighbor-title',(e.from===topic.id?'→ ':'← ')+other.title),el('span','network-neighbor-label',canvasEdgeLabel(e)));connections.append(row)})}
- const linked=liveItems().filter(x=>(x.links||[]).some(l=>l.topic===topic.id));if(linked.length){const materials=block(card,'关联资料');linked.slice(0,6).forEach(x=>{const row=btn('',()=>{view='library';collection='all';query='';tag='';selected=x.id;detailTab='reading';render()},'network-material');append(row,el('span','network-neighbor-title',x.title),el('span','network-neighbor-label',itemDisplayType(x)));materials.append(row)});if(linked.length>6)materials.append(btn('查看全部 '+linked.length+' 条',()=>topicReader(topic),'text-btn'))}
-}
 
 let canvasEditing='',canvasKeyFocus=false,canvasForward=[],canvasParent='',canvasSelected='',canvasViewport={x:40,y:20,zoom:.9},canvasConnect=null,canvasSelection=new Set(),canvasDragEndedAt=0,canvasMinimapVisible=false;
 let canvasDispose=null,canvasRuntime=null,canvasMemoryOwner=null,canvasViewParent='',canvasInputFocus=null,canvasTouchSelect=false;
@@ -2405,31 +2379,8 @@ function canvasNoteTrackNavigation(){
  if(canvasNoteReturn&&!canvasNoteContextCurrent(canvasNoteReturn))canvasNoteReturn=null;
  if(canvasNoteDialog&&(!canvasNoteContextCurrent(canvasNoteDialog.attempt)||view!=='map'||canvasParent!==canvasNoteDialog.parentId))canvasCloseNoteDialog();
 }
-function canvasNoteReference(topic){return topic&&!topic.canvasSourceKind&&typeof topic.canvasNoteId==='string'?topic.canvasNoteId:''}
-function canvasLinkedNote(topic){const id=canvasNoteReference(topic);return id?(state?.notes||[]).find(note=>note.id===id):null}
-function canvasNoteExcerpt(note){return String(note?.body||'').split('\n').map(notePlain).filter(Boolean).join(' ').slice(0,140)}
 function canvasNoteReturnCurrent(){return canvasNoteContextCurrent(canvasNoteReturn)}
 function workspaceResponseCanAdvance(result){return Boolean(result?.state&&['items','topics','edges','collections','subscriptions','runs'].every(key=>Array.isArray(result.state[key]))&&(result.state.notes===undefined||Array.isArray(result.state.notes))&&(result.state.canvasGroups==null||Array.isArray(result.state.canvasGroups))&&Number.isSafeInteger(result.revision)&&result.revision>=0&&Number.isSafeInteger(revision)&&result.revision>=revision&&(result.revision!==revision||JSON.stringify(result.state)===JSON.stringify(state)))}
-function canvasNoteStateResponse(result){return workspaceResponseCanAdvance(result)}
-async function canvasOpenLinkedNote(topic){
- if(!canvasActionReady()||[...canvasDrafts.values()].some(draft=>draft.saving)){notify('请等当前保存结束后再打开笔记',true);return}
- const live=state.topics.find(item=>item.id===topic.id),noteId=canvasNoteReference(live);if(!noteId||!canvasLinkedNote(live)){notify('笔记已删除或不可用，请重新关联',true);return}
- const context={owner:sessionUser?.id,epoch:sessionEpoch,parentId:canvasParent,navigation:canvasNoteNavigation,runtime:canvasRuntime,request:++canvasNoteRequest};
- const current=()=>canvasNoteContextCurrent(context)&&context.request===canvasNoteRequest&&context.navigation===canvasNoteNavigation&&view==='map'&&canvasParent===context.parentId&&canvasRuntime===context.runtime;
- if(!await flushNote()||!current())return;
- if(busy||[...canvasDrafts.values()].some(draft=>draft.saving))return;
- lock(true);
- try{
-  const fresh=await api('/api/state',{method:'GET',cache:'no-store'});if(!current())return;if(!canvasNoteStateResponse(fresh))throw Error('无法核对笔记，请重试');
-  state=fresh.state;revision=fresh.revision;
-  const target=state.topics.find(item=>item.id===topic.id),note=(state.notes||[]).find(item=>item.id===noteId);
-  if(!target||canvasNoteReference(target)!==noteId||(target.parentId||'')!==context.parentId||!note){render();notify('节点关联已变化或笔记已删除，请重新选择',true);return}
-  if(noteDraft?.dirty||noteDraft?.error||noteSaving){notify('当前笔记仍有未保存内容，请先处理',true);return}
-  canvasNoteReturn={owner:context.owner,epoch:context.epoch,parentId:context.parentId,viewport:{...canvasViewport},selection:[...canvasSelection],selected:canvasSelected,forward:[...canvasForward],focus:canvasInputFocus?{...canvasInputFocus}:null};
-  // Navigation never saves/discards a canvas draft. Its explicit-save UI owns it.
-  canvasEditing='';canvasConnect=null;openNoteDraft(note);noteSource=false;view='notes';render();
- }catch(error){if(current())notify(error.message||'无法打开笔记',true)}finally{lock(false)}
-}
 async function canvasReturnFromNote(){
  const destination=canvasNoteReturn;if(!canvasNoteReturnCurrent()||view!=='notes'||busy)return;
  const navigation=canvasNoteNavigation,request=++canvasNoteRequest,draft=noteDraft;
@@ -2443,206 +2394,30 @@ async function canvasReturnFromNote(){
  if(!validParent)notify('原画布已移除，已返回全部节点',true);
 }
 function canvasCloseNoteDialog(){const modal=canvasNoteDialog;canvasNoteDialog=null;if(!modal)return;modal.dialog.close();modal.dialog.remove();if(modal.origin?.isConnected)modal.origin.focus?.({preventScroll:true})}
-function canvasNoteDialogCurrent(modal){return canvasNoteDialog===modal&&modal.dialog.open&&canvasNoteContextCurrent(modal.attempt)&&view==='map'&&canvasParent===modal.parentId}
-function canvasManageNote(topic,unlink=false){
- if(!canvasActionReady()||document.querySelector('dialog[open]'))return;
- const live=state.topics.find(item=>item.id===topic.id);if(!live||live.canvasSourceKind||(live.parentId||'')!==canvasParent)return;
- let attempt=canvasNoteLinkAttempts.get(live.id);
- if(!canvasNoteContextCurrent(attempt)||attempt.phase==='done'){attempt={owner:sessionUser?.id,epoch:sessionEpoch,topicId:live.id,parentId:canvasParent,baseId:canvasNoteReference(live),targetId:unlink?'':canvasNoteReference(live),phase:'choose',error:''};canvasNoteLinkAttempts.set(live.id,attempt)}
- else if(attempt.phase==='choose'&&unlink)attempt.targetId='';
- canvasCloseNoteDialog();const dialog=el('dialog','canvas-note-dialog');dialog.setAttribute('aria-label','关联 Markdown 笔记');
- const modal={dialog,attempt,parentId:canvasParent,origin:document.activeElement,query:''};canvasNoteDialog=modal;
- dialog.addEventListener('cancel',event=>{event.preventDefault();if(!['saving','checking'].includes(attempt.phase))canvasCloseNoteDialog()});document.body.append(dialog);dialog.showModal();canvasPaintNoteDialog(modal);
-}
-function canvasPaintNoteDialog(modal){
- if(!canvasNoteDialogCurrent(modal))return;
- const {attempt,dialog}=modal,working=['saving','checking'].includes(attempt.phase),choosing=attempt.phase==='choose',topic=state.topics.find(item=>item.id===attempt.topicId);
- const restoreFocus=dialog.contains(document.activeElement)||document.activeElement===document.body;
- dialog.replaceChildren();const head=el('div','modal-head');head.append(el('h2','','关联 Markdown 笔记'));const close=btn('×',canvasCloseNoteDialog,'icon-button');close.setAttribute('aria-label','关闭笔记关联');close.disabled=working;close.dataset.uiDisabled=String(working);head.append(close);dialog.append(head);
- dialog.append(el('p','canvas-note-destination',topic?.title||'节点已移除'));
- if(choosing){
-  const search=el('input','canvas-note-search');search.type='search';search.placeholder='搜索笔记';search.setAttribute('aria-label','搜索 Markdown 笔记');search.value=modal.query;
-  const list=el('select','canvas-note-picker'),preview=el('p','canvas-note-excerpt');list.size=8;list.setAttribute('aria-label','选择已保存的 Markdown 笔记');
-  const draw=()=>{list.replaceChildren();list.add(new Option('不关联笔记',''));const terms=searchTerms(modal.query);for(const note of [...(state.notes||[])].sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt))))if(note.id===attempt.targetId||matchesSearchTerms(terms,noteTitle(note.body),note.body))list.add(new Option(noteTitle(note.body)+' · '+String(note.updatedAt).slice(0,10),note.id));const target=(state.notes||[]).find(note=>note.id===attempt.targetId);if(attempt.targetId&&!target){const missing=new Option('笔记已删除或不可用',attempt.targetId);missing.disabled=true;list.add(missing)}list.value=attempt.targetId;highlightSearch(preview,searchHitSnippet(terms,target?.body)||canvasNoteExcerpt(target),terms);preview.hidden=!preview.textContent;submit.disabled=Boolean(attempt.targetId&&!target);submit.dataset.uiDisabled=String(submit.disabled)};
-  search.oninput=()=>{modal.query=search.value;draw()};list.onchange=()=>{attempt.targetId=list.value;attempt.error='';draw()};dialog.append(search,list,preview);
-  const submit=btn('保存关联',()=>void canvasSubmitNoteLink(modal),'primary');dialog.append(submit);draw();
-  if(!(state.notes||[]).length)dialog.append(el('p','hint','请先在笔记页面创建并保存一篇笔记。'));
- }else{
-  const target=(state.notes||[]).find(note=>note.id===attempt.targetId);dialog.append(el('p','canvas-note-intent',attempt.targetId?'关联到：'+(target?noteTitle(target.body):'笔记已不可用'):'解除笔记关联'));
-  const text={saving:'正在保存关联…',checking:'正在核对云端…',uncertain:'保存结果待核实',retry:'当前关联未改变，可重试',conflict:'关联已有变化，请重新选择',done:attempt.targetId?'笔记已关联':'已解除关联'}[attempt.phase],status=el('p','canvas-note-status',attempt.error||text);status.setAttribute('role','status');dialog.append(status);
-  const actions=el('div','canvas-note-actions');
-  if(attempt.phase==='uncertain')actions.append(btn('核对云端',()=>void canvasVerifyNoteLink(modal),'primary'));
-  if(attempt.phase==='retry')actions.append(btn('重试同一关联',()=>void canvasSubmitNoteLink(modal),'primary'));
-  if(['retry','conflict'].includes(attempt.phase)&&topic&&!topic.canvasSourceKind&&(topic.parentId||'')===canvasParent)actions.append(btn('重新选择',()=>{if(!canvasNoteDialogCurrent(modal)||busy)return;attempt.baseId=canvasNoteReference(topic);attempt.parentId=canvasParent;attempt.phase='choose';attempt.error='';canvasPaintNoteDialog(modal)},'outline'));
-  if(attempt.phase==='done')actions.append(btn('完成',canvasCloseNoteDialog,'primary'));
-  dialog.append(actions);
- }
- if(choosing&&attempt.error){const error=el('p','canvas-note-status',attempt.error);error.setAttribute('role','alert');dialog.append(error)}
- if(restoreFocus)(dialog.querySelector('input[type=search],.canvas-note-actions button:not(:disabled),button:not(:disabled)')||dialog).focus?.({preventScroll:true});
-}
-async function canvasSubmitNoteLink(modal){
- if(!canvasNoteDialogCurrent(modal)||busy||!['choose','retry'].includes(modal.attempt.phase))return;
- const attempt=modal.attempt,topic=state.topics.find(item=>item.id===attempt.topicId);
- if(!topic||topic.canvasSourceKind||(topic.parentId||'')!==attempt.parentId){attempt.phase='conflict';attempt.error='节点已变化，请重新打开';canvasPaintNoteDialog(modal);return}
- if(canvasNoteReference(topic)!==attempt.baseId){attempt.phase='conflict';attempt.error='关联已有更新，请核对后重新选择';canvasPaintNoteDialog(modal);return}
- if(attempt.targetId&&!(state.notes||[]).some(note=>note.id===attempt.targetId)){attempt.error='笔记已删除，请重新选择';canvasPaintNoteDialog(modal);return}
- if(canvasNoteReference(topic)===attempt.targetId){attempt.phase='done';attempt.error='';canvasPaintNoteDialog(modal);return}
- const next=clone(state),saved=next.topics.find(item=>item.id===attempt.topicId);if(attempt.targetId)saved.canvasNoteId=attempt.targetId;else delete saved.canvasNoteId;
- attempt.phase='saving';attempt.error='';canvasPaintNoteDialog(modal);
- let ok=false;try{ok=await mutate(next,attempt.targetId?'笔记已关联':'已解除关联',{renderResult:false})}catch{/* Preserve the same intent until its result is read back. */}
- if(!canvasNoteContextCurrent(attempt)||canvasNoteLinkAttempts.get(attempt.topicId)!==attempt)return;
- attempt.phase=ok?'done':'uncertain';attempt.error='';if(canvasNoteDialogCurrent(modal)){render();canvasPaintNoteDialog(modal)}
-}
-async function canvasVerifyNoteLink(modal){
- if(!canvasNoteDialogCurrent(modal)||busy||modal.attempt.phase!=='uncertain')return;
- const attempt=modal.attempt,navigation=canvasNoteNavigation,runtime=canvasRuntime;attempt.phase='checking';attempt.error='';canvasPaintNoteDialog(modal);lock(true);
- try{
-  const fresh=await api('/api/state',{method:'GET',cache:'no-store'});if(!canvasNoteContextCurrent(attempt)||canvasNoteLinkAttempts.get(attempt.topicId)!==attempt)return;
-  if(!canvasNoteDialogCurrent(modal)||navigation!==canvasNoteNavigation||runtime!==canvasRuntime){attempt.phase='uncertain';return}
-  if(!canvasNoteStateResponse(fresh))throw Error('无法核对云端，请重试');state=fresh.state;revision=fresh.revision;
-  const topic=state.topics.find(item=>item.id===attempt.topicId);
-  if(!topic||topic.canvasSourceKind||(topic.parentId||'')!==attempt.parentId){attempt.phase='conflict';attempt.error='节点已移除或移出当前画布'}
-  else if(canvasNoteReference(topic)===attempt.targetId){attempt.phase='done';attempt.error=attempt.targetId&&!canvasLinkedNote(topic)?'关联已保存，但笔记已删除':''}
-  else if(canvasNoteReference(topic)===attempt.baseId&&(!attempt.targetId||(state.notes||[]).some(note=>note.id===attempt.targetId))){attempt.phase='retry';attempt.error=''}
-  else{attempt.phase='conflict';attempt.error='云端关联或目标笔记已变化'}
-  render();
- }catch(error){if(canvasNoteContextCurrent(attempt)){attempt.phase='uncertain';attempt.error=error.message||'无法核对云端，请重试'}}finally{lock(false);canvasPaintNoteDialog(modal)}
-}
-function canvasAppendNoteMenu(menu,topic){
- if(topic.canvasSourceKind)return;
- const linked=canvasNoteReference(topic),pending=canvasNoteLinkAttempts.get(topic.id);
- menu.append(el('div','canvas-menu-sep'));
- if(linked)menu.append(canvasMenuItem('打开 Markdown 笔记',()=>void canvasOpenLinkedNote(topic),'','▤'));
- menu.append(canvasMenuItem(pending&&['uncertain','retry','conflict'].includes(pending.phase)?'处理笔记关联…':linked?'更换关联笔记…':'关联 Markdown 笔记…',()=>canvasManageNote(topic),'','↗'));
- if(linked)menu.append(canvasMenuItem('解除笔记关联…',()=>canvasManageNote(topic,true),'','−'));
-}
-function canvasMarkdownPreview(body){
- const box=el('div','canvas-markdown-preview');box.tabIndex=0;box.setAttribute('aria-label','Markdown 内容');
- for(const block of noteBlocks(String(body||'')))box.append(noteBlockView(block,-1));
- for(const input of box.querySelectorAll('input,button,select,textarea')){input.disabled=true;input.tabIndex=-1;input.onclick=input.onchange=input.oninput=null}
- box.onpointerdown=event=>event.stopPropagation();box.onkeydown=event=>event.stopPropagation();
- return box
-}
-function canvasInsertExistingNote(coords=null){
- if(!canvasActionReady())return;canvasInsertNoteDialog?.close();const owner=sessionUser?.id,epoch=sessionEpoch,parentId=canvasParent,navigation=canvasNoteNavigation,runtime=canvasRuntime;
- const current=()=>owner===sessionUser?.id&&epoch===sessionEpoch&&!sessionExpired&&view==='map'&&canvasParent===parentId&&canvasNoteNavigation===navigation&&canvasRuntime===runtime;
- const dialog=el('dialog','canvas-note-dialog'),title=el('h3','','插入已有笔记'),search=el('input','canvas-note-search'),list=el('select','canvas-note-picker'),preview=el('p','canvas-note-excerpt'),actions=el('div','canvas-note-actions');search.type='search';search.placeholder='搜索笔记';search.setAttribute('aria-label','搜索笔记');list.size=8;list.setAttribute('aria-label','选择已有笔记');
- const close=()=>{if(canvasInsertNoteDialog?.dialog===dialog)canvasInsertNoteDialog=null;dialog.close();dialog.remove()};canvasInsertNoteDialog={dialog,current,close};dialog.addEventListener('cancel',event=>{event.preventDefault();close()});
- const insert=btn('插入',()=>{if(!current()||busy)return;const note=(state.notes||[]).find(item=>item.id===list.value);if(!note)return;const point=coords&&Number.isFinite(coords.x)&&Number.isFinite(coords.y)?coords:null;close();canvasCreateDraft('note',point,parentId,{preserveViewport:true,noteId:note.id})},'primary');
- const updatePreview=()=>{const note=(state.notes||[]).find(item=>item.id===list.value),terms=searchTerms(search.value),hit=searchHitSnippet(terms,note?.body);highlightSearch(preview,hit,terms);preview.hidden=!hit};
- const draw=()=>{const chosen=list.value;list.replaceChildren();const terms=searchTerms(search.value);for(const note of state.notes||[])if(matchesSearchTerms(terms,noteTitle(note.body),note.body))list.add(new Option(noteTitle(note.body),note.id));if([...list.options].some(option=>option.value===chosen))list.value=chosen;insert.disabled=!list.value;insert.dataset.uiDisabled=String(insert.disabled);updatePreview()};search.oninput=draw;list.onchange=()=>{insert.disabled=!list.value};draw();actions.append(btn('取消',close,'outline'),insert);dialog.append(title,search,list,preview,actions);document.body.append(dialog);dialog.showModal();search.focus()
-}
-function canvasNotePreview(topic){
- const note=canvasLinkedNote(topic),box=el('section','canvas-note-reference');box.setAttribute('aria-label','关联的 Markdown 笔记');
- box.append(el('span','canvas-note-name',note?noteTitle(note.body):'笔记已删除或不可用'));
- if(note)box.append(canvasMarkdownPreview(note.body));
- const open=btn(note?'打开笔记':'重新关联',event=>{event.stopPropagation();if(note)void canvasOpenLinkedNote(topic);else canvasManageNote(topic)},'text-btn canvas-note-open');open.tabIndex=-1;box.append(open);return box;
-}
-function canvasConfirmExport(topics,{parentIds=[canvasParent],format='canvas'}={}){
- const ids=new Set(topics.map(topic=>topic.id)),parents=new Set(parentIds);
- const drafts=canvasPendingDrafts().filter(([id,draft])=>ids.has(id)||draft.isNew&&parents.has(draft.parentId||'')),omitted=[];
- if(drafts.length)omitted.push(drafts.length+' 份草稿中的修改');
- if(topics.some(topic=>canvasNoteReference(topic)))omitted.push('关联笔记正文');
- if(format==='canvas'&&topics.some(topic=>canvasSourceReference(topic)&&(topic.note||topic.question||topic.field)))omitted.push('文件和链接节点的本地备注');
- if(format==='canvas'&&topics.some(topic=>!canvasSourceText(topic)&&['rectangle','ellipse','diamond'].includes(topic.canvasShape)))omitted.push('图形外观与组合关系');
- return !omitted.length||confirm('本次导出不包含'+omitted.join('、')+'。继续？')
-}
 function canvasActionReady(){return Boolean(state)&&!busy&&!sessionExpired&&(!canvasRuntime||canvasRuntime.ready())}
 function canvasSourceReference(topic){return ['json-canvas-file','json-canvas-link'].includes(topic?.canvasSourceKind)}
 function canvasSourceText(topic){return topic?.canvasSourceKind==='json-canvas-text'}
-function canvasSourceGroup(group){return group?.canvasSourceKind==='json-canvas-group'}
 function canvasSourceEdge(edge){return edge?.canvasSourceKind==='json-canvas-edge'}
 function canvasHasLabel(record){return Object.prototype.hasOwnProperty.call(record,'canvasLabel')}
 function canvasRawLabel(record){return canvasHasLabel(record)?record.canvasLabel:''}
 function canvasEdgeLabel(edge,relationOnly=false){return canvasSourceEdge(edge)?canvasRawLabel(edge):relationOnly?edge.relation:(edge.label||edge.relation||'')}
-function canvasGroupLabel(group){return canvasSourceGroup(group)?canvasRawLabel(group):group.title+(canvasHasMembers(group)?' · '+group.memberIds.length:'')}
-function canvasExportNodeContent(topic){
- if(topic.canvasSourceKind==='json-canvas-file')return {type:'file',file:topic.canvasFile,...(Object.hasOwn(topic,'canvasSubpath')?{subpath:topic.canvasSubpath}:{})};
- if(topic.canvasSourceKind==='json-canvas-link')return {type:'link',url:topic.canvasUrl};
- return {type:'text',text:canvasSourceText(topic)||topic.canvasText===true?topic.note:[topic.title,topic.field,topic.note].filter(Boolean).join('\n\n')};
-}
-function canvasReferencePreview(topic){
- const box=el('div','canvas-node-file-preview'),isFile=topic.canvasSourceKind==='json-canvas-file',value=isFile?topic.canvasFile+(topic.canvasSubpath||''):topic.canvasUrl;
- box.append(el('span','canvas-file-mark',isFile?'▤':'↗'),el('span','',value));
- if(isFile)box.append(el('small','','文件引用'));
- else {try{const url=new URL(topic.canvasUrl);if(['https:','http:'].includes(url.protocol)&&!url.username&&!url.password){const link=el('a','text-btn','打开链接');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';link.onpointerdown=link.onclick=event=>event.stopPropagation();box.append(link)}}catch{}}
- return box;
-}
-function canvasExportEdgePorts(edge){
- if(!canvasSourceEdge(edge))return {};
- const fields={};for(const key of ['fromSide','toSide','fromEnd','toEnd']){const field='canvas'+key[0].toUpperCase()+key.slice(1);if(Object.hasOwn(edge,field))fields[key]=edge[field]}return fields
-}
-function canvasEdgeMarkers(path,edge,markerId){
- const source=canvasSourceEdge(edge),start=source&&edge.canvasFromEnd==='arrow',end=!source||edge.canvasToEnd!=='none';
- if(start)path.setAttribute('marker-start',`url(#${markerId})`);else path.removeAttribute('marker-start');
- if(end)path.setAttribute('marker-end',`url(#${markerId})`);else path.removeAttribute('marker-end');
-}
-function canvasExportLabel(record,nativeLabel){return canvasSourceGroup(record)||canvasSourceEdge(record)?canvasHasLabel(record)?{label:record.canvasLabel}:{}:{label:nativeLabel}}
-function canvasFixedHeight(topic){return Number.isInteger(topic?.canvasH)&&topic.canvasH>=(isCanvasShape(topic)?40:80)&&topic.canvasH<=8000?topic.canvasH:null}
 // A present empty label and an absent label remain distinct in storage/export.
-function canvasLabelField(record,maxLength){
- const wrapper=el('div','wide canvas-label-field'),toggle=el('label','canvas-label-toggle'),enabled=el('input'),input=el('input');
- enabled.type='checkbox';enabled.name='canvasLabelEnabled';enabled.checked=canvasHasLabel(record);input.name='canvasLabel';input.type='text';input.value=canvasRawLabel(record);input.maxLength=maxLength;input.setAttribute('aria-label','原始标签');
- const sync=()=>{input.disabled=!enabled.checked};enabled.onchange=sync;toggle.append(enabled,el('span','','设置标签'));wrapper.append(toggle,input);$('#fields').append(wrapper);sync();return {enabled,input}
-}
 const canvasEditFields=['title','note'];
 const canvasKindOptions=[['topic','知识节点'],['note','笔记节点'],['canvas','画布节点'],['drawing','绘图节点'],['link','链接节点']];
-function canvasTopicValues(topic){return {title:topic.title||'',note:topic.note||''}}
 function canvasDraftContentChanged(draft){return Object.values(draft.reapply||{}).some(Boolean)||canvasEditFields.some(key=>draft[key]!==draft.base[key])}
 function canvasDraftChanged(draft){return draft.saving||draft.needsRefresh||canvasDraftContentChanged(draft)}
-function canvasDraftStatus(draft){return draft.checking?'核实中…':draft.saving?'保存中…':draft.needsRefresh?'待核实':draft.isNew?'新草稿':canvasDraftContentChanged(draft)?'未保存':'未修改'}
-function canvasPendingDrafts(){return canvasMemoryOwner===(sessionUser?.id||'')?[...canvasDrafts].filter(([,draft])=>draft.isNew||canvasDraftChanged(draft)):[]}
 // Edge labels use account-bound session drafts, never a second persistence path.
 const canvasEdgeDrafts=new Map();let canvasEdgeDraftOwner='',canvasEdgeDraftEpoch=-1;
 function canvasEdgeDraftContext(draft){return !sessionExpired&&draft?.owner===sessionUser?.id&&draft?.epoch===sessionEpoch&&canvasEdgeDrafts.get(draft.id)===draft}
-function canvasEdgeIdentity(edge){return JSON.stringify([edge.id,edge.from,edge.to,Object.hasOwn(edge,'canvasSourceKind'),edge.canvasSourceKind,Object.hasOwn(edge,'relation'),edge.relation])}
-function canvasEdgeLabelValue(edge){const key=canvasSourceEdge(edge)?'canvasLabel':'label';return {present:Object.hasOwn(edge,key),value:edge[key]}}
 function canvasEdgeLabelSame(a,b){return a.present===b.present&&(!a.present||a.value===b.value)}
 function canvasEdgeDraftValue(draft){if(draft.source&&!draft.present)return {present:false,value:undefined};return draft.value===draft.baseDisplayed&&draft.present===draft.base.present?{...draft.base}:{present:draft.source?draft.present:true,value:draft.value}}
 function canvasEdgeDraftDirty(draft){return ['saving','checking','uncertain','conflict'].includes(draft.phase)||!canvasEdgeLabelSame(canvasEdgeDraftValue(draft),draft.base)}
-function canvasEdgeDraftFor(edge){
- let draft=canvasEdgeDrafts.get(edge.id);if(canvasEdgeDraftContext(draft))return draft;
- const base=canvasEdgeLabelValue(edge),display=String(base.value??'').replace(/[\r\n]+/g,' ');
- draft={id:edge.id,owner:sessionUser?.id,epoch:sessionEpoch,identity:canvasEdgeIdentity(edge),source:canvasSourceEdge(edge),base,baseDisplayed:display,value:display,present:base.present,presenceTouched:false,phase:'edit',error:'',generation:0};canvasEdgeDrafts.set(edge.id,draft);return draft
-}
 function canvasSyncEdgeDraftMemory(){const owner=sessionUser?.id||'';if(canvasEdgeDraftOwner!==owner||canvasEdgeDraftEpoch!==sessionEpoch){canvasEdgeDrafts.clear();canvasReconnectDrafts.clear();canvasEdgeDraftOwner=owner;canvasEdgeDraftEpoch=sessionEpoch}}
 const canvasReconnectDrafts=new Map();
 function canvasReconnectContext(draft){return Boolean(draft&&!sessionExpired&&draft.owner===sessionUser?.id&&draft.epoch===sessionEpoch&&canvasReconnectDrafts.get(draft.id)===draft)}
-function canvasReconnectPending(id){const draft=canvasReconnectDrafts.get(id);return canvasReconnectContext(draft)?draft:null}
 function canvasHasUnsavedDrafts(){return canvasGeometryCurrent()&&Boolean(canvasGeometryFlight||canvasGeometryActive.length||canvasGeometryQueue.length)||[...canvasReconnectDrafts.values()].some(canvasReconnectContext)||[...canvasEdgeDrafts.values()].some(draft=>canvasEdgeDraftContext(draft)&&canvasEdgeDraftDirty(draft))||canvasMemoryOwner===(sessionUser?.id||'')&&[...canvasDrafts.values()].some(draft=>draft.isNew||canvasDraftChanged(draft))}
-function canvasDraftFor(topic){let draft=canvasDrafts.get(topic.id);if(!draft||!draft.isNew&&!canvasDraftChanged(draft)){const values=canvasTopicValues(state?.topics.find(item=>item.id===topic.id)||topic);draft={...values,base:{...values},error:'',saving:false};canvasDrafts.set(topic.id,draft)}return draft}
-async function canvasRefreshDraft(id,draft,current){
- const latest=await api('/api/state',{method:'GET',cache:'no-store'});if(!current())return false;
- if(!workspaceResponseCanAdvance(latest))throw Error('无法读取节点');
- state=latest.state;revision=latest.revision;draft.needsRefresh=false;const recovered=state.topics.find(item=>item.id===id);
- if(recovered&&draft.isNew&&draft.attemptedNode&&(recovered.canvasSourceKind!==undefined||recovered.canvasShape!==undefined||Boolean(recovered.canvasText)!==Boolean(draft.canvasText))){draft.needsRefresh=true;throw Error('节点身份与本次保存不同')}
- if(recovered&&draft.isNew&&draft.attemptedNode&&Object.entries(draft.attemptedNode).some(([key,value])=>recovered[key]!==value)){draft.needsRefresh=true;throw Error('节点身份与本次保存不同')}
- if(recovered&&draft.isNew&&draft.attemptedShape&&Object.entries(draft.attemptedShape).some(([key,value])=>recovered[key]!==value)){draft.needsRefresh=true;throw Error('图形 ID 的云端内容与本次保存不同，请保留草稿并核实')}
- for(const key of canvasEditFields)if(draft.attemptedInput&&draft[key]!==draft.attemptedInput[key]){draft.reapply??={};draft.reapply[key]=true}
- if(recovered){const values=canvasTopicValues(recovered);if(draft.isNew){draft.isNew=false;draft.base={...draft.attemptedValues};for(const key of canvasEditFields)if(values[key]!==draft.attemptedValues?.[key]){draft.reapply??={};draft.reapply[key]=true}}else for(const key of canvasEditFields){if(values[key]===draft.attemptedValues?.[key]){const untouched=draft.attemptedInput&&draft[key]===draft.attemptedInput[key]&&draft.attemptedInput[key]===draft.base[key];draft.base[key]=values[key];if(untouched)draft[key]=values[key]}}}
- return true
-}
 // Checking an uncertain result is deliberately GET-only. A later explicit Save
 // may write again, reusing the same ID and the existing field-conflict checks.
-async function canvasVerifyDraft(id,draft){
- const owner=sessionUser?.id,epoch=sessionEpoch,parentId=canvasParent,navigation=canvasNoteNavigation,runtime=canvasRuntime,contextCurrent=()=>owner===sessionUser?.id&&epoch===sessionEpoch,current=()=>contextCurrent()&&canvasDrafts.get(id)===draft&&view==='map'&&canvasParent===parentId&&canvasNoteNavigation===navigation&&canvasRuntime===runtime;
- if(!current()||draft.saving||busy||!draft.needsRefresh)return false;
- if(sessionExpired){draft.error='登录已失效';if(view==='map')render();return false}
- draft.saving=true;draft.checking=true;draft.error='';lock(true);if(view==='map')render();
- try{return await canvasRefreshDraft(id,draft,current)}
- catch(error){if(current())draft.error=error.message||'无法确认保存状态';return false}
- finally{draft.saving=false;draft.checking=false;lock(false);if(contextCurrent()&&view==='map')render()}
-}
-async function canvasDiscardDraft(id,draft){
- const owner=sessionUser?.id,epoch=sessionEpoch,current=()=>owner===sessionUser?.id&&epoch===sessionEpoch&&canvasDrafts.get(id)===draft;
- if(!current()||draft.saving||busy)return false;
- if(canvasDraftContentChanged(draft)&&!confirm('放弃这个节点的未保存修改？'))return false;
- if(!current())return false;
- if(draft.needsRefresh&&!await canvasVerifyDraft(id,draft))return false;
- if(!current()||draft.saving||busy)return false;
- canvasDrafts.delete(id);if(canvasEditing===id)canvasEditing='';if(view==='map')render();return true
-}
-function canvasEditTopic(topic){if(topic.projectRef){if(canvasActionReady())openProjectReference(topic);return}if(canvasSourceReference(topic)){if(canvasActionReady())canvasSourceTopicEditor(topic);return}if(isCanvasShape(topic)&&!canvasRequireShapes())return;if(!canvasActionReady()||!state.topics.some(item=>item.id===topic.id))return;canvasDraftFor(topic);canvasEditing=topic.id;canvasConnect=null;if(topic.id!==canvasParent){canvasSelected=topic.id;canvasSelection=new Set([topic.id])}render()}
 function canvasSyncMemory(){
  canvasSyncEdgeDraftMemory();
  const owner=sessionUser?.id||'';
@@ -2678,13 +2453,6 @@ function canvasGeometryRecover(){
   canvasGeometryQueue=[];canvasGeometryActive=[];canvasGeometryFailures=0;canvasGeometryError='';canvasGeometryConflict=false;canvasGeometryJournal()
  }
 }
-function canvasGeometryView(base){
- if(!canvasGeometryCurrent()||!canvasGeometryActive.length&&!canvasGeometryQueue.length)return base;
- let effective=base;
- if(canvasGeometryActive.length)effective=canvasGeometryModel.applyGeometry(effective,canvasGeometryActive,{preview:true}).state;
- if(canvasGeometryQueue.length)effective=canvasGeometryModel.applyGeometry(effective,canvasGeometryQueue,{preview:true}).state;
- return effective;
-}
 function canvasGeometryStatus(){
  const active=canvasGeometryCurrent(),pending=active&&(canvasGeometryActive.length||canvasGeometryQueue.length);
  return {pending:Boolean(pending),error:active?canvasGeometryError:'',conflict:active&&canvasGeometryConflict};
@@ -2693,44 +2461,6 @@ function scheduleCanvasGeometry(delay=360){
  clearTimeout(canvasGeometryTimer);
  if(!canvasGeometryCurrent()||!canvasGeometryQueue.length&&!canvasGeometryActive.length||canvasGeometryFlight||canvasGeometryError)return;
  canvasGeometryTimer=setTimeout(()=>void flushCanvasGeometry(),delay);
-}
-function stageCanvasGeometry(next){
- if(!canvasGeometrySupported())return false;
- canvasGeometryRecover();
- if(canvasGeometryError)throw Error('请先处理画布保存失败或位置冲突，再移动节点。');
- if(!canvasGeometryCurrent()){
-  clearTimeout(canvasGeometryTimer);canvasGeometryQueue=[];canvasGeometryActive=[];canvasGeometryFlight=null;canvasGeometryFailures=0;canvasGeometryError='';canvasGeometryConflict=false;
-  canvasGeometryOwner=sessionUser.id;canvasGeometryEpoch=sessionEpoch;
- }
- const base=canvasGeometryView(state),edits=canvasGeometryModel.geometryDiff(base,next);
- if(!edits.length)return true;
- const merged=canvasGeometryModel.combineGeometry(canvasGeometryQueue,edits);
- canvasGeometryModel.applyGeometry(base,edits,{preview:true});
- if(merged.length>canvasGeometryModel.GEOMETRY_LIMIT)throw Error('画布待保存的改动过多，请先重试同步。');
- canvasGeometryQueue=merged;canvasGeometryJournal();canvasRuntime?.refreshGeometrySnapshot?.();canvasRuntime?.refreshHistory?.();scheduleCanvasGeometry();
- return true;
-}
-async function resolveCanvasGeometry(choice){
- if(!canvasGeometryCurrent()||!canvasGeometryError||canvasGeometryFlight||busy)return;
- const owner=canvasGeometryOwner,epoch=canvasGeometryEpoch;
- const current=()=>canvasGeometryCurrent()&&owner===canvasGeometryOwner&&epoch===canvasGeometryEpoch;
- if(!['local','cloud','retry'].includes(choice))return;
- if(choice==='local'&&!confirm('将本页待保存的位置应用到最新画布？这会覆盖这些节点在其他页面的位置修改。'))return;
- if(choice==='retry'){canvasGeometryError='';canvasGeometryConflict=false;canvasGeometryJournal();canvasRuntime?.refreshHistory?.();scheduleCanvasGeometry(0);return;}
- lock(true);
- try{
-  const latest=await api('/api/state',{cache:'no-store',signal:AbortSignal.timeout(8000)});
-  if(!current()||!workspaceResponseCanAdvance(latest))throw Error('无法确认最新画布，请重试。');
-  const pending=canvasGeometryModel.combineGeometry(canvasGeometryActive,canvasGeometryQueue);
-  const rebased=choice==='local'?canvasGeometryModel.rebaseGeometry(latest.state,pending):[];
-  // Deleted or reparented records cannot be resurrected by a position choice.
-  if(choice==='local'&&pending.some(edit=>!latest.state[edit.table]?.some(row=>row.id===edit.id&&(row.parentId||'')===edit.parentId)))throw Error('部分节点已删除或移出画布，请采用云端位置后重新操作。');
-  canvasGeometryActive=rebased.slice(0,canvasGeometryModel.GEOMETRY_LIMIT);canvasGeometryQueue=rebased.slice(canvasGeometryModel.GEOMETRY_LIMIT);
-  canvasGeometryError='';canvasGeometryConflict=false;canvasGeometryFailures=0;
-  libraryUndoStack=[];libraryRedoStack=[];state=latest.state;revision=latest.revision;
-  canvasGeometryJournal();canvasRuntime?.refreshGeometrySnapshot?.(true);
- }catch(error){if(current()){canvasGeometryError=error.message;canvasGeometryJournal();notify(error.message,true)}}
- finally{lock(false);if(current()){canvasRuntime?.refreshHistory?.();scheduleCanvasGeometry(0)}}
 }
 async function flushCanvasGeometry(){
  if(!canvasGeometryCurrent()||!canvasGeometryQueue.length&&!canvasGeometryActive.length||canvasGeometryFlight||canvasGeometryError)return;
@@ -2779,9 +2509,6 @@ async function flushCanvasGeometry(){
  canvasGeometryFlight=work;
  return work;
 }
-function canvasChildren(parentId){return state.topics.filter(topic=>(topic.parentId||'')===(parentId||''))}
-function canvasGroups(parentId,workspace=state){return (workspace.canvasGroups||[]).filter(group=>(group.parentId||'')===(parentId||''))}
-function canvasPosition(topic,index){return {x:Number.isFinite(topic.canvasX)?topic.canvasX:80+(index%4)*300,y:Number.isFinite(topic.canvasY)?topic.canvasY:80+Math.floor(index/4)*300}}
 function canvasHasMembers(group){return Object.prototype.hasOwnProperty.call(group,'memberIds')}
 // Restore intent is derived only by Undo from a verified local snapshot. It is
 // compatibility metadata, not historical proof or an authorization token.
@@ -2794,10 +2521,6 @@ function canvasHistoryRestoreGroupIndexes(current,target){
  return (target.canvasGroups||[]).flatMap((group,index)=>restored.has(group.id)?[index]:[])
 }
 function canvasRecordId(){let id;do{id=uid()}while(canvasDrafts.has(id)||state.topics.some(topic=>topic.id===id)||state.edges.some(edge=>edge.id===id)||(state.canvasGroups||[]).some(group=>group.id===id));return id}
-function canvasUniqueGroup(id,workspace=state){const matches=(workspace.canvasGroups||[]).filter(group=>group.id===id);if(matches.length!==1){notify('分组 ID 不唯一或已移除，无法确定操作对象',true);return null}return matches[0]}
-function canvasScopeGroup(id,workspace=state){const group=canvasUniqueGroup(id,workspace);if(group&&(group.parentId||'')!==canvasParent){notify('画布已变化，请重新选择分组',true);return null}return group}
-function canvasChosenIds(){return state.topics.filter(topic=>(topic.parentId||'')===canvasParent&&canvasSelection.has(topic.id)).map(topic=>topic.id)}
-function canvasMemberOwner(id,workspace=state){return (workspace.canvasGroups||[]).find(group=>canvasHasMembers(group)&&group.memberIds.includes(id))}
 function canvasCleanupTopicChanges(previous,candidate){
  const topics=new Map(candidate.topics.map(topic=>[topic.id,topic])),deleted=new Set(),reparented=new Set();
  for(const topic of previous.topics){const next=topics.get(topic.id);if(!next)deleted.add(topic.id);else if((topic.parentId||'')!==(next.parentId||''))reparented.add(topic.id)}
@@ -2811,221 +2534,12 @@ function canvasCleanupTopicChanges(previous,candidate){
  }
  return changed?{...candidate,canvasGroups:groups}:candidate
 }
-function canvasAssignMembers(next,target,ids){
- const chosen=new Set(ids);
- for(const group of next.canvasGroups||[])if(group!==target&&canvasHasMembers(group))group.memberIds=group.memberIds.filter(id=>!chosen.has(id));
- target.memberIds=[...new Set([...(canvasHasMembers(target)?target.memberIds:[]),...ids])]
-}
-function canvasChangeGroupMembers(id,mode,chosen=canvasChosenIds()){
- if(!canvasActionReady())return;const group=canvasScopeGroup(id);if(!group)return;if(isCanvasShapeSet(group)){notify('请先解组，再修改组合成员',true);return}
- const ids=[...new Set(chosen)];if(ids.some(id=>isCanvasShapeSet(canvasMemberOwner(id)))){notify('请先解组，再移入知识分组',true);return}const topics=new Map(state.topics.map(topic=>[topic.id,topic]));
- if(ids.some(id=>!topics.has(id)||(topics.get(id).parentId||'')!==canvasParent)){notify('所选节点已离开当前画布，请重新选择',true);return}
- if(mode==='adopt'){
-  if(canvasHasMembers(group))return;
-  if(!group.id.trim()||topics.has(group.id)){notify('分组 ID 无效或与知识节点冲突，无法设置成员',true);return}
-  const transfer=ids.some(id=>canvasMemberOwner(id));
-  if(!confirm('将「'+group.title+'」设为成员分组，仅包含所选 '+ids.length+' 个节点？'+(transfer?'这些节点会从原分组移出。':'')+'框内未选择的节点不会加入。'))return;
- }else if(!canvasHasMembers(group)||!ids.length)return;
- const next=clone(state),target=canvasScopeGroup(id,next);if(!target)return;
- if(mode==='remove'){const chosen=new Set(ids),remaining=target.memberIds.filter(id=>!chosen.has(id));if(remaining.length===target.memberIds.length)return;target.memberIds=remaining}
- else{if(mode==='add'&&ids.every(id=>target.memberIds.includes(id)))return;canvasAssignMembers(next,target,ids)}
- void mutate(next,mode==='adopt'?'成员分组已设置':mode==='remove'?'所选节点已移出分组':'所选节点已移入分组')
-}
-function canvasSelectGroupMembers(id){if(!canvasActionReady())return;const group=canvasScopeGroup(id);if(!group||!canvasHasMembers(group))return;canvasRuntime?.selectMembers?.(group.memberIds)}
 
-function canvasAddGroup(){
- if(!canvasActionReady())return;
- const chosen=canvasChosenIds();if(chosen.length>=2&&chosen.every(id=>isCanvasShape(state.topics.find(topic=>topic.id===id)))){canvasCreateShapeSet(chosen);return}
- const bounds=canvasRuntime?.groupBounds?.()||{x:60,y:60,w:520,h:360};
- if(bounds.w>8000||bounds.h>8000){notify('所选范围超过分组尺寸上限，请缩小选择范围',true);return}
- const title=(prompt('分组名称','新分组')||'').trim();if(!title)return;
- const ids=canvasChosenIds();if(ids.some(id=>isCanvasShapeSet(canvasMemberOwner(id)))){notify('请先解组，再移入知识分组',true);return}if(ids.some(id=>canvasMemberOwner(id))&&!confirm('所选节点将移入新分组，并从原分组移出。继续？'))return;
- const group={id:canvasRecordId(),title,parentId:canvasParent||'',...bounds,color:'#cfe8ff',memberIds:[]},next=clone(state);
- next.canvasGroups=[...(next.canvasGroups||[]),group];canvasAssignMembers(next,group,ids);void mutate(next,'成员分组已创建')
-}
-function canvasGroupTitle(group){if(!canvasActionReady()||isCanvasShapeSet(group)&&!canvasRequireShapes())return;const current=canvasScopeGroup(group.id);if(!current)return;if(canvasSourceGroup(current)){canvasGroupLabelEditor(current);return}const title=prompt('分组名称',current.title);if(!title?.trim())return;const next=clone(state),saved=canvasScopeGroup(group.id,next);if(!saved)return;saved.title=title.trim();void mutate(next,'分组已重命名')}
-function canvasGroupLabelEditor(group){
- const owner=sessionUser?.id,epoch=sessionEpoch,parentId=canvasParent,signature=JSON.stringify(group);
- openEditor('编辑分组标签',async form=>{
-  if(owner!==sessionUser?.id||epoch!==sessionEpoch||parentId!==canvasParent||!canvasActionReady())throw Error('画布或账号已变化，请重新打开分组');
-  const next=clone(state),saved=canvasScopeGroup(group.id,next);if(!saved)throw Error('分组已移除');if(JSON.stringify(saved)!==signature)throw Error('分组已有更新，请重新打开');
-  if(form.has('canvasLabelEnabled')){const label=form.get('canvasLabel');if(typeof label!=='string'||label.length>300||/[\r\n]/.test(label))throw Error('标签最多 300 字，不能包含换行');saved.canvasLabel=label}else delete saved.canvasLabel;
-  if(JSON.stringify(saved)===signature){$('#editor').close();return}if(await mutate(next,'分组标签已保存'))$('#editor').close()
- });canvasLabelField(group,300)
-}
-function canvasGroupColor(group,color){if(!canvasActionReady())return;const next=clone(state),saved=canvasScopeGroup(group.id,next);if(!saved||(saved.color||'')===color)return;saved.color=color;void mutate(next,'分组颜色已更新')}
-function canvasActivate(topic){if(!canvasActionReady())return;if(topic.projectRef){openProjectReference(topic);return}if(canvasNoteReference(topic)&&!topic.note&&canvasLinkedNote(topic)){void canvasOpenLinkedNote(topic);return}if(isCanvasShape(topic)){canvasEditTopic(topic);return}const kind=topic.canvasKind||'topic';if(kind==='canvas'||kind==='drawing'||canvasChildren(topic.id).length){canvasOpen(topic.id);return}canvasEditTopic(topic)}
-function canvasInlineEditor(topic){
- const owner=sessionUser?.id,epoch=sessionEpoch,parentId=canvasParent,draft=canvasDraftFor(topic),shapeEditing=isCanvasShape(topic)||Boolean(draft.shapeMetadata),textEditing=topic.canvasText===true||draft.canvasText===true;
- const form=el('div','canvas-inline-editor'),title=el('input','canvas-inline-title'),note=el('textarea','canvas-inline-note'),status=el('span','canvas-inline-status');
- title.value=draft.title;title.maxLength=300;title.placeholder='标题';title.setAttribute('aria-label','节点标题');note.value=draft.note;note.placeholder='输入内容…';note.setAttribute('aria-label','节点内容');status.setAttribute('role','status');
- title.hidden=textEditing;form.classList.toggle('canvas-text-editor',textEditing);note.maxLength=100000;
- const inputs={title,note},controlValues={title:title.value,note:note.value},controlDraftValues=canvasTopicValues(draft);
- if(shapeEditing){title.placeholder='图形标签';title.setAttribute('aria-label','图形标签');note.placeholder='备注…';note.setAttribute('aria-label','图形备注')}
- if(canvasSourceText(topic)){title.placeholder='导航标题';title.setAttribute('aria-label','本地导航标题');note.setAttribute('aria-label','Markdown 原文')}
- const current=()=>owner===sessionUser?.id&&epoch===sessionEpoch&&canvasDrafts.get(topic.id)===draft;
- const visible=()=>current()&&view==='map'&&canvasParent===parentId&&canvasEditing===topic.id;
- const update=()=>{
-  for(const input of Object.values(inputs))if(input.readOnly!==draft.saving)input.readOnly=draft.saving;
-  const message=canvasDraftStatus(draft)+(draft.error?' · '+draft.error:'');if(status.textContent!==message)status.textContent=message;status.dataset.state=draft.needsRefresh?'uncertain':draft.error?'error':canvasDraftContentChanged(draft)?'dirty':'clean';
-  saveButton.textContent=draft.needsRefresh?'核实保存':'保存';saveButton.title=saveButton.textContent+' · Ctrl/Cmd+S';
-  const actionable=draft.isNew||draft.needsRefresh||canvasDraftContentChanged(draft);
-  discardButton.hidden=!actionable;
-  for(const button of [saveButton,collapseButton,discardButton]){
-   const disabled=draft.saving||draft.checking||(button===saveButton&&!actionable);
-   button.disabled=busy||Boolean(disabled);button.dataset.uiDisabled=String(Boolean(disabled));
-  }
- };
- // Compare against DOM display values, not raw draft strings: textarea.value
- // normalizes CRLF on assignment even when the user has made no edit.
- const remember=key=>{if(!current()||draft.saving)return;for(const field of key?[key]:canvasEditFields){const value=inputs[field].value;if(value===controlValues[field])continue;if(draft.attemptedInput&&value!==draft[field]){draft.reapply??={};draft.reapply[field]=true}draft[field]=value;controlValues[field]=value;controlDraftValues[field]=value}draft.error='';update();canvasRuntime?.refreshDraftStatus?.(topic.id)};
- const finish=async(save,discard=false)=>{
-  if(!current()||draft.saving)return;
-  remember();
-  if(!save){if(discard){await canvasDiscardDraft(topic.id,draft);return}const show=visible();if(!draft.isNew&&!canvasDraftChanged(draft))canvasDrafts.delete(topic.id);if(canvasEditing===topic.id)canvasEditing='';if(show)render();return}
-  // One click or shortcut performs either a read-only check or a write, never both.
-  if(draft.needsRefresh){await canvasVerifyDraft(topic.id,draft);return}
-  if(textEditing&&draft.isNew&&!draft.title){draft.title=Array.from(String(draft.note).split(/\r?\n/).map(notePlain).find(line=>line.trim())||'未命名文本').slice(0,150).join('');title.value=draft.title;controlValues.title=title.value;controlDraftValues.title=draft.title}
-  const values={...canvasTopicValues(draft),title:draft.title.trim()};
-  if(!values.title){draft.error='请输入标题';update();return}
-  if(busy||sessionExpired){draft.error=sessionExpired?'登录已失效':'请稍后重试';update();return}
-  const savedTopic=state?.topics.find(item=>item.id===topic.id),creating=Boolean(draft.isNew);
-  if((draft.shapeMetadata||isCanvasShape(savedTopic))&&!canvasShapesSupported()){draft.error='当前服务尚未启用图形操作';update();return}
-  if(creating&&draft.canvasText&&!canvasTextSupported()){draft.error='请刷新后新建文本';update();return}
-  if(creating&&draft.canvasNoteId&&!(state.notes||[]).some(item=>item.id===draft.canvasNoteId)){draft.error='笔记已删除或不可用';update();return}
-  if(!creating&&!savedTopic){draft.error='节点已移除';update();return}
-  if(creating&&draft.parentId&&!state.topics.some(item=>item.id===draft.parentId)){draft.error='上级节点已移除';update();return}
-  const base=creating?draft.base:canvasTopicValues(savedTopic),changed=canvasEditFields.filter(key=>values[key]!==draft.base[key]||draft.reapply?.[key]),conflicts=creating?[]:changed.filter(key=>base[key]!==draft.base[key]&&base[key]!==values[key]);
-  if(conflicts.length&&!confirm('覆盖云端更新的节点内容？')){draft.error='存在冲突';update();return}
-  if(!current()||busy||sessionExpired)return;
-  const next=clone(state);
-  if(creating){if(draft.shapeMetadata){try{const shape=canvasShapeDraftMetadata(draft);Object.assign(next,canvasShapeModel.createCanvasShape(next,{id:topic.id,kind:shape.canvasShape,title:values.title,note:values.note,parentId:draft.parentId||'',x:draft.x,y:draft.y,width:shape.canvasW,height:shape.canvasH}))}catch(error){draft.error=error.message;update();return}}else next.topics.push({id:topic.id,...values,field:'',level:0,question:'',canvasKind:draft.canvasKind,...(draft.canvasText?{canvasText:true}:{}),...(draft.canvasNoteId?{canvasNoteId:draft.canvasNoteId}:{}),canvasH:240,parentId:draft.parentId||null,canvasX:draft.x,canvasY:draft.y})}
-  else{const saved=next.topics.find(item=>item.id===topic.id);for(const key of changed)saved[key]=values[key];if(!changed.some(key=>base[key]!==values[key])){canvasDrafts.delete(topic.id);if(canvasEditing===topic.id)canvasEditing='';if(view==='map'&&canvasParent===parentId)render();return}}
-  if(creating&&!draft.shapeMetadata)draft.attemptedNode={canvasKind:draft.canvasKind,...(draft.canvasText?{canvasText:true}:{}),...(draft.canvasNoteId?{canvasNoteId:draft.canvasNoteId}:{}),parentId:draft.parentId||null,canvasX:draft.x,canvasY:draft.y};
-  if(creating&&draft.shapeMetadata)draft.attemptedShape={...canvasShapeDraftMetadata(draft),canvasKind:draft.canvasKind,parentId:draft.parentId||null,canvasX:draft.x,canvasY:draft.y};
-  draft.attemptedValues=canvasTopicValues(next.topics.find(item=>item.id===topic.id));draft.attemptedInput=canvasTopicValues(draft);draft.reapply={};draft.needsRefresh=true;draft.saving=true;draft.error='';update();canvasRuntime?.refreshDraftStatus?.(topic.id);
-  const ok=await mutate(next,creating?'节点已创建':'节点已保存',{renderResult:false});draft.saving=false;if(!current())return;
-  if(ok){canvasDrafts.delete(topic.id);if(canvasEditing===topic.id)canvasEditing='';if(view==='map'&&canvasParent===parentId&&creating&&draft.openAfterCreate){canvasOpen(topic.id);return}if(view==='map'&&canvasParent===parentId&&creating){canvasSelected=topic.id;canvasSelection=new Set([topic.id])}render()}
-  else{draft.error='';if(visible()&&!form.isConnected)render();else if(form.isConnected){update();canvasRuntime?.refreshDraftStatus?.(topic.id)}}
- };
- const saveButton=btn('保存',()=>void finish(true),'primary canvas-inline-save'),collapseButton=btn('收起',()=>void finish(false),'text-btn'),discardButton=btn('放弃修改',()=>void finish(false,true),'text-btn'),actions=el('div','canvas-inline-actions');saveButton.title='保存 · Ctrl/Cmd+S';saveButton.setAttribute('aria-keyshortcuts','Control+s Meta+s Control+Enter Meta+Enter');const header=el('div','canvas-inline-heading');collapseButton.classList.add('canvas-inline-collapse');collapseButton.title='收起编辑器 · Esc';discardButton.classList.add('canvas-inline-discard');header.append(title,collapseButton);actions.append(status,discardButton,saveButton);
- const key=event=>{event.stopPropagation();if(event.isComposing)return;if(event.key==='Escape'){event.preventDefault();void finish(false)}else if((event.ctrlKey||event.metaKey)&&(event.key==='Enter'||event.key.toLowerCase()==='s')){event.preventDefault();if(!event.repeat)void finish(true)}else if(event.key==='Enter'&&event.target===title){event.preventDefault();note.focus()}};
- for(const [key,input]of Object.entries(inputs)){input.oninput=input.onchange=()=>remember(key)}form.onkeydown=key;
- // Dismissal keeps the draft; only an explicit discard removes it. Only Save writes.
- form.onpointerdown=event=>event.stopPropagation();form.onclick=event=>event.stopPropagation();form.ondblclick=event=>event.stopPropagation();
- form.canvasDraft=draft;form.saveCanvasDraft=()=>finish(true);form.refreshCanvasDraft=()=>{
-  // A read-only check may recover an untouched field. Preserve raw CRLF and the
-  // current selection; incoming graph renders alone never replace draft inputs.
-  for(const field of canvasEditFields){const input=inputs[field];if(controlDraftValues[field]===draft[field]||input.value!==controlValues[field])continue;const focused=document.activeElement===input,start=input.selectionStart,end=input.selectionEnd,direction=input.selectionDirection;input.value=draft[field];controlValues[field]=input.value;controlDraftValues[field]=draft[field];if(focused&&start!==null&&end!==null)input.setSelectionRange?.(Math.min(start,input.value.length),Math.min(end,input.value.length),direction)}
-  update()
- };append(form,header,note,actions);update();setTimeout(()=>{if(form.isConnected&&visible()&&!draft.saving){const input=!textEditing&&(draft.isNew||shapeEditing)?title:note;input.focus({preventScroll:Boolean(draft.preserveViewport)});input.setSelectionRange?.(input.value.length,input.value.length)}},0);return form
-}
-function canvasCreateDraft(kind='topic',coords=null,parentId=canvasParent,{preserveViewport=false,shape=null,noteId='',openAfterCreate=false}={}){
- if(!canvasActionReady())return;
- if(parentId&&!state.topics.some(topic=>topic.id===parentId))return;
- const text=!shape&&!noteId&&kind==='note';if(text&&!canvasTextSupported()){notify('请刷新后新建文本',true);return}const linked=noteId&&(state.notes||[]).find(item=>item.id===noteId);if(noteId&&!linked)return;
- if(parentId!==canvasParent)canvasOpen(parentId);
- const position=coords||canvasRuntime?.newPosition?.()||{x:80,y:80},id=canvasRecordId(),values=canvasTopicValues(shape?{title:canvasShapeNames[shape]}:linked?{title:noteTitle(linked.body)}:{});
- if(!preserveViewport&&(canvasViewport.zoom<.65||canvasViewport.zoom>1.25)){const centre=canvasCentre();canvasViewport={zoom:1,x:centre.x-position.x-150,y:centre.y-position.y-120}}
- canvasDrafts.set(id,{...values,base:{...values},isNew:true,canvasKind:kind,...(text?{canvasText:true}:{}),...(noteId?{canvasNoteId:noteId}:{}),...(shape?{shapeMetadata:{canvasShape:shape,canvasW:240,canvasH:140}}:{}),parentId:parentId||'',x:position.x,y:position.y,preserveViewport,openAfterCreate,error:'',saving:false});canvasEditing=id;canvasConnect=null;canvasSelected='';canvasSelection=new Set();render();return id
-}
-function canvasNewDraftCard(id,draft){
- const owner=sessionUser?.id,epoch=sessionEpoch,card=el('article','canvas-new-draft'),head=el('div','canvas-draft-head'),active=canvasEditing===id;
- card.style.left=draft.x+'px';card.style.top=draft.y+'px';card.dataset.draft=id;card.setAttribute('role','group');card.setAttribute('aria-label','未保存节点');card.classList.toggle('editing',active);
- const current=()=>owner===sessionUser?.id&&epoch===sessionEpoch&&canvasDrafts.get(id)===draft;
- const resume=()=>{if(!current()||!canvasActionReady()||draft.saving)return;canvasEditing=id;canvasConnect=null;canvasSelected='';canvasSelection=new Set();render()};
- head.append(el('span','',draft.shapeMetadata?canvasShapeNames[draft.shapeMetadata.canvasShape]+'草稿':canvasKindOptions.find(([value])=>value===draft.canvasKind)?.[1]||'节点'),el('span','canvas-draft-badge',canvasDraftStatus(draft)));card.append(head);
- if(draft.shapeMetadata){const preview=el('div','canvas-draft-shape-preview');canvasPaintShape(preview,{canvasKind:'topic',...draft.shapeMetadata});card.append(preview)}
- if(active)card.append(canvasInlineEditor({id,...canvasTopicValues(draft)}));else{card.append(el('strong','canvas-draft-title',draft.title||'未命名'));if(draft.note)card.append(el('p','canvas-node-note',draft.note.slice(0,130)));if(draft.error)card.append(el('span','canvas-inline-status',draft.error));const actions=el('div','canvas-inline-actions');actions.append(btn('放弃',()=>{if(!current()||draft.saving)return;void canvasDiscardDraft(id,draft)},'text-btn'),btn('继续编辑',resume,'text-btn'));card.append(actions)}
- card.onpointerdown=event=>event.stopPropagation();card.onclick=event=>event.stopPropagation();card.ondblclick=event=>{event.stopPropagation();if(!event.target.closest?.('input,textarea,select,button'))resume()};card.onkeydown=event=>event.stopPropagation();return card
-}
-function canvasResumeDraft(id,draft){
- if(canvasMemoryOwner!==(sessionUser?.id||'')||canvasDrafts.get(id)!==draft||!canvasActionReady()||draft.saving)return;
- const topic=state.topics.find(item=>item.id===id),parentId=draft.isNew?draft.parentId||'':topic?.parentId||'';
- if(!draft.isNew&&!topic||parentId&&!state.topics.some(item=>item.id===parentId))return;
- if(canvasParent!==parentId)canvasOpen(parentId);
- canvasEditing=id;canvasConnect=null;canvasSelected=draft.isNew?'':id;canvasSelection=new Set(canvasSelected?[id]:[]);render();canvasRuntime?.focusDraft?.(id)
-}
-function canvasDraftTray(){
- const owner=sessionUser?.id,epoch=sessionEpoch,drafts=canvasPendingDrafts();if(!drafts.length)return null;
- const panel=el('details','canvas-orphan-drafts canvas-draft-tray'),summary=el('summary','','草稿 · '+drafts.length);panel.append(summary);panel.setAttribute('aria-label','当前账号的画布草稿');
- const entries=new Map();let topicRecords=null,topicLookup=new Map(),locations=new Map();
- const locationFor=parentId=>{if(locations.has(parentId))return locations.get(parentId);const titles=[],seen=new Set();let id=parentId;while(id&&topicLookup.has(id)&&!seen.has(id)){seen.add(id);const topic=topicLookup.get(id);titles.unshift(topic.title||'未命名');id=topic.parentId||''}const label=['全部节点',...titles].join(' / ');locations.set(parentId,label);return label};
- panel.refreshCanvasDrafts=()=>{
-  if(owner!==sessionUser?.id||epoch!==sessionEpoch)return;
-  if(topicRecords!==state.topics){topicRecords=state.topics;topicLookup=new Map(state.topics.map(topic=>[topic.id,topic]));locations.clear()}
-  const pending=canvasPendingDrafts(),ids=new Set(pending.map(([id])=>id)),heading='草稿 · '+pending.length;if(summary.textContent!==heading)summary.textContent=heading;
-  for(const [id,entry]of entries)if(!ids.has(id)){entry.box.remove();entries.delete(id)}
-  for(const [id,draft]of pending){
-   let entry=entries.get(id);
-   if(entry&&entry.draft!==draft){entry.box.remove();entries.delete(id);entry=null}
-   if(!entry){
-    const current=()=>owner===sessionUser?.id&&epoch===sessionEpoch&&canvasDrafts.get(id)===draft;
-    const box=el('details','canvas-orphan-draft'),label=el('summary'),location=el('div','canvas-draft-location'),status=el('span','canvas-inline-status'),title=el('input','canvas-inline-title'),note=el('textarea','canvas-inline-note'),actions=el('div','canvas-inline-actions');title.readOnly=note.readOnly=true;title.setAttribute('aria-label','草稿标题');note.setAttribute('aria-label','草稿内容');status.setAttribute('role','status');
-    const copy=btn('复制',()=>{if(!current())return;Promise.resolve().then(()=>navigator.clipboard.writeText([draft.title,draft.note].filter(Boolean).join('\n\n'))).then(()=>notify('已复制'),()=>notify('无法复制',true))},'text-btn');
-    const discard=btn('放弃',()=>{if(current())void canvasDiscardDraft(id,draft)},'text-btn'),resume=btn('继续编辑',()=>{if(!current())return;panel.open=false;canvasResumeDraft(id,draft)},'text-btn'),verify=btn('核实保存',()=>{if(current())void canvasVerifyDraft(id,draft)},'text-btn');
-    const move=btn('移至此画布',()=>{if(!current()||!canvasActionReady()||draft.saving)return;draft.parentId=canvasParent;Object.assign(draft,canvasRuntime?.newPosition?.()||{x:80,y:80});panel.open=false;canvasResumeDraft(id,draft)},'text-btn');
-    actions.append(copy,discard,verify,move,resume);box.append(label,location,status,title,note,actions);panel.append(box);entry={box,label,location,status,title,note,copy,discard,resume,verify,move,draft};entries.set(id,entry)
-   }
-   const topic=topicLookup.get(id),parentId=draft.isNew?draft.parentId||'':topic?.parentId||'',missingTopic=!draft.isNew&&!topic,missingParent=Boolean(parentId&&!topicLookup.has(parentId));
-   const label=draft.title||'未命名',location=missingTopic?'原节点已移除':missingParent?'原画布已移除':locationFor(parentId),status=canvasDraftStatus(draft)+(draft.error?' · '+draft.error:'');if(entry.label.textContent!==label)entry.label.textContent=label;if(entry.location.textContent!==location){entry.location.textContent=location;entry.location.title=location}if(entry.status.textContent!==status)entry.status.textContent=status;entry.status.dataset.state=draft.needsRefresh?'uncertain':draft.error?'error':'clean';
-   // Read-only previews do not rewrite an active selection on every editor update.
-   if(entry.rawTitle!==draft.title){entry.title.value=draft.title;entry.rawTitle=draft.title}if(entry.rawNote!==draft.note){entry.note.value=draft.note;entry.rawNote=draft.note}
-   entry.verify.hidden=!draft.needsRefresh;entry.move.hidden=!(draft.isNew&&missingParent);entry.resume.hidden=missingTopic||missingParent;
-   for(const button of [entry.copy,entry.discard,entry.resume,entry.verify,entry.move]){button.disabled=busy||draft.saving;button.dataset.uiDisabled=String(draft.saving)}
-  }
- };
- panel.refreshCanvasDrafts();return panel
-}
-function canvasDeleteGroup(group){if(isCanvasShapeSet(group)){canvasShapeDeleteSet(group);return}if(!canvasActionReady())return;const current=canvasScopeGroup(group.id);if(!current)return;if(!confirm('删除分组「'+current.title+'」？节点和位置都会保留。'))return;const next=clone(state);next.canvasGroups=next.canvasGroups.filter(item=>item.id!==current.id);void mutate(next,'分组已删除')}
-function canvasWidth(topic){const width=Number(topic?.canvasW);return Number.isFinite(width)?Math.max(isCanvasShape(topic)?40:180,Math.min(isCanvasShape(topic)?8000:640,width)):260}
 function canvasAncestors(parentId){const chain=[];let current=state.topics.find(topic=>topic.id===parentId);const seen=new Set();while(current&&!seen.has(current.id)){seen.add(current.id);chain.unshift(current);current=state.topics.find(topic=>topic.id===current.parentId)}return chain}
 function canvasOpen(parentId,history=false){canvasDispose?.();canvasEditing='';if(!history)canvasForward=[];canvasParent=parentId||'';canvasSelected='';canvasSelection=new Set();canvasConnect=null;render(true)}
-function canvasSelectTopic(topic,event){if(event?.shiftKey||event?.ctrlKey||event?.metaKey){if(canvasSelection.has(topic.id))canvasSelection.delete(topic.id);else canvasSelection.add(topic.id);canvasSelected=canvasSelection.has(topic.id)?topic.id:''}else{canvasSelection=new Set([topic.id]);canvasSelected=topic.id}render()}
-function canvasRemoveTopics(ids,message){const doomed=new Set(ids);let changed=true;while(changed){changed=false;for(const topic of state.topics)if(topic.parentId&&doomed.has(topic.parentId)&&!doomed.has(topic.id)){doomed.add(topic.id);changed=true}}const next=clone(state);next.topics=next.topics.filter(topic=>!doomed.has(topic.id));next.edges=next.edges.filter(edge=>!doomed.has(edge.from)&&!doomed.has(edge.to));next.canvasGroups=(next.canvasGroups||[]).filter(group=>!doomed.has(group.parentId)&&!(isCanvasShapeSet(group)&&group.memberIds.length>0&&group.memberIds.every(id=>doomed.has(id))));for(const item of next.items)item.links=(item.links||[]).filter(link=>!doomed.has(link.topic));selected=doomed.has(selected)?null:selected;canvasSelection=new Set();canvasSelected='';return {next,doomed}}
-function canvasDeleteSelection(){if(!canvasActionReady())return;const raw=canvasSelection.size?[...canvasSelection]:[canvasSelected].filter(Boolean),ids=canvasShapeModel?canvasShapeModel.expandCanvasShapeSelection(state,raw,canvasParent):raw;if(!ids.length)return;const topics=state.topics.filter(topic=>ids.includes(topic.id));if(!topics.length)return;if(topics.some(isCanvasShape)&&!canvasRequireShapes())return;if(!confirm('删除选中的 '+topics.length+' 个节点及其子节点？关联资料不会被删除。'))return;const {next,doomed}=canvasRemoveTopics(topics.map(topic=>topic.id));if(doomed.has(canvasParent))canvasParent='';void mutate(next,'选中的知识域已删除')}
 
-const canvasShapeNames={rectangle:'矩形',ellipse:'椭圆',diamond:'菱形'};
 function canvasShapeSetFor(id,workspace=state){return (workspace?.canvasGroups||[]).find(group=>isCanvasShapeSet(group)&&group.memberIds.includes(id))||null}
-function canvasShapeChosenIds(fallback=''){const chosen=canvasSelection.has(fallback)?canvasChosenIds():fallback?[fallback]:canvasChosenIds();return canvasShapeModel.expandCanvasShapeSelection(state,chosen,canvasParent).filter(id=>isCanvasShape(state.topics.find(topic=>topic.id===id)))}
-function canvasShapeDraftMetadata(draft){const value=draft.shapeMetadata;if(!value||!Object.hasOwn(canvasShapeNames,value.canvasShape))throw Error('图形类型无效');return {canvasShape:value.canvasShape,canvasW:Math.max(40,Math.min(8000,Math.round(value.canvasW))),canvasH:Math.max(40,Math.min(8000,Math.round(value.canvasH)))}}
-function canvasInsertShape(kind,coords=null){
- if(!Object.hasOwn(canvasShapeNames,kind)||!canvasRequireShapes())return;
- const id=canvasCreateDraft('topic',coords,canvasParent,{preserveViewport:true,shape:kind});
- if(!id)return;
- // Shape insertion is itself the explicit save action. Use the existing editor's
- // revision checks and durable read-back, keeping the same draft and ID on error.
- const editor=document.querySelector('.canvas-new-draft[data-draft="'+id+'"] .canvas-inline-editor');
- if(editor?.isConnected&&canvasEditing===id)void editor.saveCanvasDraft?.()
-}
-function openCanvasShapeInsert(event){if(!canvasActionReady()||!canvasRequireShapes())return;event.preventDefault?.();event.stopPropagation?.();const coords=canvasRuntime?.newPosition?.()||{x:80,y:80},menu=el('aside','canvas-context-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','插入图形');for(const [kind,label]of Object.entries(canvasShapeNames))menu.append(canvasMenuItem(label,()=>canvasInsertShape(kind,coords),'',kind==='ellipse'?'○':kind==='diamond'?'◇':'□'));showCanvasMenu(menu,event,'above')}
-function canvasShapeMutation(action,message){if(!canvasActionReady()||!canvasRequireShapes())return;try{const next=action();if(next!==state)void mutate(next,message)}catch(error){notify(error.message,true)}}
-function canvasCreateShapeSet(ids=canvasShapeChosenIds()){canvasShapeMutation(()=>canvasShapeModel.createCanvasShapeSet(state,{id:canvasRecordId(),memberIds:ids,parentId:canvasParent}),'图形已组合')}
-function canvasUngroupShapeSet(group){canvasShapeMutation(()=>canvasShapeModel.ungroupCanvasShapeSet(state,group.id,canvasParent),'图形已解组')}
-function canvasShapeOrder(ids,command){canvasShapeMutation(()=>canvasShapeModel.reorderCanvasShapes(state,ids,command,canvasParent),'图形层级已保存')}
-function canvasShapeDeleteSet(group){if(!canvasActionReady()||!canvasRequireShapes())return;canvasSelection=new Set(group.memberIds);canvasSelected=group.memberIds[0]||'';canvasDeleteSelection()}
 // Native shape geometry is SVG, never a rotated or clipped substitute for data.
-function canvasPaintShape(host,topic){
- const ns='http://www.w3.org/2000/svg';let svg=host.querySelector(':scope > .canvas-shape-graphic');
- if(!svg){svg=document.createElementNS(ns,'svg');svg.setAttribute('class','canvas-shape-graphic');svg.setAttribute('aria-hidden','true');host.prepend(svg)}
- const width=canvasWidth(topic),height=canvasFixedHeight(topic)||140,style=canvasShapeModel.canvasShapeStyle(topic),tag=topic.canvasShape==='ellipse'?'ellipse':topic.canvasShape==='diamond'?'polygon':'rect';
- svg.setAttribute('viewBox',`0 0 ${width} ${height}`);svg.setAttribute('preserveAspectRatio','none');
- let defs=svg.querySelector('defs'),clip=defs?.firstElementChild;
- if(!clip){defs=document.createElementNS(ns,'defs');clip=document.createElementNS(ns,'clipPath');clip.id='canvasShapeClip-'+uid();clip.setAttribute('clipPathUnits','userSpaceOnUse');defs.append(clip);svg.prepend(defs)}
- let contour=svg.querySelector(':scope > .canvas-shape-contour'),outline=clip.firstElementChild;
- if(!contour||contour.tagName!==tag){contour?.remove();contour=document.createElementNS(ns,tag);contour.setAttribute('class','canvas-shape-contour');svg.append(contour)}
- if(!outline||outline.tagName!==tag){outline=document.createElementNS(ns,tag);clip.replaceChildren(outline)}
- for(const node of [contour,outline]){
-  if(tag==='ellipse'){node.setAttribute('cx',width/2);node.setAttribute('cy',height/2);node.setAttribute('rx',width/2);node.setAttribute('ry',height/2)}
-  else if(tag==='polygon')node.setAttribute('points',`${width/2},0 ${width},${height/2} ${width/2},${height} 0,${height/2}`);
-  else{node.setAttribute('x',0);node.setAttribute('y',0);node.setAttribute('width',width);node.setAttribute('height',height)}
- }
- // Clip a double-width centered stroke to the same full-box contour used by hits
- // and anchors. Miter joins can never paint outside the logical shape bounds.
- contour.setAttribute('clip-path',`url(#${clip.id})`);contour.setAttribute('fill',style.fill);contour.setAttribute('stroke',style.stroke);contour.setAttribute('stroke-width',style.strokeWidth*2);contour.setAttribute('stroke-dasharray',style.strokeStyle==='dashed'?`${Math.max(2,style.strokeWidth*4)} ${Math.max(2,style.strokeWidth*3)}`:'none');contour.setAttribute('pointer-events','all');
- host.dataset.shape=topic.canvasShape;
- const rgb=/^#[0-9a-f]{6}$/i.test(style.fill)?[1,3,5].map(index=>parseInt(style.fill.slice(index,index+2),16)/255):null,luminance=rgb?.map(value=>value<=.04045?value/12.92:Math.pow((value+.055)/1.055,2.4));host.style.setProperty('--canvas-shape-ink',luminance?(luminance[0]*.2126+luminance[1]*.7152+luminance[2]*.0722>.179?'#000000':'#FFFFFF'):'var(--text)');
-}
 function canvasShapeProperties(ids,{editContent=false,returnToReading=false}={}){
  if(!canvasActionReady()||!canvasRequireShapes())return;const first=state.topics.find(topic=>topic.id===ids[0]);if(!isCanvasShape(first))return;
  const parentId=first.parentId||'',expanded=canvasShapeModel.expandCanvasShapeSelection(state,ids,parentId),records=expanded.map(id=>state.topics.find(topic=>topic.id===id));if(records.some(topic=>!isCanvasShape(topic)||(topic.parentId||'')!==parentId))return;
@@ -3056,274 +2570,10 @@ function canvasShapeProperties(ids,{editContent=false,returnToReading=false}={})
  for(const [key,input]of Object.entries(inputs))displayed[key]=input.value;
  if(returnToReading)editorReturn=()=>topicReader(state.topics.find(topic=>topic.id===first.id)||first)
 }
-function appendCanvasShapeOrder(menu,ids){menu.append(el('div','canvas-menu-sep'));for(const [command,label]of [['front','置于图形顶层'],['forward','上移一层图形'],['backward','下移一层图形'],['back','置于图形底层']])menu.append(canvasMenuItem(label,()=>canvasShapeOrder(ids,command)))}
-function openCanvasShapeMenu(event,topic){
- if(!canvasActionReady())return;event.preventDefault();event.stopPropagation();const ids=canvasShapeChosenIds(topic.id),set=canvasShapeSetFor(topic.id),menu=el('aside','canvas-context-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','图形操作');
- menu.append(canvasMenuItem('编辑标签',()=>canvasEditTopic(topic),'','✎'),canvasMenuItem('图形样式',()=>canvasShapeProperties(ids),'','◐'),canvasMenuItem('从这里连接',()=>{canvasConnect=topic.id;render()},'','↗'));
- if(canvasChildren(topic.id).length)menu.append(canvasMenuItem('进入子图',()=>canvasOpen(topic.id),'','↗'));
- canvasAppendNoteMenu(menu,topic);
- if(set)menu.append(canvasMenuItem('解组',()=>canvasUngroupShapeSet(set),'','▦'));else if(ids.length>1)menu.append(canvasMenuItem('组合图形',()=>canvasCreateShapeSet(ids),'','▦'));
- appendCanvasArrange(menu,event);appendCanvasShapeOrder(menu,ids);menu.append(el('div','canvas-menu-sep'),canvasMenuItem('删除所选图形',()=>{canvasSelection=new Set(ids);canvasSelected=topic.id;canvasDeleteSelection()},true,'🗑'));showCanvasMenu(menu,event)
-}
-function openCanvasShapeSetMenu(event,group){
- if(!canvasActionReady())return;event.preventDefault();event.stopPropagation();const current=canvasScopeGroup(group.id);if(!isCanvasShapeSet(current))return;const menu=el('aside','canvas-context-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','图形组合操作');
- menu.append(canvasMenuItem('重命名组合',()=>canvasGroupTitle(current),'','✎'),canvasMenuItem('组合样式',()=>canvasShapeProperties(current.memberIds),'','◐'),canvasMenuItem('解组',()=>canvasUngroupShapeSet(current),'','▦'));appendCanvasArrange(menu,event);appendCanvasShapeOrder(menu,current.memberIds);menu.append(el('div','canvas-menu-sep'),canvasMenuItem('删除组合及图形',()=>canvasShapeDeleteSet(current),true,'🗑'));showCanvasMenu(menu,event)
-}
 
-function canvasAddNode(){canvasCreateDraft('note')}
-function canvasAddFile(kind){canvasCreateDraft(kind)}
-function canvasDownload(name,text,type='text/plain'){const url=URL.createObjectURL(new Blob([text],{type:type+';charset=utf-8'})),a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove?.();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-function canvasExportJSON(){
- if(!canvasActionReady())return;
- const parent=state.topics.find(topic=>topic.id===canvasParent),topics=canvasChildren(canvasParent),groups=canvasGroups(canvasParent,canvasGeometryView(state)).sort((a,b)=>b.w*b.h-a.w*a.h),integer=value=>Math.round(value);
- if(!canvasConfirmExport(topics))return;
- const prepared=canvasRuntime?.prepareExport?.(),boxes=prepared?topics.map(topic=>canvasRuntime.exportBox(topic.id)):[];
- if(!prepared||boxes.some(box=>!box)){notify('画布尚未显示完成，请稍后重试导出',true);return}
- // Keep topic IDs for edge references; reserve originals before allocating IDs
- // for legacy group collisions. Node and edge ID namespaces are separate.
- const allocateIds=(originals,used=new Set())=>{const reserved=new Set(originals);let serial=1;return(id,kind)=>{if(typeof id==='string'&&!used.has(id)){used.add(id);return id}let next;do{next='knowhow-'+kind+'-'+serial++}while(used.has(next)||reserved.has(next));used.add(next);return next}};
- const ids=new Set(topics.map(topic=>topic.id)),nodeId=allocateIds([...ids,...groups.map(group=>group.id)],new Set(ids));
- const nodes=groups.map(group=>({id:nodeId(group.id,'group'),type:'group',...canvasExportLabel(group,group.title),x:integer(group.x),y:integer(group.y),width:integer(group.w),height:integer(group.h),...(group.color?{color:group.color}:{})}));
- topics.forEach((topic,index)=>{const box=boxes[index];nodes.push({id:topic.id,...canvasExportNodeContent(topic),x:integer(box.x),y:integer(box.y),width:integer(box.w),height:integer(box.h),...(topic.canvasColor?{color:topic.canvasColor}:{})})});
- const visibleEdges=state.edges.filter(edge=>ids.has(edge.from)&&ids.has(edge.to)),edgeId=allocateIds(visibleEdges.map(edge=>edge.id));
- const edges=visibleEdges.map(edge=>({id:edgeId(edge.id,'edge'),fromNode:edge.from,toNode:edge.to,...canvasExportLabel(edge,canvasEdgeLabel(edge)),...canvasExportEdgePorts(edge)}));canvasDownload((parent?.title||'知识域')+'.canvas',JSON.stringify({nodes,edges},null,2),'application/json')
-}
-function canvasExportMarkdown(){
- if(!canvasActionReady())return;
- const parent=state.topics.find(topic=>topic.id===canvasParent),byParent=new Map();
- for(const topic of state.topics){const id=topic.parentId||'';if(!byParent.has(id))byParent.set(id,[]);byParent.get(id).push(topic)}
- const topics=byParent.get(canvasParent)||[],rows=[],stack=topics.map(topic=>({topic,level:2})).reverse();
- while(stack.length){const row=stack.pop();rows.push(row);const children=byParent.get(row.topic.id)||[];for(let index=children.length-1;index>=0;index--)stack.push({topic:children[index],level:Math.min(row.level+1,6)})}
- const exported=rows.map(row=>row.topic),scope=parent?[parent,...exported]:exported;
- if(!canvasConfirmExport(scope,{parentIds:[canvasParent,...exported.map(topic=>topic.id)],format:'markdown'}))return;
- const lines=parent?.canvasText===true?[]:['# '+(parent?.title||'知识域'),''];if(parent?.note)lines.push(parent.note,'');
- for(const {topic,level}of rows){if(topic.canvasText!==true)lines.push('#'.repeat(level)+' '+topic.title);if(topic.note)lines.push('',topic.note);lines.push('')}
- const ids=new Set(topics.map(topic=>topic.id)),index=new Map(state.topics.map(topic=>[topic.id,topic])),related=state.edges.filter(edge=>ids.has(edge.from)&&ids.has(edge.to));
- if(related.length){lines.push('## 关系','');for(const edge of related)lines.push('- '+index.get(edge.from)?.title+' → '+canvasEdgeLabel(edge)+' → '+index.get(edge.to)?.title)}
- canvasDownload((parent?.title||'知识域')+'.md',lines.join('\n'),'text/markdown')
-}
-function canvasDeleteTopic(topic){
- if(isCanvasShape(topic)&&!canvasRequireShapes())return;
- const set=canvasShapeSetFor(topic.id);if(set){canvasSelection=new Set(set.memberIds);canvasSelected=topic.id;canvasDeleteSelection();return}
- if(!canvasActionReady()||!confirm('删除「'+topic.title+'」及其子节点？关联资料不会被删除。'))return;
- const {next,doomed}=canvasRemoveTopics([topic.id]);
- if(doomed.has(canvasParent))canvasParent=topic.parentId||'';
- void mutate(next,'知识域已删除');
-}
-let canvasMenu=null;
-function closeCanvasMenu(restoreFocus=false){const menu=canvasMenu;canvasMenu=null;if(!menu)return;menu._dispose?.();menu.remove();if(restoreFocus&&menu._returnFocus?.isConnected)menu._returnFocus.focus?.({preventScroll:true})}
-function showCanvasMenu(menu,event,placement='point'){
- closeCanvasMenu();menu.style.left='8px';menu.style.top='8px';document.body.append(menu);
- const box=menu.getBoundingClientRect(),anchor=event.currentTarget?.getBoundingClientRect?.(),gap=8;
- let x=Number.isFinite(event.clientX)?event.clientX:anchor?.left||gap,y=Number.isFinite(event.clientY)?event.clientY:anchor?.bottom||gap;
- if(anchor&&placement!=='point'){
-  const above=anchor.top-box.height-gap,below=anchor.bottom+gap;
-  x=placement==='above'?anchor.left:anchor.right-box.width;
-  y=placement==='above'?(above>=gap?above:below):(below+box.height<=innerHeight-gap?below:above);
- }else{if(x+box.width>innerWidth-gap)x-=box.width;if(y+box.height>innerHeight-gap)y-=box.height}
- menu.style.left=Math.max(gap,Math.min(x,innerWidth-box.width-gap))+'px';menu.style.top=Math.max(gap,Math.min(y,innerHeight-box.height-gap))+'px';
- mountCanvasMenu(menu,event.currentTarget||document.activeElement)
-}
-function mountCanvasMenu(menu,source=document.activeElement){
- canvasMenu=menu;menu._returnFocus=source?.isConnected?source:document.activeElement;
- const items=[...menu.querySelectorAll('button:not(:disabled)')];let typed='',typedAt=0;
- const focusItem=index=>{if(!items.length)return;const selected=(index+items.length)%items.length;items.forEach((item,i)=>item.tabIndex=i===selected?0:-1);items[selected].focus({preventScroll:true});const box=items[selected].getBoundingClientRect(),frame=menu.getBoundingClientRect();if(box.top<frame.top+6)menu.scrollTop-=frame.top+6-box.top;else if(box.bottom>frame.bottom-6)menu.scrollTop+=box.bottom-frame.bottom+6};
- items.forEach(item=>{item.setAttribute('role','menuitem');item.tabIndex=-1});
- menu.onkeydown=event=>{if(event.isComposing)return;const index=items.indexOf(document.activeElement);if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeCanvasMenu(true)}else if(event.key==='Tab'){event.preventDefault();event.stopPropagation();closeCanvasMenu(true)}else if(['ArrowDown','ArrowRight','ArrowUp','ArrowLeft','Home','End'].includes(event.key)){event.preventDefault();event.stopPropagation();focusItem(event.key==='Home'?0:event.key==='End'?items.length-1:index+(['ArrowUp','ArrowLeft'].includes(event.key)?-1:1))}else if(event.key.length===1&&event.key.trim()&&!event.ctrlKey&&!event.metaKey&&!event.altKey){const now=Date.now(),key=event.key.normalize('NFKC').toLocaleLowerCase();typed=now-typedAt<700?typed+key:key;typedAt=now;const prefix=[...typed].every(char=>char===key)?key:typed,start=prefix.length===1?index+1:Math.max(0,index);for(let offset=0;offset<items.length;offset++){const candidate=(start+offset+items.length)%items.length,label=items[candidate].textContent.normalize('NFKC').trim().replace(/^[^\p{L}\p{N}]+/u,'').toLocaleLowerCase();if(label.startsWith(prefix)){event.preventDefault();event.stopPropagation();focusItem(candidate);break}}}};
- const outside=event=>{if(!menu.contains(event.target))closeCanvasMenu()},blur=()=>closeCanvasMenu(),resize=()=>closeCanvasMenu(true);
- document.addEventListener('pointerdown',outside,true);window.addEventListener('blur',blur);window.addEventListener('resize',resize);menu._dispose=()=>{document.removeEventListener('pointerdown',outside,true);window.removeEventListener('blur',blur);window.removeEventListener('resize',resize)};
- const initial=menu.classList.contains('canvas-palette-menu')?items.findIndex(item=>item.getAttribute('aria-current')==='true'):0;focusItem(Math.max(0,initial))
-}
-function canvasKeyboardMenuEvent(event,element,centred=false){const box=element.getBoundingClientRect();return {clientX:box.left+(centred?box.width/2:Math.min(24,box.width/2)),clientY:box.top+(centred?box.height/2:Math.min(24,box.height/2)),target:element,currentTarget:element,preventDefault:()=>event.preventDefault(),stopPropagation:()=>event.stopPropagation()}}
-function canvasMenuItem(label,action,danger=false,icon=''){const runtime=canvasRuntime,item=btn('',()=>{if(runtime!==canvasRuntime||!canvasActionReady())return;closeCanvasMenu(true);action()},'canvas-context-item'+(danger?' danger':''));item.setAttribute('role','menuitem');if(icon)item.append(el('span','canvas-menu-icon',icon));item.append(el('span','canvas-menu-label',label));return item}
-function appendCanvasArrange(menu,event){
- if((canvasRuntime?.arrangementCount?.()||0)<2)return;
- menu.append(canvasMenuItem('对齐与分布',()=>openCanvasArrange(event),'','☷'))
-}
-function openCanvasArrange(event){
- if(!canvasActionReady())return;
- const menu=el('aside','canvas-context-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','对齐与分布');
- const count=canvasRuntime?.arrangementCount?.()||0;if(count<2)return;
- for(const [command,label]of [['left','左对齐'],['centerX','水平居中'],['right','右对齐'],['top','顶端对齐'],['centerY','垂直居中'],['bottom','底端对齐'],['spaceX','水平等间距'],['spaceY','垂直等间距']]){
-  if(command==='spaceX')menu.append(el('div','canvas-menu-sep'));
-  const item=canvasMenuItem(label,()=>canvasRuntime?.arrange?.(command));item.disabled=count<(command.startsWith('space')?3:2);menu.append(item)
- }
- showCanvasMenu(menu,event)
-}
-function canvasColor(topic,color){if(!canvasActionReady())return;const next=clone(state),target=next.topics.find(item=>item.id===topic.id);if(!target||(target.canvasColor||'')===color)return;target.canvasColor=color;void mutate(next,'节点颜色已更新')}
-function canvasCentre(){const rect=document.querySelector('.canvas-viewport')?.getBoundingClientRect?.();return {x:(rect?.width||900)/2,y:(rect?.height||480)/2}}
-function canvasFocus(topic){
- if(canvasRuntime?.focus){canvasRuntime.focus(topic.id);return}
- const index=Math.max(0,canvasChildren(topic.parentId||'').findIndex(item=>item.id===topic.id)),point=canvasPosition(topic,index),zoom=Math.max(.55,Math.min(1.2,canvasViewport.zoom)),centre=canvasCentre();
- canvasViewport={zoom,x:centre.x-(point.x+canvasWidth(topic)/2)*zoom,y:centre.y-(point.y+64)*zoom};canvasSelected=topic.id;canvasSelection=new Set([topic.id]);render()
-}
-function openCanvasPalette(event,topic){if(isCanvasShape(topic)){canvasShapeProperties(canvasShapeChosenIds(topic.id));return}if(!canvasActionReady())return;event.preventDefault?.();event.stopPropagation?.();closeCanvasMenu();const menu=el('aside','canvas-context-menu canvas-palette-menu');menu.setAttribute('role','menu');const palette=el('div','canvas-palette');for(const color of ['','#f7e8a4','#cfe8ff','#d9f2d9','#f6d5e8','#e5dcff']){const chosen=(state.topics.find(item=>item.id===topic.id)?.canvasColor||'')===color,swatch=el('button','canvas-swatch'+(chosen?' active':''));swatch.type='button';swatch.title=color?'设置颜色':'清除颜色';swatch.setAttribute('aria-label',(color?'设置颜色':'清除颜色')+(chosen?'，当前颜色':''));if(chosen)swatch.setAttribute('aria-current','true');swatch.style.background=color||'transparent';swatch.onclick=()=>{closeCanvasMenu(true);canvasColor(topic,color)};palette.append(swatch)}menu.append(palette);showCanvasMenu(menu,event,'above')}
-function openCanvasMenu(event,topic){
- if(isCanvasShape(topic)){openCanvasShapeMenu(event,topic);return}
- if(!canvasActionReady())return;event.preventDefault();event.stopPropagation();closeCanvasMenu();const menu=el('aside','canvas-context-menu canvas-file-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','节点操作');
- menu.append(canvasMenuItem('聚焦当前节点',()=>canvasFocus(topic),'','⌖'),canvasMenuItem('进入子图',()=>canvasOpen(topic.id),'','▣'),canvasMenuItem('编辑节点',()=>canvasEditTopic(topic),'','✎'),el('div','canvas-menu-sep'),canvasMenuItem('新建子图',()=>canvasCreateDraft('canvas',null,topic.id),'','＋'),canvasMenuItem('从这里连接',()=>{canvasConnect=topic.id;render()},'','↗'),el('div','canvas-menu-sep'),canvasMenuItem('复制节点 ID',()=>{Promise.resolve().then(()=>navigator.clipboard.writeText(topic.id)).then(()=>notify('已复制节点 ID'),()=>notify('无法复制',true))},'','⧉'),canvasMenuItem('移除',()=>canvasDeleteTopic(topic),true,'🗑'));
- canvasAppendNoteMenu(menu,topic);appendCanvasArrange(menu,event);
- const memberGroup=canvasMemberOwner(topic.id);if(memberGroup)menu.append(canvasMenuItem('从「'+memberGroup.title+'」移出所选节点',()=>canvasChangeGroupMembers(memberGroup.id,'remove',canvasChosenIds()),'','−'));
- const palette=el('div','canvas-palette');palette.setAttribute('role','group');palette.setAttribute('aria-label','节点颜色');for(const color of ['','#f7e8a4','#cfe8ff','#d9f2d9','#f6d5e8','#e5dcff']){const chosen=(state.topics.find(item=>item.id===topic.id)?.canvasColor||'')===color,swatch=el('button','canvas-swatch'+(chosen?' active':''));swatch.type='button';swatch.title=color?'设置颜色':'清除颜色';swatch.setAttribute('aria-label',(color?'设置颜色':'清除颜色')+(chosen?'，当前颜色':''));if(chosen)swatch.setAttribute('aria-current','true');swatch.style.background=color||'transparent';swatch.onclick=()=>{closeCanvasMenu(true);canvasColor(topic,color)};palette.append(swatch)}menu.append(palette);
- showCanvasMenu(menu,event)
-}
-function deleteCanvasEdge(edge){if(canvasReconnectPending(edge.id)){if(canvasRuntime?.reconnectEdge)canvasRuntime.reconnectEdge(edge.id);else notify('请返回画布核对这条连线的端点修改',true);return}if(!canvasActionReady()||!confirm('删除这条关系？'))return;const next=clone(state);next.edges=next.edges.filter(item=>item.id!==edge.id);void mutate(next,'关系已删除')}
-function openCanvasEdgeMenu(event,edge,guard=null){if(!canvasActionReady()||(guard&&!guard()))return;event.preventDefault();event.stopPropagation();closeCanvasMenu();const menu=el('aside','canvas-context-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','关系操作');menu.append(canvasMenuItem('更换起点',()=>canvasRuntime?.reconnectEdge?.(edge.id,'from'),'','↶'),canvasMenuItem('更换终点',()=>canvasRuntime?.reconnectEdge?.(edge.id,'to'),'','↷'),canvasMenuItem('编辑标签',()=>canvasRuntime?.editEdgeLabel?.(edge.id),'','✎'),canvasMenuItem('编辑关系',()=>{const live=state.edges.find(item=>item.id===edge.id);if(live)edgeEditor(live,null,null,null,guard)},'','↔'),canvasMenuItem('删除关系',()=>{const live=state.edges.find(item=>item.id===edge.id);if(live)deleteCanvasEdge(live)},true,'🗑'));showCanvasMenu(menu,event)}
-function openCanvasGroupMenu(event,group){if(isCanvasShapeSet(group)){openCanvasShapeSetMenu(event,group);return}if(!canvasActionReady())return;event.preventDefault();event.stopPropagation();closeCanvasMenu();const menu=el('aside','canvas-context-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','分组操作');const current=canvasScopeGroup(group.id);if(!current)return;const ids=canvasChosenIds(),explicit=canvasHasMembers(current),transfers=ids.some(id=>{const owner=canvasMemberOwner(id);return owner&&owner.id!==current.id});
- menu.append(canvasMenuItem(canvasSourceGroup(current)?'编辑分组标签':'重命名分组',()=>canvasGroupTitle(current),'','✎'));
- if(explicit){
-  menu.append(canvasMenuItem('选择成员（'+current.memberIds.length+'）',()=>canvasSelectGroupMembers(current.id),'','▦'));
-  if(ids.some(id=>!current.memberIds.includes(id)))menu.append(canvasMenuItem(transfers?'将所选节点转入此组':'将所选节点加入此组',()=>canvasChangeGroupMembers(current.id,'add',ids),'','＋'));
-  if(ids.some(id=>current.memberIds.includes(id)))menu.append(canvasMenuItem('将所选节点移出此组',()=>canvasChangeGroupMembers(current.id,'remove',ids),'','−'));
- }else menu.append(canvasMenuItem(ids.length?'将所选 '+ids.length+' 个设为成员':'设为成员分组（空组）',()=>canvasChangeGroupMembers(current.id,'adopt',ids),'','▦'));
- menu.append(canvasMenuItem('删除分组',()=>canvasDeleteGroup(current),true,'🗑'));const palette=el('div','canvas-palette');palette.setAttribute('role','group');palette.setAttribute('aria-label','分组颜色');for(const color of ['','#f7e8a4','#cfe8ff','#d9f2d9','#f6d5e8','#e5dcff']){const swatch=el('button','canvas-swatch'+((group.color||'')===color?' active':''));swatch.type='button';swatch.title=color?'设置颜色':'清除颜色';swatch.setAttribute('aria-label',color?'设置分组颜色':'清除分组颜色');swatch.setAttribute('aria-pressed',String((group.color||'')===color));swatch.style.background=color||'transparent';swatch.onclick=()=>{closeCanvasMenu(true);canvasGroupColor(group,color)};palette.append(swatch)}menu.append(palette);showCanvasMenu(menu,event)}
 // View-only relationship model for the classic ui/app.js script.
 // Never persist this model: edge, topic and topicIndex values are source references.
 // Rebuild after a topic/edge snapshot changes. All writes below are to local objects.
-function canvasResolveScope(topics,edges,parentId=''){
- const sourceTopics=Array.isArray(topics)?topics:[],sourceEdges=Array.isArray(edges)?edges:[];
- const scopeId=parentId||'',topicIndex=new Map(),children=new Map(),childCounts=new Map();
- for(const topic of sourceTopics){
-  if(!topic||typeof topic.id!=='string'||!topic.id||topicIndex.has(topic.id))continue;
-  topicIndex.set(topic.id,topic);
-  const parent=topic.parentId||'';
-  if(!children.has(parent))children.set(parent,[]);
-  children.get(parent).push(topic);
-  childCounts.set(parent,(childCounts.get(parent)||0)+1);
- }
- const parent=topicIndex.get(scopeId)||null,scopeValid=!scopeId||Boolean(parent);
- const visibleTopics=scopeValid?(children.get(scopeId)||[]).slice():[];
- const included=new Set(),cardForTopic=new Map(),queue=[];
- if(scopeId&&scopeValid)included.add(scopeId);
- for(const topic of visibleTopics){
-  if(included.has(topic.id))continue;
-  included.add(topic.id);cardForTopic.set(topic.id,topic.id);queue.push(topic.id);
- }
- // Breadth-first indexing visits each descendant once, even for malformed cycles.
- for(let index=0;index<queue.length;index++){
-  const id=queue[index],cardId=cardForTopic.get(id);
-  for(const child of children.get(id)||[]){
-   if(included.has(child.id))continue;
-   included.add(child.id);cardForTopic.set(child.id,cardId);queue.push(child.id);
-  }
- }
- const pathNodes=new Map(),endpointIndex=new Map();
- // Shared parent links take O(topics) space, not O(sum of all ancestor depths).
- // Invalid hierarchy data is bounded and marked incomplete rather than repaired.
- function pathFor(id){
-  if(pathNodes.has(id))return pathNodes.get(id);
-  const pending=[],seen=new Set();let current=id,base=null,issue=null;
-  while(current){
-   if(pathNodes.has(current)){base=pathNodes.get(current);issue=base.issue;break}
-   if(seen.has(current)){issue='cycle';break}
-   const topic=topicIndex.get(current);
-   if(!topic){issue='missing-topic';break}
-   seen.add(current);pending.push(topic);current=topic.parentId||'';
-  }
-  for(let index=pending.length-1;index>=0;index--){
-   const topic=pending[index];
-   base={id:topic.id,title:topic.title,parent:base,depth:(base?.depth||0)+1,complete:!issue,issue};
-   pathNodes.set(topic.id,base);
-  }
-  return pathNodes.get(id)||null;
- }
- // Endpoint metadata always names the REAL topic. Only cardId is projected.
- // Breadcrumbs are lazy and memoized per endpoint; accessing them is iterative.
- function resolveEndpoint(id){
-  if(endpointIndex.has(id))return endpointIndex.get(id);
-  const topic=topicIndex.get(id)||null,actualParent=topic?.parentId||'';
-  const cardId=cardForTopic.get(id)||null;
-  const kind=!topic?'missing':scopeId&&id===scopeId?'scope':cardId?(cardId===id?'direct':'projected'):'external';
-  let breadcrumbTopics=null,breadcrumbText=null;
-  function readBreadcrumbTopics(){
-   if(breadcrumbTopics)return breadcrumbTopics;
-   const result=[];
-   for(let path=pathFor(id);path;path=path.parent)result.push({id:path.id,title:path.title});
-   result.reverse();breadcrumbTopics=result;return result;
-  }
-  const endpoint={
-   kind,key:JSON.stringify(cardId?['card',cardId]:[kind,id]),cardId,
-   topicId:id,title:topic?.title||'',parentId:actualParent,topic,
-   reveal:topic&&actualParent!==id&&(!actualParent||topicIndex.has(actualParent))?{parentId:actualParent,topicId:id}:null,
-   get path(){return pathFor(id)},
-   get breadcrumbTopics(){return readBreadcrumbTopics()},
-   get breadcrumb(){
-    if(breadcrumbText===null)breadcrumbText=readBreadcrumbTopics().map(part=>part.title).join(' / ');
-    return breadcrumbText;
-   },
-   get breadcrumbComplete(){return Boolean(pathFor(id)?.complete)}
-  };
-  endpointIndex.set(id,endpoint);return endpoint;
- }
- const relationships=[],drawableEdges=[],referenceEdges=[],relationshipIndex=new Map();
- const internalByCard=new Map(),relationshipsByCard=new Map(),drawableByCard=new Map(),laneBuckets=new Map();
- const referenceEndpoints=[],referenceIds=new Set();
- for(let sourceIndex=0;sourceIndex<sourceEdges.length;sourceIndex++){
-  const edge=sourceEdges[sourceIndex];
-  if(!edge||!scopeValid)continue;
-  // Root includes every edge. Nested scopes include edges incident to themselves
-  // or any descendant, including edges whose other endpoint is outside the scope.
-  if(scopeId&&!included.has(edge.from)&&!included.has(edge.to))continue;
-  const fromAnchor=resolveEndpoint(edge.from),toAnchor=resolveEndpoint(edge.to);
-  const fromCard=fromAnchor.cardId,toCard=toAnchor.cardId;
-  const internal=Boolean(fromCard&&toCard&&fromCard===toCard);
-  const drawable=Boolean(fromCard&&toCard&&!internal);
-  const firstCard=drawable?(fromCard<toCard?fromCard:toCard):null;
-  const secondCard=drawable?(fromCard<toCard?toCard:fromCard):null;
-  const pairKey=drawable?JSON.stringify([firstCard,secondCard]):null;
-  const record={
-   edgeId:edge.id,from:edge.from,to:edge.to,edge,sourceIndex,fromAnchor,toAnchor,
-   drawable,internal,
-   presentation:internal?'internal':drawable?(fromAnchor.kind==='direct'&&toAnchor.kind==='direct'?'direct':'projected'):'reference',
-   internalCardId:internal?fromCard:null,
-   pairKey,laneKey:drawable?JSON.stringify([firstCard,secondCard,edge.id]):null,
-   laneIndex:null,laneCount:0,laneOffset:0,laneDirection:drawable?(fromCard===firstCard?1:-1):0
-  };
-  relationships.push(record);relationshipIndex.set(edge.id,record);
-  // A collapsed relation belongs to its card only once, not once per endpoint.
-  for(const cardId of new Set([fromCard,toCard])){
-   if(!cardId)continue;
-   if(!relationshipsByCard.has(cardId))relationshipsByCard.set(cardId,[]);
-   relationshipsByCard.get(cardId).push(record);
-   if(drawable){
-    if(!drawableByCard.has(cardId))drawableByCard.set(cardId,[]);
-    drawableByCard.get(cardId).push(record);
-   }
-  }
-  if(internal){
-   if(!internalByCard.has(fromCard))internalByCard.set(fromCard,[]);
-   internalByCard.get(fromCard).push(record);
-  }else if(drawable){
-   drawableEdges.push(record);
-   if(!laneBuckets.has(pairKey))laneBuckets.set(pairKey,[]);
-   laneBuckets.get(pairKey).push(record);
-  }else referenceEdges.push(record);
-  for(const endpoint of [fromAnchor,toAnchor]){
-   if(endpoint.cardId||referenceIds.has(endpoint.topicId))continue;
-   referenceIds.add(endpoint.topicId);referenceEndpoints.push(endpoint);
-  }
- }
- // Sort a private bucket copy, never the source arrays or displayed row order.
- // Code-unit ID ordering is locale-independent and stable across array reordering.
- for(const bucket of laneBuckets.values()){
-  const ordered=bucket.slice().sort((a,b)=>a.edgeId<b.edgeId?-1:a.edgeId>b.edgeId?1:a.sourceIndex-b.sourceIndex);
-  for(let index=0;index<ordered.length;index++){
-   const record=ordered[index];record.laneIndex=index;record.laneCount=ordered.length;
-   record.laneOffset=(index-(ordered.length-1)/2)*48;
-  }
- }
- const internalGroups=[];
- for(const topic of visibleTopics){
-  const list=internalByCard.get(topic.id);
-  if(list?.length)internalGroups.push({cardId:topic.id,topic,count:list.length,relationships:list});
- }
- return {
-  parentId:scopeId,parent,scopeValid,topics:visibleTopics,topicIndex,childCounts,
-  relationships,relationshipIndex,drawableEdges,referenceEdges,referenceEndpoints,
-  internalGroups,internalByCard,relationshipsByCard,drawableByCard,
-  endpointIndex,resolveEndpoint
- };
-}
 
 
 function selectField(name,label,options,value){const l=el('label','',label),s=el('select');s.name=name;options.forEach(([v,t])=>s.add(new Option(t,v)));s.value=String(value??options[0]?.[0]??'');l.append(s);$('#fields').append(l);return s}
@@ -3396,42 +2646,6 @@ function topicEditor(t=null,returnToReading=false,parentId=null,coords=null,kind
  inputs.note=field('note','我的理解',base?.note,'textarea',true);inputs.question=field('question','待探索的问题',base?.question,'textarea',true);
  for(const [key,input]of Object.entries(inputs))displayed[key]=input.value;
  if(returnToReading)editorReturn=()=>{const current=state.topics.find(topic=>topic.id===id);if(current&&owner===sessionUser?.id&&epoch===sessionEpoch)topicReader(current);else $('#editor').close()};
-}
-function edgeEditor(e=null,fromId=null,toId=null,scopeIds=null,guard=null){
- if(e&&canvasReconnectPending(e.id)){if(canvasRuntime?.reconnectEdge)canvasRuntime.reconnectEdge(e.id);else notify('请返回画布核对这条连线的端点修改',true);return}
- if(!state||busy||(guard&&!guard()))return;
- const sourceEdge=canvasSourceEdge(e),openedOwner=sessionUser?.id,openedEpoch=sessionEpoch,openedEdge=e?JSON.stringify(e):null,openedParents=scopeIds?new Map(state.topics.filter(topic=>scopeIds.includes(topic.id)).map(topic=>[topic.id,topic.parentId||''])):null;
- const scoped=scopeIds?state.topics.filter(topic=>scopeIds.includes(topic.id)):state.topics;let noteInput,noteDisplayed,noteChanged=false;
- if(scoped.length<2){notify('请先创建至少两个知识域，再连接它们',true);return}
- openEditor(sourceEdge?'编辑导入连线':e?'编辑知识关系':'新建知识关系',async f=>{
-  if(openedOwner!==sessionUser?.id||openedEpoch!==sessionEpoch||guard&&!guard())throw Error('画布或账号已变化，请重新打开这条关系');
-  const n=clone(state),index=e?n.edges.findIndex(item=>item.id===e.id):-1,currentEdge=index>=0?n.edges[index]:null;
-  if(e&&!currentEdge)throw Error('这条关系已被移除，请关闭后重新选择');
-  if(e&&(guard||sourceEdge)&&JSON.stringify(currentEdge)!==openedEdge)throw Error('这条关系已有更新，请关闭后重新打开');
-  const v={...(currentEdge||{}),id:e?.id||uid(),from:f.get('from'),to:f.get('to')};
-  if(sourceEdge){
-   for(const key of ['canvasFromSide','canvasToSide','canvasFromEnd','canvasToEnd']){const value=f.get(key);if(value)v[key]=value;else delete v[key]}
-   if(f.has('canvasLabelEnabled')){const label=f.get('canvasLabel');if(typeof label!=='string'||label.length>80||/[\r\n]/.test(label))throw Error('标签最多 80 字，不能包含换行');v.canvasLabel=label}else delete v.canvasLabel;
-   if(noteChanged)v.note=noteInput.value;
-   if((v.note||'').length>4000)throw Error('说明最多 4,000 字');
-  }else{
-   v.relation=f.get('relation');v.label=f.get('label').trim();v.note=f.get('note').trim();
-   if(v.label.length>80||v.note.length>4000)throw Error('关系含义最多 80 字，说明最多 4,000 字');
-  }
-  if(v.from===v.to)throw Error('请选择两个不同的知识域');
-  for(const id of [v.from,v.to]){const topic=n.topics.find(item=>item.id===id);if(!topic||openedParents&&(!openedParents.has(id)||openedParents.get(id)!==(topic.parentId||'')))throw Error('关系端点已移除或移出当前画布，请重新选择')}
-  if(sourceEdge&&JSON.stringify(v)===openedEdge){$('#editor').close();return}
-  if(e)n.edges[index]=v;else n.edges.push(v);if(await mutate(n))$('#editor').close()
- });
- const opts=scoped.map(t=>[t.id,t.title]);selectField('from','起点知识域',opts,fromId||e?.from||opts[0][0]);selectField('to','终点知识域',opts,toId||e?.to||opts[1][0]);
- if(sourceEdge){
-  const sides=[['','自动'],['top','上'],['right','右'],['bottom','下'],['left','左']];
-  selectField('canvasFromSide','起点方向',sides,e.canvasFromSide||'');selectField('canvasToSide','终点方向',sides,e.canvasToSide||'');
-  selectField('canvasFromEnd','起点箭头',[['','默认（无）'],['none','无'],['arrow','箭头']],e.canvasFromEnd||'');
-  selectField('canvasToEnd','终点箭头',[['','默认（箭头）'],['none','无'],['arrow','箭头']],e.canvasToEnd||'');
-  canvasLabelField(e,80)
- }else{selectField('relation','关系类型',['补充','挑战','迁移','前置'].map(x=>[x,x]),e?.relation);field('label','关系含义',e?.label,'text',true).maxLength=80}
- noteInput=field('note','说明',e?.note,'textarea',true);noteInput.maxLength=4000;noteDisplayed=noteInput.value;noteInput.oninput=noteInput.onchange=()=>{noteChanged=noteInput.value!==noteDisplayed}
 }
 function searchActionLabel(sub){return sub.lastResult?.status==='error'?'重试':sub.searchProgress&&!sub.searchProgress.complete?'继续检索':'手动增量检索'}
 let researchQuestion='',researchPlan=null,researchSession=null,researchSelection=new Set(),researchTypes={},researchPending=false,researchEpoch=0,researchError='',researchOwner=null,researchTopic='',researchCollection='',researchRelation='补充',researchConsent=false,researchFile=null,researchMenu='',researchProviders=null,researchStage='';
@@ -3508,7 +2722,6 @@ function researchProcessSteps(process,live=false){
  if(typeof p.error==='string'&&p.error)steps.push({key:'error',label:'未完成原因',state:p.status==='unknown'||p.status==='interrupted'?'unknown':'failed',summary:p.error});
  return steps;
 }
-function researchLiveSteps(){return researchProcessSteps(researchLive,true)}
 function researchProcessQueries(queries){
  const rows=(Array.isArray(queries)?queries:[]).filter(row=>row&&typeof row.name==='string'&&typeof row.query==='string'&&row.query.trim());if(!rows.length)return null;
  const detail=el('details','research-source-step');detail.append(el('summary','','查询计划'));
@@ -3904,13 +3117,6 @@ async function aiResearchSearch(){if(researchPending||researchLoading||busy||ses
   }
  }
 }
-function renderResearchPlan(p){
- const step=researchStep((researchPlan.method==='ai_assisted'?'已生成检索策略':'已制定检索计划')+` · ${(researchPlan.blocks||[]).length} 个概念`);step.id='researchPlan';const body=el('div','research-step-body');
- if(researchPlan.intent)body.append(el('p','research-intent',researchPlan.intent));
- const concepts=el('div','research-concepts');(researchPlan.blocks||[]).forEach((b,i)=>{if(i)concepts.append(el('span','research-and','AND'));const c=el('div','research-concept');c.append(el('strong','',researchPlan.concepts?.[i]||b[0]),el('span','',b.join(' · ')));concepts.append(c)});body.append(concepts);
- body.append(el('p','hint',[{biomedicine:'生物医学',computer_science:'计算机',interdisciplinary:'交叉领域'}[researchPlan.field]||'',(researchPlan.sources||[]).map(s=>researchSourceNames[s]||s).join(' · '),researchPlan.yearFrom||researchPlan.yearTo?(researchPlan.yearFrom||'不限')+' – '+(researchPlan.yearTo||'至今'):''].filter(Boolean).join('　')));
- step.append(body);p.append(step);
-}
 function researchDuplicate(c){const doi=doiKey(c.doi||c.provenance?.identifiers?.doi),pmid=String(c.pmid||c.provenance?.identifiers?.pmid||'');return state.items.some(item=>Boolean(doi&&doiKey(item.doi||item.provenance?.identifiers?.doi)===doi||pmid&&String(item.pmid||item.provenance?.identifiers?.pmid||'')===pmid))}
 function researchChosen(){return (researchSession?.candidates||[]).filter(c=>researchSelection.has(c.id)&&!researchDuplicate(c))}
 function researchImportReady(){return !researchPending&&!researchLoading&&!busy&&researchConsent&&researchChosen().length>0&&researchChosen().every(c=>['article','review'].includes(researchTypes[c.id]))}
@@ -4004,8 +3210,6 @@ function topJournalPanel(){
  };
  paint();return section
 }
-const wechatFields={bioinformatics:'生物信息学','medical-ai':'医学人工智能','computer-science':'计算机科学'};
-let wechatFeedResult=null,wechatFeedLoading=false,wechatFeedError='';
 async function wechatAction(action,input){
  const owner=sessionUser?.id,epoch=sessionEpoch;
  try{
@@ -4351,3 +3555,13 @@ document.addEventListener('keydown',event=>{
 
 async function bootCanvasApplication(){let unavailable=false;try{projectModel=await import('./research-projects.mjs')}catch{}try{canvasShapeModel=await import('./canvas-shapes.mjs')}catch{unavailable=true}try{canvasGeometryModel=await import('./canvas-geometry.mjs')}catch{}await init();if(unavailable)notify('图形组件未加载，请刷新重试',true)}
 void bootCanvasApplication();
+
+// Shared by research exports and the whiteboard source panel.
+function canvasMarkdownPreview(body){
+ const box=el('div','canvas-markdown-preview');box.tabIndex=0;box.setAttribute('aria-label','Markdown 内容');
+ for(const block of noteBlocks(String(body||'')))box.append(noteBlockView(block,-1));
+ for(const input of box.querySelectorAll('input,button,select,textarea')){input.disabled=true;input.tabIndex=-1;input.onclick=input.onchange=input.oninput=null}
+ box.onpointerdown=event=>event.stopPropagation();box.onkeydown=event=>event.stopPropagation();
+ return box
+}
+function canvasDownload(name,text,type='text/plain'){const url=URL.createObjectURL(new Blob([text],{type:type+';charset=utf-8'})),a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove?.();setTimeout(()=>URL.revokeObjectURL(url),1000)}
