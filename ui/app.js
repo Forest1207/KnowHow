@@ -1182,19 +1182,20 @@ function libraryIdentifierMenu(){
  menu.ontoggle=()=>{if(menu.open)input.focus()};
  form.append(input,submit);panel.append(form,status,results);return menu;
 }
-async function addIdentifierCandidate(candidate,expectedOwner=sessionUser?.id){if(busy||sessionExpired||!state||sessionUser?.id!==expectedOwner)return false;const duplicate=state.items.find(i=>candidate.doi&&i.doi?.toLowerCase()===candidate.doi.toLowerCase()||candidate.pmid&&i.pmid===candidate.pmid||candidate.isbn&&i.isbn===candidate.isbn||candidate.arxiv&&i.arxiv===candidate.arxiv);if(duplicate){if(!duplicate.deletedAt)attachIdentifierPdf(candidate,duplicate.id,expectedOwner);view='library';collection=duplicate.deletedAt?TRASH:'all';query='';tag='';selected=duplicate.id;render();return true}newLibraryItem(candidate.type||'document');const id=selected;for(const key of ['title','authors','date','type','doi','url','abstract','journal','pmid','pmcid','isbn','arxiv'])if(typeof candidate[key]==='string'&&candidate[key])updateLibraryDraft(id,key,candidate[key]);const saved=await saveLibraryDraft(id);if(saved){render();void attachIdentifierPdf(candidate,id,expectedOwner)}return saved}
+async function addIdentifierCandidate(candidate,expectedOwner=sessionUser?.id){if(busy||sessionExpired||!state||sessionUser?.id!==expectedOwner)return false;const duplicate=state.items.find(i=>candidate.doi&&i.doi?.toLowerCase()===candidate.doi.toLowerCase()||candidate.pmid&&i.pmid===candidate.pmid||candidate.isbn&&i.isbn===candidate.isbn||candidate.arxiv&&i.arxiv===candidate.arxiv);if(duplicate){if(!duplicate.deletedAt)attachIdentifierPdf(candidate,duplicate.id,expectedOwner);view='library';collection=duplicate.deletedAt?TRASH:'all';query='';tag='';selected=duplicate.id;render();return true}newLibraryItem(candidate.type||'document');const id=selected;for(const key of ['title','authors','date','type','doi','url','abstract','journal','pmid','pmcid','isbn','arxiv','pdfUrl'])if(typeof candidate[key]==='string'&&candidate[key])updateLibraryDraft(id,key,candidate[key]);const saved=await saveLibraryDraft(id);if(saved){render();void attachIdentifierPdf(candidate,id,expectedOwner)}return saved}
 const oaJobs=new Map();
 let oaQueue=Promise.resolve();
 function oaCandidate(c){
  const ids=c.provenance?.identifiers||{};
- return Object.fromEntries(['doi','pmid','pmcid','arxiv','title'].map(k=>[k,String(c[k]||ids[k]||'')]));
+ return {...Object.fromEntries(['doi','pmid','pmcid','arxiv','title'].map(k=>[k,String(c[k]||ids[k]||'')])),pdfUrl:String(c.pdfUrl||c.provenance?.pdfUrl||''),url:String(c.url||''),oa:c.oa===true};
 }
 function oaIdentifier(c){
- const ids=oaCandidate(c);return ['doi','pmid','pmcid','arxiv'].find(k=>ids[k])||'';
+ const ids=oaCandidate(c);return ['doi','pmid','pmcid','arxiv','pdfUrl'].find(k=>ids[k])||(/\.pdf(?:[?#]|$)/i.test(ids.url)?'url':'');
 }
 function oaItem(c){
- const ids=oaCandidate(c);
- return state.items.find(i=>!i.deletedAt&&(i===c||i.id===c.id||['doi','pmid','pmcid','arxiv'].some(k=>ids[k]&&oaCandidate(i)[k].toLowerCase()===ids[k].toLowerCase())));
+ const ids=oaCandidate(c),exact=state.items.find(i=>!i.deletedAt&&(i===c||i.id===c.id));
+ if(exact)return exact;
+ return state.items.find(i=>!i.deletedAt&&['doi','pmid','pmcid','arxiv'].some(k=>ids[k]&&oaCandidate(i)[k].toLowerCase()===ids[k].toLowerCase()));
 }
 function oaPdf(item){return item?.attachments?.find(a=>a.kind!=='link'&&(a.mime==='application/pdf'||/\.pdf$/i.test(a.name||a.filename)))}
 function oaKey(c,id){const k=oaIdentifier(c);return sessionEpoch+':'+(id||k+':'+oaCandidate(c)[k])}
@@ -1233,14 +1234,14 @@ function oaControl(candidate){
   box.replaceChildren();
   const item=oaItem(candidate),pdf=oaPdf(item),job=oaJobs.get(oaKey(candidate,item?.id));
   const publisher=safeURL(candidate.url)||(candidate.doi?'https://doi.org/'+encodeURI(candidate.doi):'');
-  if(pdf){box.append(btn('阅读原文',()=>previewAttachment(pdf),'text-btn'));return}
+  if(pdf){const download=el('a','text-btn','下载原文');download.href='/api/attachments/'+encodeURIComponent(pdf.id);download.download=pdf.name||pdf.filename||'paper.pdf';box.append(btn('阅读原文',()=>previewAttachment(pdf),'text-btn'),download);return}
   if(!oaIdentifier(candidate)){if(publisher)box.append(link('打开原文页面',publisher));return}
   if(job?.pending){box.append(el('span','hint',job.label));return}
   if(job?.status==='missing'){box.append(el('span','hint','未找到开放版本'));if(publisher)box.append(link('出版商页面',publisher))}
   if(job?.status==='failed'){box.append(el('span','hint',job.error||'来源访问失败'));if(publisher)box.append(link('出版商页面',publisher))}
   if(job?.status==='available'&&!item){if(safeURL(job.url))box.append(link('打开开放版本',job.url));return}
-  const save=Boolean(item&&(job?.status==='available'||job?.status==='failed'));
-  box.append(btn(save?(job.status==='failed'?'重试下载':'下载并保存'):job?'重新查找':'查找原文',()=>oaRun(candidate,item?.id,save),'text-btn'));
+  const save=Boolean(item&&(oaCandidate(candidate).pdfUrl||oaCandidate(candidate).arxiv||job?.status==='available'||job?.status==='failed'));
+  box.append(btn(save?(job?.status==='failed'?'重试下载':'下载并保存'):job?'重新查找':'查找原文',()=>oaRun(candidate,item?.id,save),'text-btn'));
  };
  box.refreshOA();return box;
 }

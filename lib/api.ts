@@ -30,7 +30,7 @@ import { authRoutes, identity, resolveMember, strictOrigin } from './auth';
 import { validate, createLinkedAttachment } from './pkm.mjs';
 import * as collectionOps from './collection-operations.mjs';
 import { lookupIdentifier } from './identifier-lookup.mjs';
-import { downloadOpenAccessPdf, openAccessTargets } from './open-access.mjs';
+import { downloadOpenAccessPdf, openAccessTargets, attachmentCandidate } from './open-access.mjs';
 import { probeFrame } from './web-frame.mjs';
 import { lookupReferences, lookupItemMetrics, lookupReferenceDetail } from './references.mjs';
 import { latestTopJournalArticles } from './top-journals.mjs';
@@ -143,14 +143,13 @@ export async function handle(request:Request){let operation:any=null;try{
  if(path==='/api/web/frame'&&request.method==='GET')return json(await probeFrame(u.searchParams.get('url'),u.origin));
  if(path==='/api/identifiers/lookup'&&request.method==='POST'){const b=await body(request,2000);const result=await lookupIdentifier(E.DB,b.identifier,{enrich:true,openAlexApiKey:E.OPENALEX_API_KEY});await assertWorkspaceOperation(E.DB,operation);return json(result)}
  if(path==='/api/identifiers/attach'&&request.method==='POST'){
-  const b=await body(request,4000),check=b.checkOnly===true;
+  const b=await body(request,12000),check=b.checkOnly===true;
   const current=await read(owner),item=current.state.items.find((i:any)=>i.id===b.itemId&&!i.deletedAt);
   if(!check&&!item)error('条目不存在',404);
   const pdf=(i:any)=>i?.attachments?.find((a:any)=>a.kind!=='link'&&(a.mime==='application/pdf'||/\.pdf$/i.test(a.name||a.filename)));
   if(pdf(item))return json({attached:true,...current});
   const c=b.candidate;if(!c||typeof c!=='object'||Array.isArray(c))error('候选信息无效');
-  const pick=(v:any,max:number)=>typeof v==='string'?v.slice(0,max):'';
-  const candidate={doi:pick(c.doi,500),pmid:pick(c.pmid,20),pmcid:pick(c.pmcid,30),arxiv:pick(c.arxiv,100),title:pick(c.title,1000)};
+  const candidate=attachmentCandidate(item,c);
   if(check){
    const {targets}=await openAccessTargets(candidate,{openAlexApiKey:E.OPENALEX_API_KEY,signal:request.signal});
    return json({status:targets.length?'available':'missing',url:targets[0]||''});
@@ -161,7 +160,8 @@ export async function handle(request:Request){let operation:any=null;try{
    const latest=await read(owner),target=latest.state.items.find((i:any)=>i.id===item.id&&!i.deletedAt);
    if(!target)error('条目已移除',404);
    if(pdf(target))return json({attached:true,...latest});
-   if(['doi','pmid','pmcid','arxiv'].some(k=>(target[k]||'')!==(item[k]||'')))error('文献标识符已更新，请重新查找',409);
+   const originalSource=attachmentCandidate(item,{}),latestSource=attachmentCandidate(target,{});
+   if((['doi','pmid','pmcid','arxiv','pdfUrl','url'] as const).some(k=>latestSource[k]!==originalSource[k]))error('文献标识符已更新，请重新查找',409);
    try{return json({attached:true,...await storeAttachment({db:E.DB,bucket:E.BUCKET,owner,operation,current:latest,itemId:item.id,bytes:download.bytes,name:download.filename,mime:'application/pdf'})})}
    catch(e:any){if(attempt||e?.status!==409)throw e}
   }
