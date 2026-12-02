@@ -7025,3 +7025,6 @@ mark.search-hit {
 .library-filter-choice:has(input:checked)::after { content:'✓'; margin-inline-start:auto; }
 .library-filter-choice:hover,.library-filter-trigger:hover { background:var(--selected); }
 .library-filter-choice:has(input:focus-visible),.library-filter-trigger:focus-visible { outline:1px solid var(--muted); outline-offset:-2px; }
+
+body[data-view=map] .canvas-save-status{position:absolute;z-index:11;top:76px;left:max(12px,env(safe-area-inset-left,0px));max-width:calc(100% - 90px);display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);box-shadow:0 4px 18px #0000000f;font-size:.875rem}
+.canvas-save-status button[hidden]{display:none}
