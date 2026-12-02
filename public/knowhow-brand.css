@@ -1,0 +1,7 @@
+.kh-logo{display:block;flex:none;inline-size:1.35em;block-size:1.35em;object-fit:contain}
+.side-top>.brand,.kh-login-brand{display:inline-flex;align-items:center;gap:.35em}
+.side-top>.brand>.kh-logo{inline-size:1.25rem;block-size:1.25rem}
+.sidebar-brand>.kh-logo{inline-size:1.45em;block-size:1.45em}
+img.kh-logo.research-assistant-avatar{display:block;inline-size:22px;block-size:22px;background:#f6f7fb;object-fit:contain;padding:2px}
+:root[data-theme=dark] .side-top .kh-logo,:root[data-theme=dark] .kh-login-brand>.kh-logo{background:#f6f7fb;border-radius:4px;padding:2px}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .kh-login-brand>.kh-logo{background:#f6f7fb;border-radius:4px;padding:2px}}
