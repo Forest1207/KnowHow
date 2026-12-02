@@ -2670,7 +2670,7 @@ async function canvasDiscardDraft(id,draft){
  if(!current()||draft.saving||busy)return false;
  canvasDrafts.delete(id);if(canvasEditing===id)canvasEditing='';if(view==='map')render();return true
 }
-function canvasEditTopic(topic){if(canvasSourceReference(topic)){if(canvasActionReady())canvasSourceTopicEditor(topic);return}if(isCanvasShape(topic)&&!canvasRequireShapes())return;if(!canvasActionReady()||!state.topics.some(item=>item.id===topic.id))return;canvasDraftFor(topic);canvasEditing=topic.id;canvasConnect=null;if(topic.id!==canvasParent){canvasSelected=topic.id;canvasSelection=new Set([topic.id])}render()}
+function canvasEditTopic(topic){if(topic.projectRef){if(canvasActionReady())openProjectReference(topic);return}if(canvasSourceReference(topic)){if(canvasActionReady())canvasSourceTopicEditor(topic);return}if(isCanvasShape(topic)&&!canvasRequireShapes())return;if(!canvasActionReady()||!state.topics.some(item=>item.id===topic.id))return;canvasDraftFor(topic);canvasEditing=topic.id;canvasConnect=null;if(topic.id!==canvasParent){canvasSelected=topic.id;canvasSelection=new Set([topic.id])}render()}
 function canvasSyncMemory(){
  canvasSyncEdgeDraftMemory();
  const owner=sessionUser?.id||'';
@@ -2882,7 +2882,7 @@ function canvasGroupLabelEditor(group){
  });canvasLabelField(group,300)
 }
 function canvasGroupColor(group,color){if(!canvasActionReady())return;const next=clone(state),saved=canvasScopeGroup(group.id,next);if(!saved||(saved.color||'')===color)return;saved.color=color;void mutate(next,'分组颜色已更新')}
-function canvasActivate(topic){if(!canvasActionReady())return;if(canvasNoteReference(topic)&&!topic.note&&canvasLinkedNote(topic)){void canvasOpenLinkedNote(topic);return}if(isCanvasShape(topic)){canvasEditTopic(topic);return}const kind=topic.canvasKind||'topic';if(kind==='canvas'||kind==='drawing'||canvasChildren(topic.id).length){canvasOpen(topic.id);return}canvasEditTopic(topic)}
+function canvasActivate(topic){if(!canvasActionReady())return;if(topic.projectRef){openProjectReference(topic);return}if(canvasNoteReference(topic)&&!topic.note&&canvasLinkedNote(topic)){void canvasOpenLinkedNote(topic);return}if(isCanvasShape(topic)){canvasEditTopic(topic);return}const kind=topic.canvasKind||'topic';if(kind==='canvas'||kind==='drawing'||canvasChildren(topic.id).length){canvasOpen(topic.id);return}canvasEditTopic(topic)}
 function canvasInlineEditor(topic){
  const owner=sessionUser?.id,epoch=sessionEpoch,parentId=canvasParent,draft=canvasDraftFor(topic),shapeEditing=isCanvasShape(topic)||Boolean(draft.shapeMetadata),textEditing=topic.canvasText===true||draft.canvasText===true;
  const form=el('div','canvas-inline-editor'),title=el('input','canvas-inline-title'),note=el('textarea','canvas-inline-note'),status=el('span','canvas-inline-status');
@@ -3965,10 +3965,11 @@ function map(p){
   // Preserve the actual input nodes, selection and composition while the same
   // draft is open. Never write live input values from an incoming graph snapshot.
   if(editing&&editor&&editor.canvasDraft===draft){editor.refreshCanvasDraft?.();return}
-  const linkedNote=canvasLinkedNote(topic),bodySignature=JSON.stringify([editing,kind,sourceText,topic.canvasFile,topic.canvasSubpath,topic.canvasUrl,topic.canvasShape,topic.title,children,topic.note,topic.question,canvasNoteReference(topic),linkedNote?.body,linkedNote?.updatedAt]);
+  const linkedNote=canvasLinkedNote(topic),bodySignature=JSON.stringify([editing,kind,sourceText,topic.canvasFile,topic.canvasSubpath,topic.canvasUrl,topic.canvasShape,topic.title,children,topic.note,topic.question,topic.projectRef,topic.projectRef&&projectCanvasSignature(topic),canvasNoteReference(topic),linkedNote?.body,linkedNote?.updatedAt]);
   if(parts.bodySignature===bodySignature&&!editing)return;parts.bodySignature=bodySignature;
   parts.content.replaceChildren();
   if(editing)parts.content.append(canvasInlineEditor(topic));
+  else if(topic.projectRef&&projectModel){parts.content.append(projectCanvasPreview(topic))}
   else if(shape){const label=el('div','canvas-shape-label',topic.title);parts.content.append(label)}
   else if(canvasSourceReference(topic)){parts.content.append(canvasReferencePreview(topic))}
   else if(sourceText){

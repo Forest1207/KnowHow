@@ -40,3 +40,29 @@ Phase 2 AI analysis/ratings, phase 3 canvas references and phase 4 synthesis/exp
 ### Optional local browser suite
 
 With Playwright available in the Node environment and Chromium installed, start `npm run dev`, visit the local app once, run `node scripts/seed-local.mjs`, then run `node tests/browser/research-projects.cjs`. It only targets `http://127.0.0.1:5173`, creates synthetic project/library records, and writes screenshots under ignored `.tmp/project-ui/`. `CHROMIUM_PATH` selects a system browser. Keep this on a disposable local database. It also simulates a lost successful acknowledgement and verifies retry creates exactly one record.
+
+## Phases 2–4: evidence review, canvas references and outputs
+
+The remaining workflow is now implemented. This section supersedes the phase-1 deferral above.
+
+### Evidence analysis and confidence
+
+The evidence analysis page groups each claim's supporting/opposing/background evidence, flags opposing stances as **potential** conflict, detects reused source identifiers and highlights unavailable, changed, metadata-only or note-based sources. It does not infer scientific contradiction from different results or assign confidence from counts. Project- or question-bound AI analysis opens the existing research composer with explicit instructions to compare populations, designs, endpoints, bias and scope; sending uses the normal provider selection and conversation lifecycle.
+
+`assessment.save` records an explicit human rating (claim: 未评估/低/中/高; evidence: 未评估/弱/中/强), required rationale, limitations, conflict explanation and timestamp. A content fingerprint includes the relevant question, evidence relationships, snapshots and current source contents. Material changes mark an assessment for review. Ratings are qualitative judgments, not statistical probabilities. AI recommendations are reviewed through the existing evidence/record editors rather than applied automatically.
+
+### Canvas references
+
+`canvas.pin` adds a single record or a question plus up to 100 records to a chosen existing canvas or the root canvas. Reference nodes store `{projectId, kind, targetId}`; duplicate references in the same canvas are reused. Every project operation refreshes reference content and generated evidence-to-claim edges while preserving node IDs and geometry. Both nodes must be on the same canvas for an evidence edge to appear. Edge labels retain all four evidence stances; canvas relation type uses 挑战 for opposing evidence and 补充 for other stances.
+
+Open a reference to edit the original research record. Whole-state writes can move or delete references, but cannot change their identity, mirrored content or generated edge content. Deleting a reference never deletes research data. Deleted source records leave a clearly marked broken reference; their generated evidence edges disappear. Pinning again restores references or generated edges that were deliberately removed. Manually created canvas edges are preserved.
+
+### Research outputs
+
+The outputs page generates a research report or review outline from current questions, conclusions, stances, source quotes, limitations, open questions and tasks. Users review/edit the Markdown before `output.save` creates an independent version. AI-assisted outlining uses the current project's server context; AI answers can also be reviewed and saved as reports or outlines from the answer's existing save action. This is a research draft, not a validated systematic review.
+
+Saved versions contain title, type, Markdown with source links/excerpts, capture time and a basis fingerprint. Project changes mark versions as historical without rewriting them. Copying an older version retains its original basis so old material is not presented as current. Export Markdown or JSON; explicitly confirmed deletion removes only that version. Limits: 30 versions per project, 100,000 characters per version, 500,000 bytes per operation request, with the existing 6 MiB workspace limit still enforced. Export/archive old versions when nearing capacity. Generated content is rendered as plain text in the preview, and source links are restricted to HTTP(S).
+
+### Additional verification
+
+Tests cover justified/stale confidence, opposing stances and duplicate sources; idempotent canvas synchronization, generated relations, preserved geometry, missing targets and write guards; immutable source-preserving outputs and stale version basis. The optional browser suite additionally exercises evidence assessment, canvas navigation, duplicate pinning, review-outline download, mobile output layout and project-bound AI drafting without model calls.

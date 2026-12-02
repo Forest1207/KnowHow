@@ -35,3 +35,33 @@ test('project dialogue uses server context, rejects cross-project/ordinary mixin
  assert.equal(calls,priorCalls);
  await runDialogue({...dependencies,input:{...common,requestId:'chat-request4',projectContext:'CLIENT-INJECTED'}});assert.doesNotMatch(JSON.stringify(seen),/CLIENT-INJECTED/);
 });
+
+test('assessments are justified, become stale on evidence/source changes, and do not invent confidence',async()=>{
+ const {evidenceAnalysis,assessmentBasis}=await import('../lib/research-projects.mjs');let s=create();s.items.push(item());s=save(s,rec('c','claim'));const source=snapshotSource(s,{kind:'item',sourceId:'i',quote:'原始研究摘录。'});
+ for(const [id,stance]of [['e1','支持'],['e2','反对']])s=save(s,{...rec(id,'evidence'),links:[{claimId:'c',stance}]},{resolvedSources:[source]});
+ let a=evidenceAnalysis(s,s.topics[0],s.topics[0].project.records[0]);assert.equal(a.potentialConflict,true);assert.match(a.warnings.join(''),/同一来源/);assert.equal(s.topics[0].project.records[0].assessment,undefined);
+ assert.throws(()=>applyProjectOperation(s,'p',{type:'assessment.save',id:'c',rating:'高',rationale:''}),/依据/);
+ s=applyProjectOperation(s,'p',{type:'assessment.save',id:'c',rating:'低',rationale:'样本有限且结果方向不一致',limitations:'仅摘要',resolution:'需要核对终点定义'});
+ const claim=s.topics[0].project.records[0];assert.equal(claim.assessment.basis,assessmentBasis(s,s.topics[0],claim));assert.equal(evidenceAnalysis(s,s.topics[0],claim).assessmentStale,false);
+ s.items[0].abstract='已修订';assert.equal(evidenceAnalysis(s,s.topics[0],claim).assessmentStale,true);
+ assert.match(buildProjectContext(s,{id:'p',questionId:'q'}).text,/待复核/);validate(s);
+});
+test('canvas references deduplicate, sync relations and content, preserve geometry and tolerate deleted records',async()=>{
+ const {resolveProjectReference}=await import('../lib/research-projects.mjs');let s=create();s=save(s,rec('c','claim','原结论'));s=save(s,{...rec('e','evidence'),links:[{claimId:'c',stance:'支持'}]},{resolvedSources:[{title:'来源',url:''}]});
+ s=applyProjectOperation(s,'p',{type:'canvas.pin',questionId:'q',parentId:''});assert.equal(s.topics.length,4);assert.equal(s.edges[0].label,'支持');
+ s=applyProjectOperation(s,'p',{type:'canvas.pin',questionId:'q',parentId:''});assert.equal(s.topics.length,4);assert.equal(s.edges.length,1);
+ const node=s.topics.find(n=>n.projectRef?.targetId==='c');node.canvasX=137;const id=node.id;
+ s=save(s,rec('c','claim','更新后的结论'));const updated=s.topics.find(n=>n.id===id);assert.equal(updated.title,'更新后的结论');assert.equal(updated.canvasX,137);assert.equal(resolveProjectReference(s,updated).target.text,'更新后的结论');
+ s=applyProjectOperation(s,'p',{type:'record.delete',id:'c'});assert.equal(s.edges.length,0);assert.equal(resolveProjectReference(s,s.topics.find(n=>n.id===id)).missing,true);validate(s);
+ const next=structuredClone(s);next.topics.find(n=>n.id===id).canvasY=200;assert.doesNotThrow(()=>assertProjectStateWrite(s,next));next.topics.find(n=>n.id===id).note='覆盖';assert.throws(()=>assertProjectStateWrite(s,next),/原项目/);
+ const deleted=structuredClone(s);deleted.topics=deleted.topics.filter(n=>n.id!==id);assert.doesNotThrow(()=>assertProjectStateWrite(s,deleted));assert.equal(deleted.topics[0].project.records.length,1);
+ assert.throws(()=>applyProjectOperation(s,'p',{type:'canvas.pin',questionId:'q',parentId:'p'}),/有效画布/);
+});
+test('reports preserve exact source quotes, distinguish scopes, retain immutable versions and mark stale basis',async()=>{
+ const {projectDocument,projectBasis}=await import('../lib/research-projects.mjs');let s=create();s.items.push(item());s=save(s,rec('c','claim'));s=save(s,{...rec('e','evidence'),links:[{claimId:'c',stance:'支持'}]},{resolvedSources:[snapshotSource(s,{kind:'item',sourceId:'i',quote:'原始研究摘录。'})]});
+ const report=projectDocument(s,s.topics[0]),outline=projectDocument(s,s.topics[0],'outline');assert.match(report,/原始研究摘录。/);assert.match(report,/摘要/);assert.match(outline,/纳入标准/);
+ s=applyProjectOperation(s,'p',{type:'output.save',id:'output',kind:'report',title:'成果',content:report});const saved=structuredClone(s.topics[0].project.outputs[0]);assert.equal(saved.basis,projectBasis(s,s.topics[0]));
+ s=applyProjectOperation(s,'p',{type:'question.save',question:{id:'q',text:'更新问题',kind:'question',status:'仍有争议'}});assert.notEqual(saved.basis,projectBasis(s,s.topics[0]));assert.deepEqual(saved,s.topics[0].project.outputs[0]);
+ assert.throws(()=>applyProjectOperation(s,'p',{type:'output.save',id:'output',kind:'report',title:'覆盖',content:'改写'}),/重复/);
+ assert.throws(()=>applyProjectOperation(s,'p',{type:'output.delete',id:'output'}),/确认/);validate(s);
+});
