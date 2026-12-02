@@ -11,7 +11,7 @@
     return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches);
   }
   function savedTheme(){ try{ return localStorage.getItem(THEME_KEY); }catch(e){ return null; } }
-  function currentTheme(){ return savedTheme() || (systemPrefersLight() ? "light" : "dark"); }
+  function currentTheme(){ return (["light","dark"].includes(new URLSearchParams(location.search).get("theme")) ? new URLSearchParams(location.search).get("theme") : null) || savedTheme() || (systemPrefersLight() ? "light" : "dark"); }
   function applyTheme(t){
     document.documentElement.setAttribute("data-theme", t);
     var btn = document.getElementById("pg-theme");

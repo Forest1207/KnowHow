@@ -1045,7 +1045,7 @@ async function mountLibraryAttachment(host,attachment,pages){
  const generation=++attachmentInfoGeneration;
  try{
   if(sessionExpired||!sessionUser){if(pages)pages.textContent='未读取';return}
-  previewModule=await import('/attachment-preview.mjs?v=c4e8dc0798aca1fa');if(generation!==attachmentInfoGeneration)return;
+  previewModule=await import('/attachment-preview.mjs?v=81da380113505a3c');if(generation!==attachmentInfoGeneration)return;
   attachmentInfoDispose=previewModule.mountAttachmentInfo(host,attachment,{userId:sessionUser.id,onExpired:expireSession,onOpen:()=>previewAttachment(attachment),onMetadata:value=>{if(generation===attachmentInfoGeneration&&pages)pages.textContent=Number.isInteger(value.numPages)&&value.numPages>0?String(value.numPages):'未读取'},onError:()=>{if(generation===attachmentInfoGeneration&&pages)pages.textContent='未读取'}})
  }catch(error){if(generation===attachmentInfoGeneration){if(pages)pages.textContent='未读取';host.append(el('p','hint',error.message||'预览暂不可用，请下载查看'))}}
 }
@@ -1520,7 +1520,7 @@ function researchNoteAction(body,id=uid()){
  },'text-btn');
  action.disabled=Boolean(exists());return action;
 }
-async function previewAttachment(a,anchor){const generation=++previewGeneration;try{if(sessionExpired||!sessionUser)throw Error('请重新登录后预览');previewModule=await import('/attachment-preview.mjs?v=c4e8dc0798aca1fa');if(generation!==previewGeneration)return;const owner=sessionUser.id,epoch=sessionEpoch;await previewModule.openPreview(a,{userId:owner,anchor,findAttachment:findReaderAttachment,openAttachment:previewAttachment,noteAction:body=>researchNoteAction(body),saveExcerpt:excerpt=>{if(sessionRequestCurrent(epoch,owner))projectExcerptEditor(a,excerpt)},onExpired:expireSession,assist:(input,signal)=>requestReaderAssist(owner,epoch,input,signal),papergraph:signal=>openPapergraphModel(owner,epoch,a.id,signal)})}catch(e){if(generation===previewGeneration)notify(e.message||'预览无法载入，请下载查看',true)}}
+async function previewAttachment(a,anchor){const generation=++previewGeneration;try{if(sessionExpired||!sessionUser)throw Error('请重新登录后预览');previewModule=await import('/attachment-preview.mjs?v=81da380113505a3c');if(generation!==previewGeneration)return;const owner=sessionUser.id,epoch=sessionEpoch;await previewModule.openPreview(a,{userId:owner,anchor,findAttachment:findReaderAttachment,openAttachment:previewAttachment,noteAction:body=>researchNoteAction(body),saveExcerpt:excerpt=>{if(sessionRequestCurrent(epoch,owner))projectExcerptEditor(a,excerpt)},onExpired:expireSession,assist:(input,signal)=>requestReaderAssist(owner,epoch,input,signal),papergraph:signal=>openPapergraphModel(owner,epoch,a.id,signal)})}catch(e){if(generation===previewGeneration)notify(e.message||'预览无法载入，请下载查看',true)}}
 let identifyDialog=null;
 function closeIdentifyDialog(){const dialog=identifyDialog;identifyDialog=null;try{dialog?.close()}catch{}dialog?.remove?.()}
 function identifyCandidateMeta(candidate){return [candidate.authors,candidate.journal,candidate.date].filter(Boolean).join(' · ')||'—'}

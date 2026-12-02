@@ -155,7 +155,7 @@ export function graphViewer(host,bundle,onLocate){
   }
  };
  window.addEventListener('message',onMessage);
- frame.src=new URL('viewer/embedded.html',root).href;host.append(frame);
+ const viewerUrl=new URL('viewer/embedded.html',root);viewerUrl.searchParams.set('theme',document.documentElement.dataset.theme==='dark'?'dark':'light');frame.src=viewerUrl.href;host.append(frame);
  return ()=>{window.removeEventListener('message',onMessage);frame.remove()};
 }
 const dbName='knowhow-papergraph-v1', storeName='graphs';
@@ -180,7 +180,7 @@ export function attachPapergraph({work,resource,attachment,owner,openModel,locat
  const action=(text,fn)=>{const b=make('button',text,'reader-tool-button');b.type='button';b.onclick=fn;return b};
  const panel=make('section','','papergraph-panel');panel.hidden=true;panel.setAttribute('aria-label','论文证据图');
  const toolbar=make('div','','papergraph-actions'), status=make('span','','papergraph-status'), host=make('div','','papergraph-host');
- status.setAttribute('role','status');panel.append(toolbar,host);work.append(panel);
+ status.setAttribute('role','status');panel.append(toolbar,status,host);work.append(panel);
  let saved=null, controller=null, removeViewer=null, loaded=false, disposed=false;
  const key=()=>JSON.stringify([owner,attachment.id,resource.pdf?.fingerprints?.[0]||null]);
  const hide=()=>{panel.hidden=true;trigger.setAttribute('aria-expanded','false')};
@@ -208,7 +208,7 @@ export function attachPapergraph({work,resource,attachment,owner,openModel,locat
  const exportHtml=action('离线 HTML',()=>void run('export'));
  const exportJson=action('导出证据包',()=>void run('package'));
  exportJson.title='下载图、覆盖计划、校验报告和 PDF 提取文字';
- function refresh(){const busy=!!controller;generate.disabled=busy||!openModel;cancel.hidden=!busy;exportHtml.hidden=exportJson.hidden=!saved;exportHtml.disabled=exportJson.disabled=busy}
+ function refresh(){const busy=!!controller;exports.hidden=!saved;exports.open=busy?false:exports.open;panel.setAttribute('aria-busy',String(busy));generate.disabled=busy||!openModel;cancel.hidden=!busy;exportHtml.hidden=exportJson.hidden=!saved;exportHtml.disabled=exportJson.disabled=busy}
  function show(bundle){
   removeViewer?.();saved=bundle;generate.textContent='重新生成';
   removeViewer=graphViewer(host,bundle,e=>{
@@ -241,8 +241,11 @@ export function attachPapergraph({work,resource,attachment,owner,openModel,locat
   }catch(error){if(!signal.aborted)status.textContent=error.message||'生成证据图失败'}
   finally{if(controller===current)controller=null;refresh()}
  }
- toolbar.append(back,generate,cancel,exportHtml,exportJson,status);
- const blank=make('p','生成后可从核心主张查看结果、原文和证据缺口。','papergraph-empty');
+ const title=make('div','','papergraph-title');title.append(make('strong','证据图'),make('span',attachment.name||attachment.filename||'当前文献'));
+ const exports=make('details','','papergraph-exports');exports.append(make('summary','导出'),exportHtml,exportJson);
+ generate.classList.add('reader-primary');toolbar.append(back,title,generate,cancel,exports);
+ const blank=make('div','','papergraph-empty');
+ blank.append(make('span','主张 · 证据 · 原文','papergraph-eyebrow'),make('h2','看清文献的论证脉络'),make('p','从核心主张出发，查看研究结果、证据关联与待解问题。点击证据可返回 PDF 原文。'),make('p','点击上方“生成证据图”开始。','reader-hint'));
  host.append(blank);
  const wait=new MutationObserver(()=>blank.hidden=!!host.querySelector('iframe'));wait.observe(host,{childList:true});
  refresh();

@@ -213,7 +213,7 @@ function readerTools({work,stage,textLayer,marks,resource,attachment,options,go,
  const findStatus=hint('');findStatus.setAttribute('role','status');const hitList=node('div',undefined,'reader-hit-list'),outline=node('div',undefined,'reader-outline');
  const previous=button('↑','上一个搜索结果',()=>jump(-1)),next=button('↓','下一个搜索结果',()=>jump(1));previous.disabled=next.disabled=true;
  const searchbar=node('div',undefined,'reader-searchbar');searchbar.append(search,previous,next);index.append(searchbar,findStatus,hitList,node('strong','目录'),outline);
- const selectionBox=hint('未选中文字');const clearSelection=button('清除选文','清除选文，改用本页',()=>{setSelection(null);selectButton.hidden=true});const copy=button('复制原文','复制选中文字',()=>copyText(selection?.text));
+ const selectionBox=hint('选中文字可围绕选文提问，未选择时使用本页。');const clearSelection=button('清除选文','清除选文，改用本页',()=>{setSelection(null);selectButton.hidden=true});const copy=button('复制原文','复制选中文字',()=>copyText(selection?.text));
  const quote=button('复制引文','复制原文出处',()=>{if(selection)void copyText('“'+selection.text+'”\n'+(attachment.name||attachment.filename||'PDF')+' · '+pageLabel(selection.page))});
  const excerptNotes=new Map();
  const evidence=button('保存为项目证据','将选文关联到研究问题',()=>{if(selection)options.saveExcerpt?.({...selection})});
@@ -224,13 +224,22 @@ function readerTools({work,stage,textLayer,marks,resource,attachment,options,go,
  const question=node('textarea');question.rows=2;question.maxLength=1000;question.placeholder='问选文或本页';question.setAttribute('aria-label','阅读问题');
  const ask=button('提问','基于选文或本页提问',()=>void askText());
  const result=node('div',undefined,'reader-assist-result');result.setAttribute('aria-live','polite');
- const actions=node('div',undefined,'reader-assist-actions');actions.append(copy,quote,excerptNote,evidence,clearSelection,language,translate,bilingual);
- aid.append(node('strong','阅读助手'),selectionBox,actions,question,ask,result);
+ const heading=node('div',undefined,'reader-assist-heading');
+ const closeAssistant=button('×','关闭阅读助手',()=>{if(!aid.hidden)toggle(aid,aiButton);aiButton.focus()});
+ heading.append(node('strong','阅读助手'),closeAssistant);
+ const source=node('section',undefined,'reader-assist-source');
+ const sourceHeading=node('div',undefined,'reader-assist-heading');sourceHeading.append(node('span','阅读范围'),clearSelection);source.append(sourceHeading,selectionBox);
+ const composer=node('section',undefined,'reader-assist-section');composer.append(node('strong','理解原文'),question,ask);ask.classList.add('reader-primary');
+ const translation=node('details',undefined,'reader-assist-section');translation.append(node('summary','翻译'));
+ const translateActions=node('div',undefined,'reader-assist-actions');translateActions.append(language,translate,bilingual);translation.append(translateActions);
+ const excerpts=node('details',undefined,'reader-assist-section');excerpts.append(node('summary','摘录与引用'));
+ const actions=node('div',undefined,'reader-assist-actions');actions.append(excerptNote,evidence,copy,quote);excerpts.append(actions);
+ aid.append(heading,source,composer,translation,excerpts,result);
  let hits=[],hitIndex=-1,notedSearch='',pageCache=new Map();
  const sessionSignal=resource.controller.signal;
  const waiting=()=>disposed||sessionSignal.aborted;
  async function copyText(t){if(!t)return;try{await navigator.clipboard.writeText(t);if(!disposed)selectionBox.textContent='已复制'}catch{if(!disposed)selectionBox.textContent='无法复制，请使用系统复制'}}
- function setSelection(value){selection=value;selectionBox.textContent=value?value.text.slice(0,220)+(value.text.length>220?'…':''):'未选中文字';if(value?.text.length>18000)selectionBox.append(document.createTextNode(' · 翻译或问答请缩短选文'));updateControls()}
+ function setSelection(value){selection=value;selectionBox.textContent=value?value.text.slice(0,220)+(value.text.length>220?'…':''):'选中文字可围绕选文提问，未选择时使用本页。';if(value?.text.length>18000)selectionBox.append(document.createTextNode(' · 翻译或问答请缩短选文'));updateControls()}
  function updateControls(){const hasText=painted?.page===currentPage()&&painted.spans?.length,supportedSelection=selection&&selection.text.length<=18000;copy.disabled=quote.disabled=clearSelection.disabled=!selection;excerptNote.disabled=!selection||!options.noteAction;evidence.disabled=!selection||selection.text.length>2000||!options.saveExcerpt;translate.disabled=!options.assist||!supportedSelection||!!job;bilingual.disabled=!options.assist||!hasText||!!job;ask.disabled=!options.assist||!(selection?supportedSelection:hasText)||!question.value.trim()||!!job}
  question.oninput=updateControls;updateControls();
  const selectButton=button('选文','打开选中文本工具',()=>{capture();if(aid.hidden)toggle(aid,aiButton)});selectButton.className='reader-selection-button';selectButton.hidden=true;work.append(selectButton);

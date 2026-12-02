@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-j3e05GguaZb85ezZ79IGTesNQU6MQu5e0BB5RshRTAU=' 'sha256-ZRW0xUPxfeVMt+e6x4GmxB948S4CLPTqE7ykcwEQv0Q='; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-j3e05GguaZb85ezZ79IGTesNQU6MQu5e0BB5RshRTAU=' 'sha256-7AmBrSg9JdItplJQP0/Ea0UTvsCm0Y+qWSiFR6o+0Kc='; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>papergraph — evidence graph</title>
   <style>:root{
@@ -516,6 +516,18 @@ table.meas tr:last-child td{border-bottom:none}
 
 /* KnowHow Reader source navigation */
 .pg-source-link { font:inherit; cursor:pointer; border:0; padding:0; background:none; color:inherit; text-decoration:underline; }
+
+/* Match KnowHow's quiet workspace surfaces while keeping evidence-kind colors. */
+:root{--sans:Inter,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',system-ui,sans-serif;--mono:var(--sans)}
+:root[data-theme="light"]{--bg:#f9f9f9;--bg2:#f4f4f4;--panel:#fff;--panel-solid:#fff;--stroke:#e5e5e5;--stroke2:#d4d4d4;--ink:#0d0d0d;--ink-dim:#494949;--ink-faint:#646464}
+:root[data-theme="dark"]{--bg:#212121;--bg2:#2f2f2f;--panel:#252525;--panel-solid:#252525;--stroke:#424242;--ink:#ececec;--ink-dim:#ccc;--ink-faint:#b4b4b4}
+#pg-root,:root[data-theme="light"] #pg-root{background:var(--bg)}
+.card,.detail-panel{backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:10px;box-shadow:none}
+:root[data-theme="light"] .card,:root[data-theme="light"] .detail-panel{box-shadow:none}
+.card h2{letter-spacing:0;text-transform:none}
+#pg-top .mark{box-shadow:none;background:var(--ink-dim);width:8px;height:8px}
+#pg-top{background:var(--panel-solid);border-bottom:1px solid var(--stroke)}
+button,input,select{font-family:var(--sans)}
 </style>
 </head>
 <body>
@@ -683,7 +695,7 @@ if (window.parent !== window) {
     return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches);
   }
   function savedTheme(){ try{ return localStorage.getItem(THEME_KEY); }catch(e){ return null; } }
-  function currentTheme(){ return savedTheme() || (systemPrefersLight() ? "light" : "dark"); }
+  function currentTheme(){ return (["light","dark"].includes(new URLSearchParams(location.search).get("theme")) ? new URLSearchParams(location.search).get("theme") : null) || savedTheme() || (systemPrefersLight() ? "light" : "dark"); }
   function applyTheme(t){
     document.documentElement.setAttribute("data-theme", t);
     var btn = document.getElementById("pg-theme");
