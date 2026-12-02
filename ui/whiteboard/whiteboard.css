@@ -25,3 +25,7 @@
 @media(prefers-reduced-motion:reduce){.wb-loader{animation:none}}
 
 @media(max-width:760px){.wb-toolbar{padding:10px 12px;gap:10px}.wb-toolbar-identity{flex-basis:100%}.wb-toolbar-actions{justify-content:flex-start;width:100%;padding-top:8px;border-top:1px solid var(--line);gap:4px}.wb-document{padding-left:12px}.wb-document strong{max-width:min(60vw,320px)}.wb-toolbar-actions>button,.wb-toolbar-actions summary{min-height:36px;padding:6px 10px}.wb-toolbar .wb-menu{right:auto;left:0;max-width:calc(100vw - 48px)}}
+
+/* Keep the editor header quiet; secondary tools live in More. */
+.wb-toolbar{padding:8px 0;gap:8px 16px}.wb-toolbar-identity{flex:1 1 160px;gap:8px}.wb-document{display:flex;align-items:center;gap:12px;border:0;padding:0;min-width:0}.wb-document strong{max-width:260px}.wb-save-status{color:var(--muted);font-size:12px;line-height:1.5}.wb-toolbar-actions{gap:4px}.wb-toolbar-actions .wb-share-button{border-color:transparent}.wb-toolbar .wb-menu{gap:2px;min-width:210px}.wb-toolbar .wb-menu button{border:0;border-radius:var(--radius-xs);text-align:left;padding:8px 10px}.wb-toolbar .wb-menu label{padding:8px 10px;font:inherit;display:flex;flex-direction:column;gap:6px}.wb-toolbar .wb-menu input{max-width:100%;font:inherit}
+@media(max-width:760px){.wb-toolbar{padding:8px 0}.wb-toolbar-identity{flex:1 1 130px}.wb-toolbar-actions{width:auto;border:0;padding:0}.wb-document{flex-wrap:wrap;gap:2px 8px}.wb-document strong{max-width:40vw}.wb-toolbar .wb-menu{left:auto;right:0}}
