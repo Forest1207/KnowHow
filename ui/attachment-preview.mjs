@@ -215,20 +215,23 @@ function readerTools({work,stage,textLayer,marks,resource,attachment,options,go,
  const searchbar=node('div',undefined,'reader-searchbar');searchbar.append(search,previous,next);index.append(searchbar,findStatus,hitList,node('strong','目录'),outline);
  const selectionBox=hint('未选中文字');const clearSelection=button('清除选文','清除选文，改用本页',()=>{setSelection(null);selectButton.hidden=true});const copy=button('复制原文','复制选中文字',()=>copyText(selection?.text));
  const quote=button('复制引文','复制原文出处',()=>{if(selection)void copyText('“'+selection.text+'”\n'+(attachment.name||attachment.filename||'PDF')+' · '+pageLabel(selection.page))});
+ const excerptNotes=new Map();
+ const evidence=button('保存为项目证据','将选文关联到研究问题',()=>{if(selection)options.saveExcerpt?.({...selection})});
+ const excerptNote=button('保存摘录笔记','保留原文与页码',()=>{if(!selection||!options.noteAction)return;const target='knowhow-source:'+encodeURIComponent(JSON.stringify({id:attachment.id,page:selection.page,rects:selection.rects})).replace(/[()]/g,c=>'%'+c.charCodeAt(0).toString(16));const body='# '+(attachment.name||attachment.filename||'PDF 摘录')+'\n\n'+selection.text.split('\n').map(l=>'> '+l).join('\n')+'\n\n[第 '+selection.page+' 页]('+target+')';let action=excerptNotes.get(body);if(!action){action=options.noteAction(body);excerptNotes.set(body,action)}result.replaceChildren(action);if(!action.disabled)action.click()});
  const translate=button('翻译选文','翻译选中文字',()=>void translateText(false));
  const bilingual=button('翻译本页','显示本页双语',()=>void translateText(true));
  const language=node('select');language.setAttribute('aria-label','译文语言');for(const [value,label] of [['zh','简体中文'],['en','English']]){const opt=node('option',label);opt.value=value;language.append(opt)}
  const question=node('textarea');question.rows=2;question.maxLength=1000;question.placeholder='问选文或本页';question.setAttribute('aria-label','阅读问题');
  const ask=button('提问','基于选文或本页提问',()=>void askText());
  const result=node('div',undefined,'reader-assist-result');result.setAttribute('aria-live','polite');
- const actions=node('div',undefined,'reader-assist-actions');actions.append(copy,quote,clearSelection,language,translate,bilingual);
+ const actions=node('div',undefined,'reader-assist-actions');actions.append(copy,quote,excerptNote,evidence,clearSelection,language,translate,bilingual);
  aid.append(node('strong','阅读助手'),selectionBox,actions,question,ask,result);
  let hits=[],hitIndex=-1,notedSearch='',pageCache=new Map();
  const sessionSignal=resource.controller.signal;
  const waiting=()=>disposed||sessionSignal.aborted;
  async function copyText(t){if(!t)return;try{await navigator.clipboard.writeText(t);if(!disposed)selectionBox.textContent='已复制'}catch{if(!disposed)selectionBox.textContent='无法复制，请使用系统复制'}}
  function setSelection(value){selection=value;selectionBox.textContent=value?value.text.slice(0,220)+(value.text.length>220?'…':''):'未选中文字';if(value?.text.length>18000)selectionBox.append(document.createTextNode(' · 翻译或问答请缩短选文'));updateControls()}
- function updateControls(){const hasText=painted?.page===currentPage()&&painted.spans?.length,supportedSelection=selection&&selection.text.length<=18000;copy.disabled=quote.disabled=clearSelection.disabled=!selection;translate.disabled=!options.assist||!supportedSelection||!!job;bilingual.disabled=!options.assist||!hasText||!!job;ask.disabled=!options.assist||!(selection?supportedSelection:hasText)||!question.value.trim()||!!job}
+ function updateControls(){const hasText=painted?.page===currentPage()&&painted.spans?.length,supportedSelection=selection&&selection.text.length<=18000;copy.disabled=quote.disabled=clearSelection.disabled=!selection;excerptNote.disabled=!selection||!options.noteAction;evidence.disabled=!selection||selection.text.length>2000||!options.saveExcerpt;translate.disabled=!options.assist||!supportedSelection||!!job;bilingual.disabled=!options.assist||!hasText||!!job;ask.disabled=!options.assist||!(selection?supportedSelection:hasText)||!question.value.trim()||!!job}
  question.oninput=updateControls;updateControls();
  const selectButton=button('选文','打开选中文本工具',()=>{capture();if(aid.hidden)toggle(aid,aiButton)});selectButton.className='reader-selection-button';selectButton.hidden=true;work.append(selectButton);
  function capture(){

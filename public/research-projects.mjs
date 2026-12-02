@@ -30,8 +30,9 @@ export function validateProject(data){
    if(!Array.isArray(r.sources)||r.sources.length>32)fail('项目来源数量无效');
    for(const s of r.sources){
     if(!object(s)||!text(s.title,500)||!text(s.url,4000)||!validUrl(s.url)||(s.quote!==undefined&&!text(s.quote,2000)))fail('项目证据来源无效');
-    if(s.kind!==undefined&&!['item','note','citation','legacy'].includes(s.kind))fail('来源类型无效');
-    if(s.level!==undefined&&!['metadata','abstract','fulltext_passages','webpage','user_note','legacy'].includes(s.level))fail('证据层级无效');
+    if(s.kind!==undefined&&!['item','note','attachment','citation','legacy'].includes(s.kind))fail('来源类型无效');
+    if(s.level!==undefined&&!['metadata','abstract','fulltext_passages','webpage','user_note','user_excerpt','legacy'].includes(s.level))fail('证据层级无效');
+    if(s.kind==='attachment'&&(!id(s.sourceId)||!id(s.attachmentId)||!Number.isInteger(s.page)||s.page<1||s.page>100000||s.level!=='user_excerpt'))fail('附件摘录定位无效');
     if(s.sourceId!==undefined&&!id(s.sourceId))fail('来源 ID 无效');
     for(const [k,n] of Object.entries({sourceVersion:100,locator:300,capturedAt:40,conversationId:200,turnId:200}))if(s[k]!==undefined&&!text(s[k],n))fail('来源字段无效');
    }
@@ -57,25 +58,32 @@ export function validateProject(data){
 }
 // Change detector, not an authenticity claim. Exact quotations are checked separately.
 export function sourceVersion(kind,source){
- const raw=JSON.stringify(kind==='note'?[source.body]:[source.title,source.authors,source.doi,source.url,source.abstract,source.note]);let hash=2166136261;
+ const raw=JSON.stringify(kind==='note'?[source.body]:kind==='attachment'?[source.id,source.name,source.size,source.mime,source.createdAt,source.key,source.hash]:[source.title,source.authors,source.doi,source.url,source.abstract,source.note]);let hash=2166136261;
  for(let i=0;i<raw.length;i++){hash^=raw.charCodeAt(i);hash=Math.imul(hash,16777619)}return (hash>>>0).toString(16);
 }
 export function snapshotSource(state,selection,now=new Date().toISOString()){
- if(!object(selection)||!['item','note'].includes(selection.kind)||!id(selection.sourceId))fail('请选择有效资料来源');
- const source=(selection.kind==='item'?state.items:state.notes||[]).find(r=>r.id===selection.sourceId&&!r.deletedAt);
+ if(!object(selection)||!['item','note','attachment'].includes(selection.kind)||!id(selection.sourceId))fail('请选择有效资料来源');
+ const source=(selection.kind==='note'?state.notes||[]:state.items).find(r=>r.id===selection.sourceId&&!r.deletedAt);
  if(!source)fail('原资料已移除，请重新选择',409);
  const quote=selection.quote||'';if(!text(quote,2000))fail('摘录最多 2000 字');
+ if(selection.kind==='attachment'){
+  const attachment=source.attachments?.find(a=>a.id===selection.attachmentId&&!a.deletedAt);
+  if(!attachment||attachment.kind==='link')fail('原附件已移除，请重新选择',409);
+  if(!quote.trim()||!Number.isInteger(selection.page)||selection.page<1||selection.page>100000)fail('请提供摘录及有效页码');
+  return {kind:'attachment',sourceId:source.id,attachmentId:attachment.id,page:selection.page,title:String(source.title||attachment.name||'PDF').slice(0,500),url:validUrl(source.url||'')?source.url||'':'',quote,level:'user_excerpt',locator:'第 '+selection.page+' 页',sourceVersion:sourceVersion('attachment',attachment),capturedAt:now};
+ }
  const sourceText=selection.kind==='note'?source.body:(source.abstract||'');
  if(quote&&!sourceText.includes(quote))fail('所选摘录不在当前笔记或摘要中，请重新核对',409);
  return {kind:selection.kind,sourceId:source.id,title:String(source.title||source.body?.split('\n').find(l=>l.trim())||'笔记').slice(0,500),url:selection.kind==='item'?(validUrl(source.url||'')?source.url||'':''):'',quote,level:selection.kind==='note'?'user_note':quote?'abstract':'metadata',sourceVersion:sourceVersion(selection.kind,source),capturedAt:now};
 }
 export function sourceStatus(state,snapshot){
+ if(snapshot.kind==='attachment'){const item=state.items.find(i=>i.id===snapshot.sourceId&&!i.deletedAt),attachment=item?.attachments?.find(a=>a.id===snapshot.attachmentId&&!a.deletedAt);return !attachment?'原附件不可用':snapshot.sourceVersion!==sourceVersion('attachment',attachment)?'来源已更新，待复核':'来源可用'}
  if(!['item','note'].includes(snapshot.kind)||!snapshot.sourceId)return '快照';
  const current=(snapshot.kind==='item'?state.items:state.notes||[]).find(r=>r.id===snapshot.sourceId&&!r.deletedAt);
  if(!current)return '原资料不可用';
  return snapshot.sourceVersion&&snapshot.sourceVersion!==sourceVersion(snapshot.kind,current)?'来源已更新，待复核':'来源可用';
 }
-export function projectItemIds(state,topic){return [...new Set([...projectData(topic).records.filter(r=>r.kind==='item').map(r=>r.sourceId),...state.items.filter(i=>!i.deletedAt&&i.links?.some(l=>l.topic===topic.id)).map(i=>i.id)])].filter(id=>state.items.some(i=>i.id===id&&!i.deletedAt))}
+export function projectItemIds(state,topic){return [...new Set([...projectData(topic).records.filter(r=>r.kind==='item').map(r=>r.sourceId),...projectData(topic).records.flatMap(r=>(r.sources||[]).filter(s=>['item','attachment'].includes(s.kind)).map(s=>s.sourceId)),...state.items.filter(i=>!i.deletedAt&&i.links?.some(l=>l.topic===topic.id)).map(i=>i.id)])].filter(id=>state.items.some(i=>i.id===id&&!i.deletedAt))}
 export function projectStats(state,topic,today){
  const data=projectData(topic),ids=projectItemIds(state,topic),tasks=data.records.filter(r=>r.kind==='task');
  return {questions:Object.fromEntries(QUESTION_STATUSES.map(s=>[s,data.questions.filter(q=>q.kind==='question'&&q.status===s).length])),gaps:data.questions.filter(q=>q.kind==='gap'&&q.status!=='已有结论').length,tasks:tasks.filter(t=>!['已完成','已取消'].includes(t.status)).length,overdue:tasks.filter(t=>!['已完成','已取消'].includes(t.status)&&t.dueDate&&t.dueDate<today).length,read:ids.filter(id=>data.reading.some(r=>r.itemId===id&&r.status==='已读')).length,total:ids.length};
@@ -178,7 +186,7 @@ function validateAssessment(r){
  if(!object(a)||!choices.includes(a.rating)||!text(a.rationale,4000)||!a.rationale.trim()||!text(a.limitations,4000)||!text(a.resolution,4000)||!text(a.basis,100)||!text(a.reviewedAt,40))fail('评估需要有效等级与判断依据');
 }
 function fingerprint(value){return sourceVersion('note',{body:JSON.stringify(value)})}
-function sourceBasis(state,s){const source=['item','note'].includes(s.kind)?(s.kind==='item'?state.items:state.notes||[]).find(i=>i.id===s.sourceId&&!i.deletedAt):null;return [s,source?sourceVersion(s.kind,source):null]}
+function sourceBasis(state,s){if(s.kind==='attachment'){const a=state.items.find(i=>i.id===s.sourceId&&!i.deletedAt)?.attachments?.find(a=>a.id===s.attachmentId&&!a.deletedAt);return [s,a?sourceVersion('attachment',a):null]}const source=['item','note'].includes(s.kind)?(s.kind==='item'?state.items:state.notes||[]).find(i=>i.id===s.sourceId&&!i.deletedAt):null;return [s,source?sourceVersion(s.kind,source):null]}
 export function assessmentBasis(state,topic,record){
  const p=projectData(topic),related=record.kind==='claim'?p.records.filter(r=>r.kind==='evidence'&&r.links.some(l=>l.claimId===record.id)):[record];
  return fingerprint([record.text,p.questions.find(q=>q.id===record.questionId),related.map(r=>[r.id,r.text,r.links,(r.sources||[]).map(s=>sourceBasis(state,s)),r.kind==='evidence'&&r.id!==record.id?r.assessment:null])]);
@@ -189,7 +197,7 @@ export function evidenceAnalysis(state,topic,claim){
  const groups=Object.fromEntries(STANCES.map(stance=>[stance,evidence.filter(r=>r.links.some(l=>l.claimId===claim.id&&l.stance===stance))]));
  const warnings=[];if(groups['支持'].length&&groups['反对'].length)warnings.push('存在相反立场，需核对研究对象、方法与适用条件；尚不能断定结果矛盾。');
  if(!evidence.length)warnings.push('尚未关联证据。');
- const seen=new Set();for(const r of evidence)for(const s of r.sources||[]){const key=s.kind==='item'||s.kind==='note'?s.kind+':'+s.sourceId:s.url||s.title;if(seen.has(key))warnings.push('多个证据引用同一来源，不应视为独立重复验证。');seen.add(key);if(sourceStatus(state,s)!=='来源可用'&&sourceStatus(state,s)!=='快照')warnings.push(sourceStatus(state,s)+'：'+s.title);if(!s.quote||['metadata','legacy'].includes(s.level||'legacy'))warnings.push('部分证据只有元数据或未记录来源范围，需要补充可核对摘录。');if(s.level==='user_note')warnings.push('用户笔记属于解释材料，应核对原始研究。')}
+ const seen=new Set();for(const r of evidence)for(const s of r.sources||[]){const key=['item','note','attachment'].includes(s.kind)?(s.kind==='attachment'?'item':s.kind)+':'+s.sourceId:s.url||s.title;if(seen.has(key))warnings.push('多个证据引用同一来源，不应视为独立重复验证。');seen.add(key);if(sourceStatus(state,s)!=='来源可用'&&sourceStatus(state,s)!=='快照')warnings.push(sourceStatus(state,s)+'：'+s.title);if(!s.quote||['metadata','legacy'].includes(s.level||'legacy'))warnings.push('部分证据只有元数据或未记录来源范围，需要补充可核对摘录。');if(s.level==='user_excerpt')warnings.push('PDF 摘录由用户选取，请回到原文核对。');if(s.level==='user_note')warnings.push('用户笔记属于解释材料，应核对原始研究。')}
  return {groups,evidence,warnings:[...new Set(warnings)],potentialConflict:!!(groups['支持'].length&&groups['反对'].length),assessmentStale:!!claim.assessment&&claim.assessment.basis!==assessmentBasis(state,topic,claim)};
 }
 export function resolveProjectReference(state,node){
@@ -223,4 +231,4 @@ export function projectDocument(state,topic,kind='report'){
  }
  lines.push('## 关联资料','');for(const itemId of projectItemIds(state,topic)){const i=state.items.find(i=>i.id===itemId);lines.push('- '+md(i.title)+' — '+(p.reading.find(r=>r.itemId===itemId)?.status||'未读')+(validUrl(i.url)&&i.url?' · <'+i.url.replace(/[<>\s]/g,encodeURIComponent)+'>':''))}const notes=new Set(p.records.filter(r=>r.kind==='note').map(r=>r.sourceId));if(notes.size){lines.push('','## 关联笔记（用户解释材料）','');for(const id of notes){const note=state.notes?.find(n=>n.id===id);lines.push('- '+md(note?.body?.split('\n').find(l=>l.trim())||'原笔记不可用'))}}return lines.join('\n');
 }
-function appendEvidence(lines,state,e){lines.push('- '+md(e.text));for(const s of e.sources||[]){lines.push('  - 来源：'+md(s.title)+'；范围：'+md(({metadata:'仅元数据',abstract:'摘要',fulltext_passages:'全文摘录',webpage:'网页摘录',user_note:'用户笔记'})[s.level]||'历史来源（范围未记录）')+'；'+sourceStatus(state,s)+(s.url?'；<'+s.url.replace(/[<>\s]/g,encodeURIComponent)+'>':''));if(s.quote)lines.push('','> '+s.quote.split('\n').map(md).join('\n> '),'');if(s.locator)lines.push('  - 定位：'+md(s.locator))}lines.push('')}
+function appendEvidence(lines,state,e){lines.push('- '+md(e.text));for(const s of e.sources||[]){lines.push('  - 来源：'+md(s.title)+'；范围：'+md(({metadata:'仅元数据',abstract:'摘要',fulltext_passages:'全文摘录',webpage:'网页摘录',user_note:'用户笔记',user_excerpt:'用户选取的 PDF 摘录'})[s.level]||'历史来源（范围未记录）')+'；'+sourceStatus(state,s)+(s.url?'；<'+s.url.replace(/[<>\s]/g,encodeURIComponent)+'>':''));if(s.quote)lines.push('','> '+s.quote.split('\n').map(md).join('\n> '),'');if(s.locator)lines.push('  - 定位：'+md(s.locator))}lines.push('')}

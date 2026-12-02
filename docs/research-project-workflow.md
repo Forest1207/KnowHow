@@ -45,11 +45,19 @@ The evidence analysis page groups each claim's supporting/opposing/background ev
 
 `assessment.save` records an explicit human rating (claim: 未评估/低/中/高; evidence: 未评估/弱/中/强), required rationale, limitations, conflict explanation and timestamp. A content fingerprint includes the relevant question, evidence relationships, snapshots and current source contents. Material changes mark an assessment for review. Ratings are qualitative judgments, not statistical probabilities. AI recommendations are reviewed through the existing evidence/record editors rather than applied automatically.
 
-### Canvas references
+### Research whiteboard links
 
-`canvas.pin` adds a single record or a question plus up to 100 records to a chosen existing canvas or the root canvas. Reference nodes store `{projectId, kind, targetId}`; duplicate references in the same canvas are reused. Every project operation refreshes reference content and generated evidence-to-claim edges while preserving node IDs and geometry. Both nodes must be on the same canvas for an evidence edge to appear. Edge labels retain all four evidence stances; canvas relation type uses 挑战 for opposing evidence and 补充 for other stances.
+The current UI uses Excalidraw boards, not legacy topic geometry. A project question or record can be added to a selected/new board after previewing its public summary. The project canvas page queries actual live bindings through `GET /api/canvases/research-links?projectId=…`; deleted cards and staged bindings are excluded. Only the board owner receives private source identities.
 
-Open a reference to edit the original research record. Whole-state writes can move or delete references, but cannot change their identity, mirrored content or generated edge content. Deleting a reference never deletes research data. Deleted source records leave a clearly marked broken reference; their generated evidence edges disappear. Pinning again restores references or generated edges that were deliberately removed. Manually created canvas edges are preserved.
+Repeated additions reuse the same source binding and focus the existing card. Owners can preview source changes and confirm an in-place summary update through `PATCH /api/canvases/:board/bindings/:binding`. Both the previous snapshot digest and the new source digest are checked. The card identity, position and relationships remain; scene text uses the existing autosave and draft flow. Opening the original refreshes the owner's workspace and selects its research question. Ordinary arrows do not modify evidence stances.
+
+Legacy reference contracts remain solely for data compatibility. They are not the current UI's association index.
+
+### PDF excerpts
+
+The PDF reader can save selected text as a Markdown note with an authenticated attachment/page anchor, or as project evidence. Evidence retains `sourceId`, `attachmentId`, physical `page`, exact `quote`, a source fingerprint and capture time. The server checks that the attachment belongs to a live document in the member's workspace. Its level is `user_excerpt`: a user-selected PDF quote, not a server-verified full-text passage. The original can be reopened at the stored page. Missing attachments do not delete quotes; source changes invalidate dependent assessments/output bases.
+
+Papers referenced only through evidence now count toward project reading progress. Tasks provide all/open/overdue filters. Outcomes expose a return to the current research basis; historical versions remain immutable.
 
 ### Research outputs
 
