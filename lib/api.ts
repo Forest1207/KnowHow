@@ -1,3 +1,4 @@
+import {handleCollaborationBridge} from './whiteboard/bridge.mjs';
 import {handleWhiteboards,assertLegacyBoardWrite} from './whiteboard/api.mjs';
 import {tracking,syncSource,addLead,articleKey} from './wechat-tracking.mjs';
 import {handleProjectRequest} from './project-api.mjs';
@@ -54,6 +55,7 @@ export async function handle(request:Request){let operation:any=null;try{
  const u=new URL(request.url),path=u.pathname;
  if(!E.DB)return json({error:'云端存储尚未连接'},503);
  if(path==='/api/cron/bulletin'&&request.method==='POST'){const secret=E.BULLETIN_CRON_SECRET;if(!secret)return json({error:'定时任务密钥尚未配置'},503);if(request.headers.get('authorization')!=='Bearer '+secret)return json({error:'未授权'},401);return json(await runBulletinCron(E.DB,{fetchImpl:fetch}))}
+ if(path.startsWith('/api/internal/collaboration/'))return await handleCollaborationBridge(request,E);
  const authResponse=await authRoutes(E,request);if(authResponse)return authResponse;
  const user=await resolveMember(E,request);
  if(!user){const signedIn=await identity(E,request);return json({error:signedIn?'此账户尚未受邀':'请先登录',code:signedIn?'invitation_required':'authentication_required'},signedIn?403:401)}
