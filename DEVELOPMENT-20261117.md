@@ -1,19 +1,23 @@
-# JSON Canvas file/link increment — 2026-11-17
+# JSON Canvas 文件/链接节点增量 · 2026-11-17
 
-## Baseline and scope
-Based on the Library source archive modified 2026-11-15, version 1, including its edge-side/arrow increment. This is an unpublished candidate, not a claim that the deployed site changed.
+在 2026-11-15 文库源码归档（含边侧增量）基础上继续。
 
-## Implemented
-- Import file and link nodes with the existing bounded geometry/color/stacking contract. Preserve file, optional subpath, and url strings without normalization.
-- Count reference nodes in import limits and display the file/link totals and reference-only limitations before saving.
-- Permit edges among text/file/link nodes, retaining the previous edge endpoint fields.
-- Display file paths without reading/uploading files. Display links without remote previews; only HTTP/HTTPS URLs without embedded credentials receive an explicit open action.
-- Edit reference fields in the existing imported-card editor. File subpaths may be added or removed; untouched optional fields remain absent.
-- Export file/link nodes as their original JSON Canvas types. Warn that local metadata is omitted from .canvas export.
-- Validate reference fields server-side. Advance source capability to v3 so old writers cannot overwrite protected imported records. Frontend and backend must ship together.
+## 修改
 
-## Evidence and limitations
-Reference: https://jsoncanvas.org/spec/1.0/ (Version 1.0).
-Final production build: npm run build, successful (exit 0). Generated browser assets were refreshed.
-No tests, browser interaction, database writes, Obsidian interoperability runs, deployment, repository push, or research-result storage configuration were performed.
-File contents, attachments and media previews are not resolved. Non-HTTP(S) links are retained but not opened. Group backgrounds, group-connected edges, arbitrary colors, self-edges, and unrestricted geometry/stacking remain unsupported. Actual save/undo/concurrency and cross-application round trips remain unverified. Existing test expectations for v2 are not updated or executed in this increment.
+- 按既有几何/颜色/叠放契约导入文件与链接节点，原样保留 file、可选 subpath、url，不做规范化。
+- 导入限额计入引用节点；保存前显示文件/链接数量及仅引用限制。
+- 允许文本/文件/链接节点之间的边，保留原有端点字段。
+- 文件路径只读显示、不上传；链接不做远程预览，仅无内嵌凭据的 HTTP/HTTPS URL 提供打开操作。
+- 导入卡片编辑器可编辑引用字段；subpath 可增删，未触碰的可选字段保持缺省。
+- 导出还原 JSON Canvas 原始类型；导出时提示省略本地元数据。
+- 服务端校验引用字段。源 capability 升到 v3，旧写入端不能覆盖受保护的导入记录，前后端需一起部署。
+
+## 验证
+
+生产构建通过。未跑测试、浏览器交互、数据库写入与 Obsidian 往返；实际保存/撤销/并发未验证。
+
+## 尚不支持
+
+文件内容、附件与媒体预览不解析；非 HTTP(S) 链接只保留不打开；组背景、组连线、任意颜色、自环边、任意几何/叠放。v2 的既有测试预期未更新。
+
+参考：https://jsoncanvas.org/spec/1.0/
