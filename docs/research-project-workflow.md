@@ -28,18 +28,12 @@ Context includes user conclusions, selected evidence snapshots, task state, actu
 
 ## Validation
 
-- `node --test tests/research-projects.test.mjs`
-- `node tests/save-regressions.mjs`
 - `npm run typecheck`
 - `NODE_USE_ENV_PROXY=1 npm run build` when this environment requires its outbound proxy.
 
 Browser checks run against local seeded D1, not production: project creation, claim/evidence with selected excerpt, stance columns, task deadline, explicit reading status, CAS conflict and draft review, source updates, mobile editing and horizontal overflow. No paid model calls are required.
 
 Phase 2 AI analysis/ratings, phase 3 canvas references and phase 4 synthesis/export remain separate releases. Phase 1 does not auto-classify evidence, score conclusions or change question status based on counts.
-
-### Optional local browser suite
-
-With Playwright available in the Node environment and Chromium installed, start `npm run dev`, visit the local app once, run `node scripts/seed-local.mjs`, then run `node tests/browser/research-projects.cjs`. It only targets `http://127.0.0.1:5173`, creates synthetic project/library records, and writes screenshots under ignored `.tmp/project-ui/`. `CHROMIUM_PATH` selects a system browser. Keep this on a disposable local database. It also simulates a lost successful acknowledgement and verifies retry creates exactly one record.
 
 ## Phases 2–4: evidence review, canvas references and outputs
 
@@ -65,4 +59,4 @@ Saved versions contain title, type, Markdown with source links/excerpts, capture
 
 ### Additional verification
 
-Tests cover justified/stale confidence, opposing stances and duplicate sources; idempotent canvas synchronization, generated relations, preserved geometry, missing targets and write guards; immutable source-preserving outputs and stale version basis. The optional browser suite additionally exercises evidence assessment, canvas navigation, duplicate pinning, review-outline download, mobile output layout and project-bound AI drafting without model calls.
+Tests cover justified/stale confidence, opposing stances and duplicate sources; idempotent canvas synchronization, generated relations, preserved geometry, missing targets and write guards; immutable source-preserving outputs and stale version basis. Browser verification additionally covered evidence assessment, canvas navigation, duplicate pinning, review-outline download, mobile output layout and project-bound AI drafting without model calls.
