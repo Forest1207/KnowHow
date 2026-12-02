@@ -158,6 +158,7 @@ async function mutate(next,message='已保存到云端',{restoreCanvasGroupIndex
    }
   }catch{notify('画布位置尚未同步，请确认后再保存。',true);return false;}finally{lock(false);}
  }
+ if(canvasGeometryCurrent()&&canvasGeometryError){notify('请先处理画布位置保存问题，再保存其他修改。',true);return false;}
  const expectedRevision=revision;
  const previous=libraryUndoStack.at(-1);
  if(!libraryUndoBusy&&previous&&(previous.afterRevision!==revision||previous.owner!==owner))libraryUndoStack=[];
@@ -2823,30 +2824,30 @@ function canvasSyncMemory(){
  canvasGeometryRecover();
 }
 // Pending coordinates are an overlay, never restored into the canonical workspace until the server confirms them.
-let canvasGeometryQueue=[],canvasGeometryActive=[],canvasGeometryOwner='',canvasGeometryEpoch=-1,canvasGeometryTimer=null,canvasGeometryFlight=null,canvasGeometryFailures=0;
+let canvasGeometryQueue=[],canvasGeometryActive=[],canvasGeometryOwner='',canvasGeometryEpoch=-1,canvasGeometryTimer=null,canvasGeometryFlight=null,canvasGeometryFailures=0,canvasGeometryError='',canvasGeometryConflict=false;
 function canvasGeometrySupported(){return Boolean(canvasGeometryModel&&canvasGeometryCapability?.supported&&!sessionExpired&&canvasGeometryCapability.owner===sessionUser?.id&&canvasGeometryCapability.epoch===sessionEpoch)}
 function canvasGeometryCurrent(){return Boolean(canvasGeometryOwner&&canvasGeometryOwner===sessionUser?.id&&canvasGeometryEpoch===sessionEpoch&&!sessionExpired)}
 function canvasGeometryJournal(){
  if(!canvasGeometryCurrent())return;
  try{
   const key='zhiyu-canvas-geometry-v1:'+canvasGeometryOwner;
-  if(canvasGeometryActive.length||canvasGeometryQueue.length)globalThis.sessionStorage?.setItem(key,JSON.stringify({active:canvasGeometryActive,pending:canvasGeometryQueue}));
+  if(canvasGeometryActive.length||canvasGeometryQueue.length)globalThis.sessionStorage?.setItem(key,JSON.stringify({active:canvasGeometryActive,pending:canvasGeometryQueue,error:canvasGeometryError,conflict:canvasGeometryConflict}));
   else globalThis.sessionStorage?.removeItem(key);
  }catch{}
 }
 function canvasGeometryRecover(){
  if(!canvasGeometrySupported()||canvasGeometryCurrent()||!state)return;
- clearTimeout(canvasGeometryTimer);canvasGeometryQueue=[];canvasGeometryActive=[];canvasGeometryFlight=null;canvasGeometryFailures=0;
+ clearTimeout(canvasGeometryTimer);canvasGeometryQueue=[];canvasGeometryActive=[];canvasGeometryFlight=null;canvasGeometryFailures=0;canvasGeometryError='';canvasGeometryConflict=false;
  canvasGeometryOwner=sessionUser.id;canvasGeometryEpoch=sessionEpoch;
  try{
   const stored=JSON.parse(globalThis.sessionStorage?.getItem('zhiyu-canvas-geometry-v1:'+canvasGeometryOwner)||'null');
   if(!stored||!Array.isArray(stored.active)||!Array.isArray(stored.pending))return;
   const effective=stored.active.length?canvasGeometryModel.applyGeometry(state,stored.active,{preview:true}).state:state;
   if(stored.pending.length)canvasGeometryModel.applyGeometry(effective,stored.pending,{preview:true});
-  canvasGeometryActive=stored.active;canvasGeometryQueue=stored.pending;
+  canvasGeometryActive=stored.active;canvasGeometryQueue=stored.pending;canvasGeometryError=typeof stored.error==='string'?stored.error:'';canvasGeometryConflict=stored.conflict===true;
   scheduleCanvasGeometry(50);
  }catch{
-  canvasGeometryQueue=[];canvasGeometryActive=[];canvasGeometryFailures=0;canvasGeometryJournal()
+  canvasGeometryQueue=[];canvasGeometryActive=[];canvasGeometryFailures=0;canvasGeometryError='';canvasGeometryConflict=false;canvasGeometryJournal()
  }
 }
 function canvasGeometryView(base){
@@ -2858,18 +2859,19 @@ function canvasGeometryView(base){
 }
 function canvasGeometryStatus(){
  const active=canvasGeometryCurrent(),pending=active&&(canvasGeometryActive.length||canvasGeometryQueue.length);
- return {pending:Boolean(pending)};
+ return {pending:Boolean(pending),error:active?canvasGeometryError:'',conflict:active&&canvasGeometryConflict};
 }
 function scheduleCanvasGeometry(delay=360){
  clearTimeout(canvasGeometryTimer);
- if(!canvasGeometryCurrent()||!canvasGeometryQueue.length&&!canvasGeometryActive.length||canvasGeometryFlight)return;
+ if(!canvasGeometryCurrent()||!canvasGeometryQueue.length&&!canvasGeometryActive.length||canvasGeometryFlight||canvasGeometryError)return;
  canvasGeometryTimer=setTimeout(()=>void flushCanvasGeometry(),delay);
 }
 function stageCanvasGeometry(next){
  if(!canvasGeometrySupported())return false;
  canvasGeometryRecover();
+ if(canvasGeometryError)throw Error('请先处理画布保存失败或位置冲突，再移动节点。');
  if(!canvasGeometryCurrent()){
-  clearTimeout(canvasGeometryTimer);canvasGeometryQueue=[];canvasGeometryActive=[];canvasGeometryFlight=null;canvasGeometryFailures=0;
+  clearTimeout(canvasGeometryTimer);canvasGeometryQueue=[];canvasGeometryActive=[];canvasGeometryFlight=null;canvasGeometryFailures=0;canvasGeometryError='';canvasGeometryConflict=false;
   canvasGeometryOwner=sessionUser.id;canvasGeometryEpoch=sessionEpoch;
  }
  const base=canvasGeometryView(state),edits=canvasGeometryModel.geometryDiff(base,next);
@@ -2880,19 +2882,30 @@ function stageCanvasGeometry(next){
  canvasGeometryQueue=merged;canvasGeometryJournal();canvasRuntime?.refreshGeometrySnapshot?.();canvasRuntime?.refreshHistory?.();scheduleCanvasGeometry();
  return true;
 }
-async function rebasePendingCanvasGeometry(current){
- const latest=await api('/api/state',{cache:'no-store',signal:AbortSignal.timeout(8000)});
- if(!current()||!workspaceResponseCanAdvance(latest))return;
- const pending=canvasGeometryModel.combineGeometry(canvasGeometryActive,canvasGeometryQueue);
- const rebased=canvasGeometryModel.rebaseGeometry(latest.state,pending);
- canvasGeometryActive=rebased.slice(0,canvasGeometryModel.GEOMETRY_LIMIT);
- canvasGeometryQueue=rebased.slice(canvasGeometryModel.GEOMETRY_LIMIT);
- if(latest.revision!==revision){libraryUndoStack=[];libraryRedoStack=[]}
- state=latest.state;revision=latest.revision;canvasGeometryJournal();
- canvasRuntime?.refreshGeometrySnapshot?.(true);
+async function resolveCanvasGeometry(choice){
+ if(!canvasGeometryCurrent()||!canvasGeometryError||canvasGeometryFlight||busy)return;
+ const owner=canvasGeometryOwner,epoch=canvasGeometryEpoch;
+ const current=()=>canvasGeometryCurrent()&&owner===canvasGeometryOwner&&epoch===canvasGeometryEpoch;
+ if(!['local','cloud','retry'].includes(choice))return;
+ if(choice==='local'&&!confirm('将本页待保存的位置应用到最新画布？这会覆盖这些节点在其他页面的位置修改。'))return;
+ if(choice==='retry'){canvasGeometryError='';canvasGeometryConflict=false;canvasGeometryJournal();canvasRuntime?.refreshHistory?.();scheduleCanvasGeometry(0);return;}
+ lock(true);
+ try{
+  const latest=await api('/api/state',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+  if(!current()||!workspaceResponseCanAdvance(latest))throw Error('无法确认最新画布，请重试。');
+  const pending=canvasGeometryModel.combineGeometry(canvasGeometryActive,canvasGeometryQueue);
+  const rebased=choice==='local'?canvasGeometryModel.rebaseGeometry(latest.state,pending):[];
+  // Deleted or reparented records cannot be resurrected by a position choice.
+  if(choice==='local'&&pending.some(edit=>!latest.state[edit.table]?.some(row=>row.id===edit.id&&(row.parentId||'')===edit.parentId)))throw Error('部分节点已删除或移出画布，请采用云端位置后重新操作。');
+  canvasGeometryActive=rebased.slice(0,canvasGeometryModel.GEOMETRY_LIMIT);canvasGeometryQueue=rebased.slice(canvasGeometryModel.GEOMETRY_LIMIT);
+  canvasGeometryError='';canvasGeometryConflict=false;canvasGeometryFailures=0;
+  libraryUndoStack=[];libraryRedoStack=[];state=latest.state;revision=latest.revision;
+  canvasGeometryJournal();canvasRuntime?.refreshGeometrySnapshot?.(true);
+ }catch(error){if(current()){canvasGeometryError=error.message;canvasGeometryJournal();notify(error.message,true)}}
+ finally{lock(false);if(current()){canvasRuntime?.refreshHistory?.();scheduleCanvasGeometry(0)}}
 }
 async function flushCanvasGeometry(){
- if(!canvasGeometryCurrent()||!canvasGeometryQueue.length&&!canvasGeometryActive.length||canvasGeometryFlight)return;
+ if(!canvasGeometryCurrent()||!canvasGeometryQueue.length&&!canvasGeometryActive.length||canvasGeometryFlight||canvasGeometryError)return;
  if(busy){scheduleCanvasGeometry(160);return;}
  const owner=canvasGeometryOwner,epoch=canvasGeometryEpoch,before=state,oldRevision=revision;
  const current=()=>canvasGeometryCurrent()&&owner===canvasGeometryOwner&&epoch===canvasGeometryEpoch;
@@ -2909,7 +2922,7 @@ async function flushCanvasGeometry(){
    if(replay.changed)throw Error('保存结果尚未确认');
    const older=result.revision<revision;
    if(!older&&!workspaceResponseCanAdvance(result))throw Error('保存结果尚未确认');
-   canvasGeometryActive=[];canvasGeometryFailures=0;
+   canvasGeometryActive=[];canvasGeometryFailures=0;canvasGeometryError='';canvasGeometryConflict=false;
    if(!older){
     const ownWrite=result.changed&&result.previousRevision===oldRevision&&revision===oldRevision&&state===before;
     state=result.state;revision=result.revision;
@@ -2926,11 +2939,11 @@ async function flushCanvasGeometry(){
   }catch(error){
    if(!current())return;
    canvasGeometryFailures++;
-   if(error.status===409||error.code==='canvas_geometry_conflict'){
-    // Keep the newest drag on this page, but only for fields and objects it moved.
-    try{await rebasePendingCanvasGeometry(current)}catch{}
-   }
-   // For a timeout, replay the same batch first: the server may have saved it.
+   canvasGeometryConflict=error.status===409||error.code==='canvas_geometry_conflict';
+   canvasGeometryError=canvasGeometryConflict?'位置与云端冲突，尚未保存。请选择保留本页位置或采用云端位置。':'位置保存未确认，请重试；本页改动已保留。';
+   notify(canvasGeometryError,true);
+   // Pause on failure. Retry preserves original before-values, including after a timeout.
+
   }finally{
    if(current()&&canvasGeometryFlight===work){canvasGeometryFlight=null;canvasGeometryJournal();canvasRuntime?.refreshHistory?.();scheduleCanvasGeometry(canvasGeometryFailures?Math.min(30000,500*2**Math.min(canvasGeometryFailures-1,6)):100);}
   }
@@ -4224,7 +4237,10 @@ function map(p){
  relationToggle=railButton('关系 · '+scope.relationships.length,'↔',()=>{if(relationsPanel.hidden)openRelations({},relationToggle);else closeRelations()});relationToggle.classList.add('canvas-relations-toggle');relationToggle.setAttribute('aria-expanded','false');relationToggle.setAttribute('aria-controls',relationsPanel.id);relationToggle.append(el('small','canvas-relations-total',scope.relationships.length));
  const miniButton=railButton('小地图','▧',()=>{canvasMinimapVisible=!canvasMinimapVisible;mini.hidden=!canvasMinimapVisible;miniButton.setAttribute('aria-pressed',String(canvasMinimapVisible));if(canvasMinimapVisible){miniSize={w:mini.clientWidth,h:mini.clientHeight};schedule()}});miniButton.setAttribute('aria-pressed',String(canvasMinimapVisible));
  const undoButton=railButton('撤销','↶',()=>void undoLibraryChange(),canvasGeometryStatus().pending||!libraryUndoStack.length),redoButton=railButton('重做','↷',()=>void redoLibraryChange(),canvasGeometryStatus().pending||!libraryRedoStack.length);
- runtime.refreshHistory=()=>{if(current()){disabled(undoButton,canvasGeometryStatus().pending||!libraryUndoStack.length);disabled(redoButton,canvasGeometryStatus().pending||!libraryRedoStack.length)}};
+ const saveStatus=el('div','canvas-save-status'),saveMessage=el('span'),retrySave=btn('重试保存',()=>void resolveCanvasGeometry('retry'),'outline'),keepLocal=btn('保留本页位置',()=>void resolveCanvasGeometry('local'),'outline'),useCloud=btn('采用云端位置',()=>void resolveCanvasGeometry('cloud'),'outline');
+ saveMessage.setAttribute('role','status');saveMessage.setAttribute('aria-live','polite');saveStatus.append(saveMessage,retrySave,keepLocal,useCloud);topbar.after(saveStatus);
+ runtime.refreshHistory=()=>{if(current()){const status=canvasGeometryStatus();disabled(undoButton,status.pending||!libraryUndoStack.length);disabled(redoButton,status.pending||!libraryRedoStack.length);saveMessage.textContent=status.error||(status.pending?'位置正在保存…':'位置已同步');retrySave.hidden=!status.error||status.conflict;keepLocal.hidden=!status.conflict;useCloud.hidden=!status.error;for(const button of [retrySave,keepLocal,useCloud])disabled(button,busy||Boolean(canvasGeometryFlight));}};
+ runtime.refreshHistory();
  const selectMode=railButton('多选模式','☑',()=>{canvasTouchSelect=!canvasTouchSelect;selectMode.setAttribute('aria-pressed',String(canvasTouchSelect));viewport.classList.toggle('touch-select',canvasTouchSelect)});selectMode.classList.add('canvas-select-mode');selectMode.setAttribute('aria-pressed',String(canvasTouchSelect));viewport.classList.toggle('touch-select',canvasTouchSelect);
  
  const railSeparator=()=>{const separator=el('span','canvas-rail-separator');separator.setAttribute('aria-hidden','true');return separator};
