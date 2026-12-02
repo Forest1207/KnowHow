@@ -28,7 +28,7 @@ Context includes user conclusions, selected evidence snapshots, task state, actu
 
 ## Validation
 
-- `node --test tests/research-projects.test.mjs tests/publication-request.test.mjs`
+- `node --test tests/research-projects.test.mjs`
 - `node tests/save-regressions.mjs`
 - `npm run typecheck`
 - `NODE_USE_ENV_PROXY=1 npm run build` when this environment requires its outbound proxy.
