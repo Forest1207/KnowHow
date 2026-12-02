@@ -18,7 +18,7 @@ function map(p){
  const matches=()=>active&&view==='map'&&scope===(canvasParent||'')&&owner===sessionUser?.id&&epoch===sessionEpoch;
  const runtime={matches,reconcile:node=>node===p&&matches(),ready:()=>matches()&&!sessionExpired};canvasRuntime=runtime;
  canvasDispose=()=>{if(!active)return;active=false;clearTimeout(loadingTimer);unmount?.();if(canvasRuntime===runtime){canvasRuntime=null;canvasDispose=null}};
- const loading=el('section','wb-boot'),mark=el('div','wb-boot-mark','◇'),heading=el('h2','','正在准备白板'),detail=el('p','','即将打开你的研究空间'),retry=btn('重新加载',()=>location.reload(),'wb-boot-retry');retry.hidden=true;loading.setAttribute('role','status');loading.append(mark,heading,detail,retry);p.replaceChildren(loading);
+ const loading=el('section','wb-boot'),mark=el('div','wb-boot-mark','◇'),heading=el('h2','','正在准备白板'),detail=el('p','','即将打开你的研究空间'),retry=btn('重新加载',()=>location.reload(),'outline wb-boot-retry');retry.hidden=true;loading.setAttribute('role','status');loading.append(mark,heading,detail,retry);p.replaceChildren(loading);
  loadingTimer=setTimeout(()=>{if(matches()){heading.textContent='加载时间较长';detail.textContent='请检查网络连接，或重新加载';retry.hidden=false}},15000);
  const css='__WHITEBOARD_CSS__';if(!document.querySelector('link[data-whiteboard]')){const link=document.createElement('link');link.rel='stylesheet';link.href=css;link.dataset.whiteboard='true';document.head.append(link)}
  window.EXCALIDRAW_ASSET_PATH='/whiteboard/';
