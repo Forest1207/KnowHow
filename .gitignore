@@ -62,3 +62,6 @@ next-env.d.ts
 /public/papergraph/pyodide/pyodide.asm.wasm
 /public/papergraph/pyodide/pyodide-lock.json
 /public/papergraph/pyodide/python_stdlib.zip
+
+# Collaboration Worker dry-run output
+/collab/.tmp/

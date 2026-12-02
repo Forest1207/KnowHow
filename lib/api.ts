@@ -1,3 +1,4 @@
+import {handleWhiteboards,assertLegacyBoardWrite} from './whiteboard/api.mjs';
 import {tracking,syncSource,addLead,articleKey} from './wechat-tracking.mjs';
 import {handleProjectRequest} from './project-api.mjs';
 import {buildProjectContext,assertProjectStateWrite,PROJECT_CAPABILITY} from './research-projects.mjs';
@@ -61,6 +62,7 @@ export async function handle(request:Request){let operation:any=null;try{
  if(request.headers.get('x-pkm-user')&&request.headers.get('x-pkm-user')!==owner)return json({error:'登录账号已变化，请重新打开页面',code:'account_changed'},409);
  if(!E.DB||!E.BUCKET)return json({error:'云端存储尚未连接'},503);
  if(request.method!=='GET'&&request.method!=='HEAD')strictOrigin(request);
+ if(path.startsWith('/api/canvases')){try{return await handleWhiteboards({request,E,user,readWorkspace:read})}catch(e:any){if(/no such table: whiteboard/.test(e.message))return json({error:'研究白板数据库尚未升级，请先部署 0008_whiteboards 迁移。'},503);throw e}}
  if(path==='/api/reader/papergraph'&&request.method==='POST'){
   if(request.headers.get('x-pkm-user')!==owner)error('请重新打开阅读器',403);
   if(request.headers.get('content-type')?.split(';',1)[0].trim().toLowerCase()!=='application/json')error('证据图接口需要 application/json',415);
@@ -235,6 +237,7 @@ export async function handle(request:Request){let operation:any=null;try{
   const patch=applyGeometry(current.state,edits);
   if(!patch.changed){await assertWorkspaceOperation(E.DB,operation);return json({...current,previousRevision:current.revision,changed:false});}
   const next=validate(patch.state);
+  await assertLegacyBoardWrite(E.DB,owner,current.state,next);
   assertCanvasMembershipWrite(current.state,next,{capability:CANVAS_MEMBERSHIP_CAPABILITY});
   assertCanvasSourceWrite(current.state,next,{capability:CANVAS_SOURCE_CAPABILITY});
   assertCanvasShapesWrite(current.state,next,{capability:CANVAS_SHAPES_CAPABILITY});
@@ -242,6 +245,7 @@ export async function handle(request:Request){let operation:any=null;try{
   return json({...await write(owner,next,current.revision),previousRevision:current.revision,changed:true});
  }
  if(path==='/api/state'&&request.method==='PUT'){const b=await body(request);if(!Number.isInteger(b.revision)||b.revision<0)error('版本号无效');const current=await read(owner); const candidate=b.state;assertProjectStateWrite(current.state,candidate); if(!candidate||typeof candidate!=='object')error('资料库结构无效'); if(current.state.aiTemplate!==undefined)candidate.aiTemplate=current.state.aiTemplate;else delete candidate.aiTemplate; if(current.state.aiRequestTemplate!==undefined)candidate.aiRequestTemplate=current.state.aiRequestTemplate;else delete candidate.aiRequestTemplate; candidate.runs=current.state.runs; candidate.discovery=discoveryState(current.state); if(Array.isArray(candidate.subscriptions))for(const sub of candidate.subscriptions){if(!sub||typeof sub!=='object'||Array.isArray(sub))error('订阅结构无效');const old=current.state.subscriptions.find((s:any)=>s.id===sub.id);for(const k of ['lastAttempt','lastSuccess','lastRun','lastResult','searchProgress']){if(old?.[k]!==undefined&&(k==='lastAttempt'||(crossrefRetrievalKey(old)===crossrefRetrievalKey(sub))))sub[k]=old[k];else delete sub[k];}} const next=validate(candidate);if(current.revision!==b.revision)error('云端版本已变化，请刷新后重试',409);
+ await assertLegacyBoardWrite(E.DB,owner,current.state,next);
  assertCanvasMembershipWrite(current.state,next,{capability:request.headers.get(CANVAS_MEMBERSHIP_HEADER),restoreGroupIndexes:b.restoreCanvasGroupIndexes});
  assertCanvasSourceWrite(current.state,next,{capability:request.headers.get(CANVAS_SOURCE_HEADER)});
  assertCanvasShapesWrite(current.state,next,{capability:request.headers.get(CANVAS_SHAPES_HEADER)});

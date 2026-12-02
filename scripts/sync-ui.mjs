@@ -1,8 +1,10 @@
+import {buildWhiteboard} from './build-whiteboard.mjs';
 import './prepare-papergraph-runtime.mjs';
 import './sync-papergraph.mjs';
 import './sync-papergraph-viewer.mjs';
 import {readFile,writeFile,copyFile,mkdir,cp,readdir,unlink} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+const whiteboard=await buildWhiteboard();
 const source='ui/';
 // Hash the shared dependency first so any geometry change also versions app.js.
 const shapes=await readFile('lib/canvas-shapes.mjs');
@@ -11,7 +13,7 @@ const geometry=await readFile('lib/canvas-geometry.mjs');
 const geometryAsset='canvas-geometry.'+createHash('sha256').update(geometry).digest('hex').slice(0,16)+'.mjs';
 const projectModel=await readFile('lib/research-projects.mjs');
 const projectAsset='research-projects.'+createHash('sha256').update(projectModel).digest('hex').slice(0,16)+'.mjs';
-const appSource=(await readFile(source+'app.js','utf8')).replace('// @project-ui',await readFile(source+'projects.js','utf8'));
+const appSource=(await readFile(source+'app.js','utf8')).replace('// @project-ui',await readFile(source+'projects.js','utf8')).replace('// @whiteboard-ui',await readFile(source+'whiteboard.js','utf8')).replace('__WHITEBOARD_JS__',whiteboard.js).replace('__WHITEBOARD_CSS__',whiteboard.css);
 if(!appSource.includes("import('./canvas-shapes.mjs')")||!appSource.includes("import('./canvas-geometry.mjs')"))throw new Error('Missing shared canvas shapes import');
 const readerPreview=await readFile(source+'attachment-preview.mjs');
 const readerVersion=createHash('sha256').update(readerPreview).digest('hex').slice(0,16);

@@ -172,16 +172,13 @@ function renderProjectAnalysis(parent,t){
  }
 }
 function projectPinEditor(t,q,r){
- const canvases=state.topics.filter(n=>n.canvasKind==='canvas'&&!n.projectRef);
- projectEditor(r?'添加研究引用到画布':'同步研究问题与记录到画布',t.id,t.id+':pin:'+(r?.id||q.id),f=>({type:'canvas.pin',questionId:q.id,recordId:r?.id||'',parentId:f.get('parentId')}),()=>{
-  $('#fields').append(el('p','wide','引用节点自动展示原记录的最新内容。移动或删除画布引用不会删除研究记录；相同画布重复同步不会重复建节点。支持／反对关系会同步为连线。'));
-  projectSelectField('parentId','目标画布',[['','根画布'],...canvases.map(n=>[n.id,n.title])],'');
- });
+ whiteboardPendingSource={kind:'project',projectId:t.id,...(r?{recordId:r.id}:{questionId:q.id})};view='map';canvasOpen('');
 }
+
 function openProjectReference(node){const r=projectModel.resolveProjectReference(state,node);if(!r||r.missing){notify(r?.label||'引用不可用');return}openProject(r.topic.id);projectTab='questions';render();setTimeout(()=>document.getElementById('project-question-'+r.questionId)?.scrollIntoView({block:'start'}),80)}
 function projectCanvasPreview(node){const r=projectModel.resolveProjectReference(state,node),box=el('div','project-canvas-reference');box.append(el('span','pill','研究项目引用'),el('p','',r?.label||'引用不可用'));if(r&&!r.missing){box.append(el('small','hint',r.topic.title),btn('打开原研究记录',event=>{event.stopPropagation();openProjectReference(node)},'text-btn'));if(r.target.status)box.append(el('span','pill',r.target.status))}else box.append(el('small','hint','保留位置与连接，可删除此引用。'));return box}
 function renderProjectCanvas(parent,t){
- const nodes=state.topics.filter(n=>n.projectRef?.projectId===t.id);parent.append(el('p','hint','画布通过引用展示研究问题、结论、证据和任务；在原记录编辑内容，在画布管理位置与连接。来源失效时保留节点并提示。'));
+ const nodes=state.topics.filter(n=>n.projectRef?.projectId===t.id);parent.append(el('p','hint','在白板选择“关联研究记录”，核对摘要后加入卡片。完整内容在原记录编辑；支持／反对关系需明确确认。'));
  for(const q of projectData(t).questions){const row=el('article','panel');row.append(el('h3','',q.text),btn('同步到画布',()=>projectPinEditor(t,q),'outline'));parent.append(row)}
  const section=block(parent,'已关联节点');for(const n of nodes){const row=el('article','project-record'),ref=projectModel.resolveProjectReference(state,n);row.append(el('p','',ref.label),btn('在画布查看',()=>{view='map';canvasOpen(n.parentId||'')},'outline'));section.append(row)}if(!nodes.length)section.append(el('p','hint','暂无引用节点。'));
 }

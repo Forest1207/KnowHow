@@ -1,0 +1,4 @@
+let database;
+async function db(){if(!database)database=new Promise((resolve,reject)=>{const r=indexedDB.open('knowhow-whiteboard-drafts',1);r.onupgradeneeded=()=>r.result.createObjectStore('drafts');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});return database}
+export async function readDraft(key){const d=await db();return new Promise((resolve,reject)=>{const r=d.transaction('drafts').objectStore('drafts').get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+export async function writeDraft(key,value){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction('drafts','readwrite');if(value)tx.objectStore('drafts').put(value,key);else tx.objectStore('drafts').delete(key);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)})}

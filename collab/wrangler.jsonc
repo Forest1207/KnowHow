@@ -1,0 +1,10 @@
+{
+  "name": "knowhow-canvas-collaboration",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-05-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {"bindings": [{"name": "CANVAS_ROOMS", "class_name": "CanvasRoom"}]},
+  "migrations": [{"tag": "v1", "new_sqlite_classes": ["CanvasRoom"]}],
+  "d1_databases": [{"binding": "DB", "database_name": "knowhow", "database_id": "00000000-0000-4000-8000-000000000000"}],
+  "vars": {"ALLOWED_ORIGINS": "https://knowledge-atlas-lab.wangyijun10086.chatgpt.site"}
+}

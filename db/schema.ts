@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { sqliteTable, text, integer, check, index } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, check, index, primaryKey, uniqueIndex } from 'drizzle-orm/sqlite-core';
 export const workspaces = sqliteTable('workspaces', { owner: text('owner').primaryKey(), payload: text('payload').notNull(), revision: integer('revision').notNull().default(0), updatedAt: text('updated_at').notNull() });
 export const attachments = sqliteTable('attachments', { id: text('id').primaryKey(), owner: text('owner').notNull(), itemId: text('item_id').notNull(), objectKey: text('object_key').notNull(), name: text('name').notNull(), size: integer('size').notNull(), mime: text('mime').notNull(), createdAt: text('created_at').notNull() });
 export const aiProviders = sqliteTable('ai_providers', { id: text('id').primaryKey(), owner: text('owner').notNull(), name: text('name').notNull(), baseUrl: text('base_url').notNull(), model: text('model').notNull(), protocol: text('protocol').notNull(), encryptedKey: text('encrypted_key').notNull(), active: integer('active').notNull().default(0), createdAt: text('created_at').notNull(), lastCall: integer('last_call') });
@@ -50,3 +50,13 @@ export const identifierGate = sqliteTable('identifier_gate', {
  nextAt:integer('next_at').notNull().default(0),
  spacing:integer('spacing').notNull().default(1000),
 }, table=>[check('identifier_gate_provider', sql`${table.provider} IN ('arxiv','pmid','isbn','europepmc')`)]);
+
+// Scene payloads contain public-on-this-board snapshots only; private source locators live in bindings.
+export const whiteboards = sqliteTable('whiteboards', {
+ id:text('id').primaryKey(),owner:text('owner').notNull(),title:text('title').notNull(),legacyScope:text('legacy_scope'),
+ scene:text('scene').notNull().default('{"elements":[],"appState":{}}'),revision:integer('revision').notNull().default(0),shared:integer('shared').notNull().default(0),aclVersion:integer('acl_version').notNull().default(0),backupKey:text('backup_key'),createdAt:integer('created_at').notNull(),updatedAt:integer('updated_at').notNull()
+},t=>[uniqueIndex('whiteboards_owner_scope').on(t.owner,t.legacyScope)]);
+export const whiteboardMembers=sqliteTable('whiteboard_members',{boardId:text('board_id').notNull(),memberId:text('member_id').notNull(),role:text('role').notNull()},t=>[primaryKey({columns:[t.boardId,t.memberId]}),check('whiteboard_role',sql`${t.role} IN ('viewer','editor')`)]);
+export const whiteboardBindings=sqliteTable('whiteboard_bindings',{id:text('id').primaryKey(),boardId:text('board_id').notNull(),owner:text('owner').notNull(),source:text('source').notNull(),snapshot:text('snapshot').notNull()});
+export const whiteboardAssets=sqliteTable('whiteboard_assets',{id:text('id').notNull(),boardId:text('board_id').notNull(),objectKey:text('object_key').notNull(),mime:text('mime').notNull(),size:integer('size').notNull(),createdAt:integer('created_at').notNull()},t=>[primaryKey({columns:[t.boardId,t.id]})]);
+export const whiteboardReceipts=sqliteTable('whiteboard_receipts',{boardId:text('board_id').notNull(),requestId:text('request_id').notNull(),memberId:text('member_id').notNull(),digest:text('digest').notNull(),revision:integer('revision').notNull()},t=>[primaryKey({columns:[t.boardId,t.requestId]})]);
