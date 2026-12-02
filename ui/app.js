@@ -4469,6 +4469,64 @@ function appendResearchResume(hero){
  },'research-followup'));
  if(actions.childNodes.length)hero.append(actions);
 }
+function answerStylePicker(){
+ const choices=[['auto','自动'],['direct','直接回答'],['teach','教学讲解'],['research','研究分析'],['execute','执行协作']];
+ const wrap=el('div','research-menu-wrap answer-style-picker');
+ const trigger=btn('',()=>{},'research-model research-mode');
+ trigger.id='researchAnswerStyle';
+ trigger.disabled=researchPending||researchLoading;
+ trigger.setAttribute('aria-haspopup','menu');
+ trigger.setAttribute('aria-controls','researchAnswerStyleMenu');
+ trigger.setAttribute('aria-expanded','false');
+ const menu=el('div','answer-style-menu');
+ menu.id='researchAnswerStyleMenu';
+ menu.setAttribute('popover','auto');menu.setAttribute('role','menu');menu.setAttribute('aria-label','回答方式');
+ const items=choices.map(([value,label])=>{
+  const item=btn(label,()=>{researchAnswerStyle=value;sync();menu.hidePopover();trigger.focus()},'answer-style-item');
+  item.setAttribute('role','menuitemradio');item.tabIndex=-1;menu.append(item);return item;
+ });
+ function sync(){
+  const index=choices.findIndex(([value])=>value===researchAnswerStyle);
+  trigger.textContent=choices[index][1];trigger.setAttribute('aria-label','回答方式，当前为'+choices[index][1]);
+  items.forEach((item,i)=>item.setAttribute('aria-checked',String(i===index)));
+ }
+ function position(){
+  const anchor=trigger.getBoundingClientRect(),gap=6,edge=8;
+  const above=anchor.top-gap-edge,below=innerHeight-anchor.bottom-gap-edge;
+  const up=above>=menu.scrollHeight||above>=below;
+  menu.style.maxHeight=Math.max(0,up?above:below)+'px';
+  menu.style.top=(up?Math.max(edge,anchor.top-gap-menu.offsetHeight):anchor.bottom+gap)+'px';
+  menu.style.left=Math.max(edge,Math.min(anchor.right-menu.offsetWidth,document.documentElement.clientWidth-menu.offsetWidth-edge))+'px';
+ }
+ function open(){
+  menu.showPopover();position();menu.querySelector('[aria-checked="true"]').focus({preventScroll:true});
+ }
+ trigger.onclick=null;trigger.popoverTargetElement=menu;trigger.popoverTargetAction='toggle';
+ menu.addEventListener('toggle',e=>{if(e.newState==='open'&&menu.matches(':popover-open')){position();menu.querySelector('[aria-checked="true"]').focus({preventScroll:true})}});
+ trigger.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();open()}};
+ menu.onkeydown=e=>{
+  const index=items.indexOf(document.activeElement);
+  if(e.key==='Escape'||e.key==='Tab'){
+   if(e.key==='Escape'){e.preventDefault();e.stopPropagation()}
+   menu.hidePopover();trigger.focus();return;
+  }
+  const next={ArrowDown:(index+1)%items.length,ArrowUp:(index+items.length-1)%items.length,Home:0,End:items.length-1}[e.key];
+  if(next!==undefined){e.preventDefault();items[next].focus()}
+ };
+ let events=null,observer=null;
+ function cleanup(){events?.abort();observer?.disconnect();events=observer=null}
+ menu.addEventListener('beforetoggle',e=>{
+  const opened=e.newState==='open';trigger.setAttribute('aria-expanded',String(opened));cleanup();
+  if(opened){
+   events=new AbortController();window.addEventListener('resize',position,{signal:events.signal});
+   document.addEventListener('scroll',position,{capture:true,signal:events.signal});
+   observer=new MutationObserver(()=>{if(!wrap.isConnected)cleanup()});
+   observer.observe(document.querySelector('#content'),{childList:true,subtree:true});
+  }
+ });
+ sync();wrap.append(trigger,menu);return wrap;
+}
+
 function renderResearch(p){
  if(researchOwner!==(sessionUser?.id||null))resetResearch();p.classList.add('research-page');
  renderResearchSidebar();
@@ -4493,7 +4551,7 @@ function renderResearch(p){
  if(researchMenu==='add'){const menu=el('div','research-menu');const up=btn('',()=>{researchMenu='';researchRefresh();$('#researchFileInput')?.click?.()},'research-menu-item');up.id='researchUpload';append(up,el('span','research-menu-glyph','⎘'),el('span','','上传文件'));menu.append(up);addWrap.append(menu)}
  const modelWrap=el('div','research-menu-wrap research-model-wrap'),active=researchProviders?.find(p=>p.active),model=btn(active?active.model:'选择模型',()=>{researchMenu=researchMenu==='model'?'':'model';if(researchMenu==='model')loadResearchProviders();researchRefresh()},'research-model');model.id='researchModel';model.setAttribute('aria-label','AI 模型');model.setAttribute('aria-expanded',String(researchMenu==='model'));model.disabled=researchPending;modelWrap.append(model);
  if(researchMenu==='model'){const menu=el('div','research-menu');if(!researchProviders)menu.append(el('p','hint','正在读取…'));else{researchProviders.filter(p=>p.hasKey).forEach(p=>{const item=btn('',()=>switchResearchProvider(p),'research-menu-item'+(p.active?' active':''));append(item,el('span','research-menu-label',p.model),el('span','research-menu-value',p.name+(p.active?' ✓':'')));menu.append(item)});if(!researchProviders.some(p=>p.hasKey))menu.append(el('p','hint','还没有可用的 AI 服务'))}const manage=btn('管理 AI 服务…',()=>{researchMenu='';researchRefresh();window.openSettingsPanel?.('ai')},'research-menu-item research-menu-manage');menu.append(manage);modelWrap.append(menu)}
- const answerStyle=el('select','research-model research-mode');answerStyle.id='researchAnswerStyle';answerStyle.setAttribute('aria-label','回答方式');answerStyle.disabled=researchPending||researchLoading;for(const [value,label] of [['auto','自动'],['direct','直接回答'],['teach','教学讲解'],['research','研究分析'],['execute','执行协作']]){const option=el('option','',label);option.value=value;answerStyle.append(option)}answerStyle.value=researchAnswerStyle;answerStyle.onchange=()=>{researchAnswerStyle=answerStyle.value};
+ const answerStyle=answerStylePicker();
  const go=btn(researchPending?'…':'↑',()=>aiResearchSearch(),'send-button');go.id='aiResearchSearch';go.setAttribute('aria-label','发送消息并使用配置的模型');go.disabled=researchPending||!(researchQuestion.trim()||researchFile);append(bar,addWrap,modelWrap,answerStyle,go);form.append(bar);
  if(researchConversation?.attachment&&!researchFile){const attachment=researchConversation.attachment;form.prepend(el('p','research-focus-summary','附件：'+(attachment.fileName||attachment.name||'文字摘录')))}
  if(researchFocus.size){const focus=el('div','research-focus-summary'),chip=el('span','research-focus-chip'),clear=btn('×',()=>{researchFocus.clear();researchRefresh()},'icon-button');clear.setAttribute('aria-label','取消关注全部文献');chip.append(el('span','',`关注 ${researchFocus.size} 篇文献`),clear);focus.append(chip);form.prepend(focus)}
