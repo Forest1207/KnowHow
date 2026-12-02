@@ -2757,7 +2757,12 @@ function canvasInlineEditor(topic){
   for(const input of Object.values(inputs))if(input.readOnly!==draft.saving)input.readOnly=draft.saving;
   const message=canvasDraftStatus(draft)+(draft.error?' · '+draft.error:'');if(status.textContent!==message)status.textContent=message;status.dataset.state=draft.needsRefresh?'uncertain':draft.error?'error':canvasDraftContentChanged(draft)?'dirty':'clean';
   saveButton.textContent=draft.needsRefresh?'核实保存':'保存';saveButton.title=saveButton.textContent+' · Ctrl/Cmd+S';
-  for(const button of [saveButton,collapseButton,discardButton]){button.disabled=busy||draft.saving;button.dataset.uiDisabled=String(draft.saving)}
+  const actionable=draft.isNew||draft.needsRefresh||canvasDraftContentChanged(draft);
+  discardButton.hidden=!actionable;
+  for(const button of [saveButton,collapseButton,discardButton]){
+   const disabled=draft.saving||draft.checking||(button===saveButton&&!actionable);
+   button.disabled=busy||Boolean(disabled);button.dataset.uiDisabled=String(Boolean(disabled));
+  }
  };
  // Compare against DOM display values, not raw draft strings: textarea.value
  // normalizes CRLF on assignment even when the user has made no edit.
@@ -2791,7 +2796,7 @@ function canvasInlineEditor(topic){
   if(ok){canvasDrafts.delete(topic.id);if(canvasEditing===topic.id)canvasEditing='';if(view==='map'&&canvasParent===parentId&&creating&&draft.openAfterCreate){canvasOpen(topic.id);return}if(view==='map'&&canvasParent===parentId&&creating){canvasSelected=topic.id;canvasSelection=new Set([topic.id])}render()}
   else{draft.error='';if(visible()&&!form.isConnected)render();else if(form.isConnected){update();canvasRuntime?.refreshDraftStatus?.(topic.id)}}
  };
- const saveButton=btn('保存',()=>void finish(true),'text-btn'),collapseButton=btn('收起',()=>void finish(false),'text-btn'),discardButton=btn('放弃修改',()=>void finish(false,true),'text-btn'),actions=el('div','canvas-inline-actions');saveButton.title='保存 · Ctrl/Cmd+S';saveButton.setAttribute('aria-keyshortcuts','Control+s Meta+s Control+Enter Meta+Enter');actions.append(status,collapseButton,discardButton,saveButton);
+ const saveButton=btn('保存',()=>void finish(true),'primary canvas-inline-save'),collapseButton=btn('收起',()=>void finish(false),'text-btn'),discardButton=btn('放弃修改',()=>void finish(false,true),'text-btn'),actions=el('div','canvas-inline-actions');saveButton.title='保存 · Ctrl/Cmd+S';saveButton.setAttribute('aria-keyshortcuts','Control+s Meta+s Control+Enter Meta+Enter');const header=el('div','canvas-inline-heading');collapseButton.classList.add('canvas-inline-collapse');collapseButton.title='收起编辑器 · Esc';discardButton.classList.add('canvas-inline-discard');header.append(title,collapseButton);actions.append(status,discardButton,saveButton);
  const key=event=>{event.stopPropagation();if(event.isComposing)return;if(event.key==='Escape'){event.preventDefault();void finish(false)}else if((event.ctrlKey||event.metaKey)&&(event.key==='Enter'||event.key.toLowerCase()==='s')){event.preventDefault();if(!event.repeat)void finish(true)}else if(event.key==='Enter'&&event.target===title){event.preventDefault();note.focus()}};
  for(const [key,input]of Object.entries(inputs)){input.oninput=input.onchange=()=>remember(key)}form.onkeydown=key;
  // Dismissal keeps the draft; only an explicit discard removes it. Only Save writes.
@@ -2801,7 +2806,7 @@ function canvasInlineEditor(topic){
   // current selection; incoming graph renders alone never replace draft inputs.
   for(const field of canvasEditFields){const input=inputs[field];if(controlDraftValues[field]===draft[field]||input.value!==controlValues[field])continue;const focused=document.activeElement===input,start=input.selectionStart,end=input.selectionEnd,direction=input.selectionDirection;input.value=draft[field];controlValues[field]=input.value;controlDraftValues[field]=draft[field];if(focused&&start!==null&&end!==null)input.setSelectionRange?.(Math.min(start,input.value.length),Math.min(end,input.value.length),direction)}
   update()
- };append(form,title,note,actions);update();setTimeout(()=>{if(form.isConnected&&visible()&&!draft.saving){const input=!textEditing&&(draft.isNew||shapeEditing)?title:note;input.focus({preventScroll:Boolean(draft.preserveViewport)});input.setSelectionRange?.(input.value.length,input.value.length)}},0);return form
+ };append(form,header,note,actions);update();setTimeout(()=>{if(form.isConnected&&visible()&&!draft.saving){const input=!textEditing&&(draft.isNew||shapeEditing)?title:note;input.focus({preventScroll:Boolean(draft.preserveViewport)});input.setSelectionRange?.(input.value.length,input.value.length)}},0);return form
 }
 function canvasCreateDraft(kind='topic',coords=null,parentId=canvasParent,{preserveViewport=false,shape=null,noteId='',openAfterCreate=false}={}){
  if(!canvasActionReady())return;

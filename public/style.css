@@ -6899,3 +6899,16 @@ body[data-view=map] .canvas-node:hover>.canvas-resize,body[data-view=map] .canva
 .answer-style-item:is(:hover,:focus-visible){background:var(--selected)}
 .answer-style-item[aria-checked=true]{font-weight:600}
 .answer-style-item[aria-checked=true]::after{content:'';width:5px;height:10px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:translateY(-1px) rotate(45deg)}
+
+.canvas-inline-editor>.canvas-inline-heading{display:flex;align-items:center;gap:8px;flex:none}
+.canvas-inline-heading>.canvas-inline-title{min-width:0;flex:1;border-color:transparent;background:transparent;font-size:15px;line-height:1.4;padding:4px 5px}
+.canvas-inline-heading>.canvas-inline-title:focus-visible,.canvas-inline-editor>.canvas-inline-note:focus-visible{outline:2px solid var(--accent,currentColor);outline-offset:-2px}
+.canvas-inline-heading>.canvas-inline-collapse{margin-inline-start:auto;flex:none;color:var(--muted);font-size:12px;padding:5px 7px}
+.canvas-inline-editor>.canvas-inline-note{padding:8px;border-radius:8px}
+.canvas-inline-editor>.canvas-inline-actions{border-top:1px solid var(--line);padding-top:7px;gap:4px 8px;align-items:center}
+.canvas-inline-editor>.canvas-inline-actions>.canvas-inline-status{flex:1 1 46px;font-size:12px;line-height:1.35}
+.canvas-inline-actions>.canvas-inline-save{padding:5px 12px;min-height:28px;border-radius:7px;font-size:13px;white-space:nowrap}
+.canvas-inline-save:disabled{background:var(--side);color:var(--muted);box-shadow:none}
+.canvas-inline-actions>.canvas-inline-discard{font-size:12px;color:var(--muted)}
+.canvas-inline-actions>.canvas-inline-discard[hidden]{display:none}
+.canvas-inline-heading>.canvas-inline-title[hidden]{display:none}
