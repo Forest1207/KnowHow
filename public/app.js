@@ -4169,6 +4169,14 @@ let researchConversation=null,researchHistory=[],researchInitialized=false,resea
 let researchFollowupsOpen=true;
 let researchLive=null,researchLiveStarted=0;
 const researchProgressPolls=new Set();
+const researchSends=new Map(),researchComposerDrafts=new Map();
+function researchNavigationBlocked(){return researchPending&&researchStage!=='responding'}
+function leaveCurrentResearch(){
+ const id=researchConversation?.id||(researchRetry?'chat-'+researchRetry.requestId:null);
+ if(id&&researchQuestion)researchComposerDrafts.set(id,researchQuestion);
+ else if(id)researchComposerDrafts.delete(id);
+ if(researchStage==='responding'){researchPending=false;researchStage='';researchLive=null}
+}
 let researchObserver=null;
 const RESEARCH_OBSERVE_MS=4*60*1000,RESEARCH_PENDING_TTL_MS=10*60*1000;
 // Render only public execution receipts. Do not infer unseen stages or read model reasoning.
@@ -4287,7 +4295,14 @@ async function pollResearchProgress(epoch,owner,requestId,id){
  researchProgressPolls.add(key);
  try{const result=await api('/api/research/conversations/'+encodeURIComponent(id),{cache:'no-store',signal:AbortSignal.timeout(15000)});if(!current())return;if(adoptResearchResult(result,epoch,owner,requestId,id))return;if(result.conversation?.id===id&&result.conversation.pending?.requestId===requestId)researchLive=result.conversation.pending.process||null}catch{}
  finally{researchProgressPolls.delete(key)}
- if(current())researchRefresh();
+ if(current()&&view==='subscriptions'){
+  const live=document.querySelector('#researchThread .research-live');
+  if(live&&!live.contains(document.activeElement)){
+   const updated=researchLiveView();
+   updated.open=live.open;
+   live.replaceWith(updated);
+  }
+ }
 }
 function researchRequestCurrent(epoch,owner,requestId,id){
  return researchCurrent(epoch,owner)&&(!researchConversation||researchConversation.id===id)
@@ -4303,7 +4318,7 @@ function adoptResearchResult(result,epoch,owner,requestId,id){
  const conversation=result?.conversation,turn=Array.isArray(conversation?.turns)?conversation.turns.find(t=>t?.requestId===requestId):null;
  if(conversation?.id!==id||!Array.isArray(conversation.turns)||conversation.pending||!turn||!['complete','error'].includes(turn.status))return false;
  const retry=researchRetry;
- if(turn.status!=='error'&&retry?.requestId===requestId&&researchQuestion.trim()===(retry.rawQuestion??retry.question)&&researchFile===(retry.file??null)){researchQuestion='';researchFile=null}
+ if(turn.status==='error'&&retry&&!researchQuestion){researchQuestion=retry.rawQuestion??retry.question;researchFile=retry.file??null}
  researchConversation=conversation;researchSetSession(result.session||null);researchPlan=result.plan||result.session?.plan||null;
  researchHistory=[{id,title:conversation.title,updatedAt:conversation.updatedAt},...researchHistory.filter(c=>c.id!==id)];
  // Recovery can finish while an attachment upload/provider change is pending.
@@ -4358,7 +4373,7 @@ const researchSourceNames={pubmed:'PubMed',europepmc:'Europe PMC',arxiv:'arXiv',
 function researchStorageKey(){return 'knowhow-research-conversation-v1:'+String(sessionUser?.id||'')}
 function rememberResearchConversation(){if(!sessionUser?.id)return;try{if(researchUncertainId||researchConversation?.id)localStorage.setItem(researchStorageKey(),researchUncertainId||researchConversation.id);else localStorage.removeItem(researchStorageKey())}catch{}}
 function researchCurrent(epoch,owner){return epoch===researchEpoch&&!sessionExpired&&owner===sessionUser?.id}
-function resetResearch(){stopResearchObservation();researchProgressPolls.clear();researchLive=null;researchLiveStarted=0;researchEpoch++;researchProviderLoad++;researchQuestion='';researchPlan=null;researchSession=null;researchSelection.clear();researchTypes={};researchPending=false;researchError='';researchTopic='';researchCollection='';researchRelation='补充';researchConsent=false;researchStage='';researchFile=null;researchMenu='';researchProviders=null;researchProviderLoading=false;researchConversation=null;researchHistory=[];researchInitialized=false;researchLoading=false;researchMode='auto';researchAnswerStyle='auto';researchFocus.clear();researchRetry=null;researchUncertainId='';researchPapersOpen=false;researchScrollToEnd=false;researchOwner=sessionUser?.id||null;$('#researchHistoryPanel')?.replaceChildren();$('#researchThread')?.replaceChildren();$('#researchForm')?.replaceChildren();$('#researchResults')?.replaceChildren();$('#researchPlan')?.replaceChildren()}
+function resetResearch(){researchSends.clear();researchComposerDrafts.clear();stopResearchObservation();researchProgressPolls.clear();researchLive=null;researchLiveStarted=0;researchEpoch++;researchProviderLoad++;researchQuestion='';researchPlan=null;researchSession=null;researchSelection.clear();researchTypes={};researchPending=false;researchError='';researchTopic='';researchCollection='';researchRelation='补充';researchConsent=false;researchStage='';researchFile=null;researchMenu='';researchProviders=null;researchProviderLoading=false;researchConversation=null;researchHistory=[];researchInitialized=false;researchLoading=false;researchMode='auto';researchAnswerStyle='auto';researchFocus.clear();researchRetry=null;researchUncertainId='';researchPapersOpen=false;researchScrollToEnd=false;researchOwner=sessionUser?.id||null;$('#researchHistoryPanel')?.replaceChildren();$('#researchThread')?.replaceChildren();$('#researchForm')?.replaceChildren();$('#researchResults')?.replaceChildren();$('#researchPlan')?.replaceChildren()}
 function researchRefresh(){
  if(view!=='subscriptions')return;
  const scroller=$('#researchScroll'),paperScroll=$('#researchPapers'),scroll=scroller?.scrollTop||0,paperTop=paperScroll?.scrollTop||0,expanded=new Map([...document.querySelectorAll('[data-research-key]')].map(node=>[node.dataset.researchKey,node.open]));
@@ -4370,17 +4385,17 @@ function researchRefresh(){
  if(focusId){const next=document.getElementById(focusId);if(next&&!next.disabled){next.focus({preventScroll:true});if(typeof selection==='number')next.setSelectionRange?.(selection,selection)}}
 }
 function researchSetSession(session){if(researchSession?.id!==session?.id){researchSelection.clear();researchTypes={};researchFocus.clear();researchConsent=false}researchSession=session}
-function newResearchConversation(){if(researchPending||researchLoading)return;stopResearchObservation();researchEpoch++;researchConversation=null;researchSetSession(null);researchPapersOpen=false;researchPlan=null;researchError='';researchQuestion='';researchFile=null;researchMode='auto';researchAnswerStyle='auto';researchRetry=null;researchUncertainId='';rememberResearchConversation();researchRefresh()}
-function researchFromTopic(topic){if(researchPending||researchLoading)return;if(researchOwner!==(sessionUser?.id||null))resetResearch();newResearchConversation();researchInitialized=true;researchQuestion=topic.question||topic.title;researchTopic=topic.id;$('#editor')?.close();view='subscriptions';render()}
+function newResearchConversation(){if(researchNavigationBlocked())return;leaveCurrentResearch();researchLoading=false;stopResearchObservation();researchEpoch++;researchConversation=null;researchSetSession(null);researchPapersOpen=false;researchPlan=null;researchError='';researchQuestion='';researchFile=null;researchMode='auto';researchAnswerStyle='auto';researchRetry=null;researchUncertainId='';rememberResearchConversation();researchRefresh()}
+function researchFromTopic(topic){if(researchNavigationBlocked())return;if(researchOwner!==(sessionUser?.id||null))resetResearch();newResearchConversation();researchInitialized=true;researchQuestion=topic.question||topic.title;researchTopic=topic.id;$('#editor')?.close();view='subscriptions';render()}
 function subscriptions(p){renderResearch(p)}
 function researchField(parent,label,tag,value,id){const wrapper=el('label','research-field',label),input=el(tag);input.value=value??'';input.id=id;input.setAttribute('aria-label',label);wrapper.append(input);parent.append(wrapper);return input}
 function researchBubble(text,file=''){const row=el('div','research-user');if(file)row.append(el('div','research-file research-file-sent',file));row.append(el('div','research-bubble',text));return row}
 function renderResearchSidebar(){
  let panel=$('#researchHistoryPanel');if(!panel){panel=el('section','research-history-panel');panel.id='researchHistoryPanel';panel.setAttribute('aria-label','对话记录');$('.sidebar-scroll')?.prepend(panel)}panel.replaceChildren();
- const fresh=iconRow(icons.notes,'新对话',newResearchConversation,'research-new-chat');fresh.disabled=researchPending||researchLoading;panel.append(fresh);
+ const fresh=iconRow(icons.notes,'新对话',newResearchConversation,'research-new-chat');fresh.disabled=researchNavigationBlocked();panel.append(fresh);
  const head=el('div','research-history-head');head.append(el('span','','最近对话'));const refresh=btn('↻',()=>void loadResearchHistory(false),'icon-button');refresh.setAttribute('aria-label','刷新对话记录');refresh.disabled=researchPending||researchLoading;head.append(refresh);panel.append(head);
  const list=el('div','research-history-list');list.setAttribute('role','list');const rows=researchHistory.slice();if(researchConversation?.id&&!rows.some(c=>c.id===researchConversation.id))rows.unshift(researchConversation);
- for(const c of rows){const row=el('div','research-history-row');row.setAttribute('role','listitem');const open=btn(c.title||'新对话',()=>void restoreResearchConversation(c.id),'research-history-item'+(c.id===researchConversation?.id?' active':''));open.title=c.title||'新对话';open.setAttribute('aria-current',c.id===researchConversation?.id?'page':'false');open.disabled=researchPending||researchLoading;row.append(open);list.append(row)}
+ for(const c of rows){const row=el('div','research-history-row');row.setAttribute('role','listitem');const open=btn(c.title||'新对话',()=>void restoreResearchConversation(c.id),'research-history-item'+(c.id===researchConversation?.id?' active':''));open.title=c.title||'新对话';open.setAttribute('aria-current',c.id===researchConversation?.id?'page':'false');open.disabled=researchNavigationBlocked();row.append(open);list.append(row)}
  if(!rows.length)list.append(el('p','research-history-empty',researchLoading?'正在读取…':'还没有对话'));panel.append(list);
 }
 function researchSourceText(value){return String(value||'').replace(/<\/?[a-z][^>]*>/gi,' ').replace(/&(?:amp|lt|gt|quot|apos|nbsp);/g,entity=>({'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&apos;':"'",'&nbsp;':' '})[entity]).replace(/\s+/g,' ').trim()}
@@ -4466,12 +4481,6 @@ function appendResearchResume(hero){
   const file=id&&findReaderAttachment(id);
   if(file)actions.append(btn('继续阅读 · '+attachmentDisplayTitle(file),()=>previewAttachment(file),'research-followup'));
  }catch{}
- const note=(state.notes||[]).reduce((latest,n)=>!latest||n.updatedAt>latest.updatedAt?n:latest,null);
- if(note)actions.append(btn('继续编辑 · '+noteTitle(note.body),async()=>{
-  if(!await flushNote())return;
-  const current=state.notes?.find(n=>n.id===note.id);if(!current)return;
-  view='notes';openNoteDraft(current);render();
- },'research-followup'));
  if(actions.childNodes.length)hero.append(actions);
 }
 function answerStylePicker(){
@@ -4540,7 +4549,7 @@ function renderResearch(p){
  const workspace=el('div','research-workspace'+(researchPapersOpen&&researchSession?' papers-open':'')),scroll=el('div','research-scroll'),thread=el('div','research-thread');scroll.id='researchScroll';scroll.tabIndex=0;scroll.setAttribute('aria-label','对话消息');thread.id='researchThread';thread.setAttribute('aria-busy',String(researchPending||researchLoading));
  if(!researchConversation?.turns?.length&&!researchPending&&!researchLoading){const hero=el('div','research-hero');hero.append(el('h2','','你想研究什么问题？'));appendResearchResume(hero);thread.append(hero)}
  for(const turn of researchConversation?.turns||[])thread.append(researchTurnView(turn));
- if(researchPending&&researchStage==='responding')thread.append(researchBubble(researchRetry?.question||researchQuestion,researchFile?.name||''));
+ if(researchPending&&researchStage==='responding')thread.append(researchBubble(researchRetry?.question||researchQuestion,researchRetry?.file?.name||''));
  if(researchPending&&researchStage==='responding')thread.append(researchLiveView());else if(researchPending||researchLoading){const status=el('p','research-status',researchLoading?'正在恢复对话…':researchStage==='reading'?'正在提取附件文字…':researchStage==='importing'?'正在入库…':researchMode==='search'?'正在检索并整理文献…':'正在回复…');status.setAttribute('role','status');status.setAttribute('aria-live','polite');thread.append(status)}
  if(researchConversation?.pending&&!researchPending){const pending=el('div');const refreshPending=btn('刷新结果',()=>void restoreResearchConversation(researchConversation.id),'outline');refreshPending.disabled=researchLoading;pending.append(el('p','hint',researchObserver?'正在恢复结果…':'正在处理上一条消息'),refreshPending);if(researchObserver&&researchConversation.pending.process)pending.append(researchProcessPanel(researchConversation.pending.process,{live:true,key:'pending:'+researchConversation.pending.requestId}));if(researchPendingIsStale()){const recover=btn('恢复结果',()=>void recoverResearchPending(),'outline');recover.disabled=researchLoading||Boolean(researchObserver);pending.append(recover)}thread.append(pending)}
  if(researchError){const error=el('div','research-error');error.setAttribute('role','alert');error.append(el('p','',researchError));const settings=btn('管理 AI 服务',()=>window.openSettingsPanel?.('ai'),'text-btn');error.append(settings);if(researchUncertainId||researchConversation?.id)error.append(btn('刷新结果',()=>void restoreResearchConversation(researchUncertainId||researchConversation.id),'text-btn'));thread.append(error)}
@@ -4548,7 +4557,7 @@ function renderResearch(p){
  if(researchSession&&researchPapersOpen){const papers=el('aside','research-papers');papers.id='researchPapers';papers.tabIndex=-1;papers.setAttribute('aria-label','本次文献');const paperHead=el('div','research-papers-head'),close=btn('×',()=>{researchPapersOpen=false;researchRefresh()},'icon-button');close.setAttribute('aria-label','关闭文献面板');paperHead.append(el('strong','',`文献 · ${researchSession.candidates?.length||0} 篇`),close);papers.append(paperHead);renderResearchResults(papers);papers.querySelectorAll('details').forEach((node,index)=>node.dataset.researchKey='papers:'+researchSession.id+':'+index);workspace.append(papers)}
 
  p.append(workspace);
- const dock=el('div','research-dock'),form=el('section','composer research-composer');form.id='researchForm';const question=el('textarea','research-query');question.id='researchQuestion';question.value=researchPending&&researchStage==='responding'?'':researchQuestion;question.rows=1;question.maxLength=2000;question.placeholder=researchPending&&researchStage==='responding'?'':'发送消息';question.setAttribute('aria-label','研究问题');question.disabled=researchPending||researchLoading;question.oninput=()=>{researchQuestion=question.value;researchMode='auto';const go=$('#aiResearchSearch');if(go)go.disabled=researchPending||!(researchQuestion.trim()||researchFile)};question.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault?.();aiResearchSearch()}};form.append(question);
+ const dock=el('div','research-dock'),form=el('section','composer research-composer');form.id='researchForm';const question=el('textarea','research-query');question.id='researchQuestion';question.value=researchQuestion;question.rows=1;question.maxLength=2000;question.placeholder=researchStage==='responding'?'输入下一条消息':'发送消息';question.setAttribute('aria-label','研究问题');question.disabled=researchNavigationBlocked()||researchLoading;question.oninput=()=>{researchQuestion=question.value;researchMode='auto';const go=$('#aiResearchSearch');if(go)go.disabled=researchPending||!(researchQuestion.trim()||researchFile)};question.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault?.();aiResearchSearch()}};form.append(question);
  if(researchStage==='reading')form.prepend(el('div','research-file research-status','正在读取文件…'));
  if(researchFile){const chip=el('div','research-file');chip.append(el('span','research-file-icon',/\.pdf$/i.test(researchFile.name)?'PDF':'TXT'),el('span','research-file-name',researchFile.name));const x=btn('×',()=>{researchFile=null;researchRefresh()},'icon-button');x.setAttribute('aria-label','移除文件 '+researchFile.name);x.disabled=researchPending;chip.append(x);form.prepend(chip)}
  const bar=el('div','composer-actions research-bar'),addWrap=el('div','research-menu-wrap'),add=btn('＋',()=>{researchMenu=researchMenu==='add'?'':'add';researchRefresh()},'icon-button research-add');add.id='researchAdd';add.setAttribute('aria-label','添加');add.setAttribute('aria-expanded',String(researchMenu==='add'));add.disabled=researchPending;addWrap.append(add);
@@ -4566,16 +4575,24 @@ function renderResearch(p){
 }
 async function loadResearchHistory(restore=false){if(researchLoading||researchPending||sessionExpired)return;const epoch=researchEpoch,owner=sessionUser?.id;researchLoading=true;researchRefresh();let saved='';try{const result=await api('/api/research/conversations',{cache:'no-store'});if(!researchCurrent(epoch,owner))return;if(!Array.isArray(result.conversations))throw Error('对话列表响应不完整');researchHistory=result.conversations;if(restore&&!researchConversation){try{saved=localStorage.getItem(researchStorageKey())||''}catch{}}}catch(error){if(researchCurrent(epoch,owner))researchError='读取历史失败：'+error.message}finally{if(researchCurrent(epoch,owner)){researchLoading=false;researchRefresh()}}if(saved&&researchCurrent(epoch,owner))await restoreResearchConversation(saved)}
 async function restoreResearchConversation(id){
- if(researchPending||researchLoading||sessionExpired)return;
+ if(researchNavigationBlocked()||sessionExpired)return;
+ if(researchStage==='responding'&&id===(researchConversation?.id||'chat-'+researchRetry?.requestId))return;
+ leaveCurrentResearch();
  stopResearchObservation();const epoch=++researchEpoch,owner=sessionUser?.id,keepDraft=id===researchUncertainId||id===researchConversation?.id;
  researchLoading=true;researchError='';researchRefresh();let restored=false;
  try{
-  const result=await api('/api/research/conversations/'+encodeURIComponent(id),{cache:'no-store'});
+  let result;
+  try{result=await api('/api/research/conversations/'+encodeURIComponent(id),{cache:'no-store'})}
+  catch(error){
+   const send=researchSends.get(id);
+   if(error.status!==404||!send)throw error;
+   result=await send;
+  }
   if(!researchCurrent(epoch,owner))return;if(result.conversation?.id!==id||!Array.isArray(result.conversation.turns))throw Error('对话响应不完整');
-  if(!keepDraft){researchQuestion='';researchFile=null;researchAnswerStyle='auto';researchFocus.clear()}
+  if(!keepDraft){researchQuestion=researchComposerDrafts.get(id)||'';researchFile=null;researchAnswerStyle='auto';researchFocus.clear()}
   researchConversation=result.conversation;researchMode='auto';researchSetSession(result.session||null);researchPlan=result.session?.plan||null;researchScrollToEnd=true;
   const retry=researchRetry,recovered=retry&&result.conversation.turns.find(t=>t.requestId===retry.requestId);
-  if(recovered&&recovered.status!=='error'&&researchQuestion.trim()===(retry.rawQuestion??retry.question)&&researchFile===(retry.file??null)){researchQuestion='';researchFile=null}
+  if(recovered?.status==='error'&&!researchQuestion){researchQuestion=retry.rawQuestion??retry.question;researchFile=retry.file??null}
   if(retry?.requestId!==result.conversation.pending?.requestId)researchRetry=null;
   researchUncertainId='';rememberResearchConversation();restored=true;
  }catch(error){if(researchCurrent(epoch,owner)){researchError='无法恢复对话：'+error.message+'。可新建对话继续。';if(error.status===404){researchUncertainId='';researchRetry=null;if(researchConversation?.id===id){researchConversation=null;researchSetSession(null);researchPlan=null}rememberResearchConversation()}}}
@@ -4600,21 +4617,28 @@ async function switchResearchProvider(p){researchMenu='';if(p.active||researchPe
 async function attachResearchFile(file){if(researchPending||researchLoading||sessionExpired)return;if(file.size>20*1024*1024){notify('文件超过 20 MB',true);return}const epoch=researchEpoch,owner=sessionUser?.id;researchPending=true;researchStage='reading';researchRefresh();try{const result=await api('/api/research/file-text',{method:'POST',body:file,headers:{'X-Filename':encodeURIComponent(file.name),'Content-Type':'application/octet-stream'}});if(!researchCurrent(epoch,owner))return;if(!result?.text)throw Error('文件中没有可提取的文字');researchFile={name:result.name||file.name,text:result.text}}catch(e){if(researchCurrent(epoch,owner))notify(e.message,true)}finally{if(researchCurrent(epoch,owner)){researchPending=false;researchStage='';researchRefresh()}}}
 async function aiResearchSearch(){if(researchPending||researchLoading||busy||sessionExpired)return;if(!researchQuestion.trim()&&!researchFile){researchError='请先输入消息';researchRefresh();return}if(researchUncertainId){researchError='请先刷新本轮结果';researchRefresh();return}if(researchConversation?.pending){researchError='上一条消息仍在处理';researchRefresh();return}
  const epoch=researchEpoch,owner=sessionUser?.id,file=researchFile,question=researchQuestion.trim()||(file?'请介绍附件中的研究问题，并建议相关文献方向。':'');const provider=researchProviders?.find(p=>p.active&&p.hasKey);if(!provider){researchError='请先选择模型';researchRefresh();return}
- const payload={question,mode:researchMode,answerStyle:researchAnswerStyle,candidateIds:[...researchFocus].slice(0,8),confirmed:true,...providerSnapshot(provider),...(researchConversation?{conversationId:researchConversation.id,revision:researchConversation.revision}:{}),...(file?{context:file.text,fileName:file.name}:{})};const fingerprint=JSON.stringify(payload);const requestId=researchRetry?.fingerprint===fingerprint?researchRetry.requestId:crypto.randomUUID();researchRetry={fingerprint,requestId,question,rawQuestion:researchQuestion.trim(),file};try{localStorage.setItem(researchStorageKey(),researchConversation?.id||'chat-'+requestId)}catch{}stopResearchObservation();researchPending=true;researchError='';researchStage='responding';researchMenu='';researchScrollToEnd=true;researchLive=null;researchLiveStarted=Date.now();researchRefresh();
+ const payload={question,mode:researchMode,answerStyle:researchAnswerStyle,candidateIds:[...researchFocus].slice(0,8),confirmed:true,...providerSnapshot(provider),...(researchConversation?{conversationId:researchConversation.id,revision:researchConversation.revision}:{}),...(file?{context:file.text,fileName:file.name}:{})};const fingerprint=JSON.stringify(payload);const requestId=researchRetry?.fingerprint===fingerprint?researchRetry.requestId:crypto.randomUUID();researchRetry={fingerprint,requestId,question,rawQuestion:researchQuestion.trim(),file};try{localStorage.setItem(researchStorageKey(),researchConversation?.id||'chat-'+requestId)}catch{}stopResearchObservation();researchQuestion='';researchFile=null;
+ const sendingId=researchConversation?.id||'chat-'+requestId;
+ researchComposerDrafts.delete(sendingId);
+ if(!researchHistory.some(row=>row.id===sendingId))researchHistory.unshift({id:sendingId,title:question.slice(0,80)});
+ researchPending=true;researchError='';researchStage='responding';researchMenu='';researchScrollToEnd=true;researchLive=null;researchLiveStarted=Date.now();researchRefresh();
  const liveId=researchConversation?.id||'chat-'+requestId,liveTimer=setInterval(()=>{if(!researchPending||!researchRequestCurrent(epoch,owner,requestId,liveId)){clearInterval(liveTimer);return}void pollResearchProgress(epoch,owner,requestId,liveId)},2500);
- let knownFailure=false;
+ let knownFailure=false,pendingSend;
  try{
-  const result=await api('/api/research/chat',{method:'POST',body:JSON.stringify({...payload,requestId})});
+  pendingSend=api('/api/research/chat',{method:'POST',body:JSON.stringify({...payload,requestId})});
+  researchSends.set(liveId,pendingSend);
+  const result=await pendingSend;
   if(!researchRequestCurrent(epoch,owner,requestId,liveId))return;
   if(!adoptResearchResult(result,epoch,owner,requestId,liveId))throw Error('对话响应不完整，请重新读取后再发送');
  }catch(error){if(researchRequestCurrent(epoch,owner,requestId,liveId)){if(!error.status||error.status>=500||[408,409].includes(error.status)){researchUncertainId=liveId;rememberResearchConversation();researchError='连接中断，正在恢复结果…'}else{knownFailure=true;researchError=error.message}}}
  finally{
   clearInterval(liveTimer);
+  if(researchSends.get(liveId)===pendingSend)researchSends.delete(liveId);
   // A polling response may already have completed this turn and enabled the
   // next one. The older POST must not clear that newer turn's state or timer.
   if(researchRequestCurrent(epoch,owner,requestId,liveId)){
    researchLive=null;researchPending=false;researchStage='';researchScrollToEnd=true;
-   if(knownFailure)researchRetry=null;else if(researchUncertainId===liveId)startResearchObservation(epoch,owner,requestId,liveId);
+   if(knownFailure){if(!researchQuestion){researchQuestion=question;researchFile=file}researchRetry=null}else if(researchUncertainId===liveId)startResearchObservation(epoch,owner,requestId,liveId);
    researchRefresh();
   }
  }
