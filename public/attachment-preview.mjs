@@ -181,7 +181,7 @@ export async function openPreview(attachment,options={}){
  }
  stage.onkeydown=e=>{if(e.key==='PageDown'){e.preventDefault();go(pageNo+1)}else if(e.key==='PageUp'){e.preventDefault();go(pageNo-1)}};
  if(typeof ResizeObserver!=='undefined'){resizeObserver=new ResizeObserver(()=>{if(current===session&&(resource.pdf||resource.bitmap))void paint()});resizeObserver.observe(stage)}
- try{await resource.ready;if(clclosed||failed)return;if(resource.pdf){pageNo=Math.min(pageNo,resource.pdf.numPages);reader.start(pages);if(requestedAnchor){const value=requestedAnchor;requestedAnchor=null;reader.locate(value)}}else pageNo=1;await paint()}catch(error){if(!closed&&!failed)fail(resource.passwordProtected?'加密 PDF 请下载后查看':error.name==='AbortError'?'预览已取消，请重试':error.message||'无法预览此附件，请下载查看')}
+ try{await resource.ready;if(closed||failed)return;if(resource.pdf){pageNo=Math.min(pageNo,resource.pdf.numPages);reader.start(pages);if(requestedAnchor){const value=requestedAnchor;requestedAnchor=null;reader.locate(value)}}else pageNo=1;await paint()}catch(error){if(!closed&&!failed)fail(resource.passwordProtected?'加密 PDF 请下载后查看':error.name==='AbortError'?'预览已取消，请重试':error.message||'无法预览此附件，请下载查看')}
 }
 if(typeof window!=='undefined'){window.addEventListener('popstate',closePreview)}
 
