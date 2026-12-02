@@ -28,7 +28,7 @@ const version=async file=>'?v='+createHash('sha256').update(await readFile(sourc
 let html=template.replace('<script src="app.js"></script>','<script src="'+appAsset+'"></script>');
 for(const file of ['style.css','attachment-reader.css','appearance.css']){const suffix=await version(file);if(!html.includes('href="'+file+'"'))throw new Error('Missing '+file+' template reference');html=html.replace('href="'+file+'"','href="'+file+suffix+'"')}
 let loginHtml=await readFile(source+'login.html','utf8');
-if(loginHtml.includes('href="login.css"'))loginHtml=loginHtml.replace('href="login.css"','href="login.css'+await version('login.css')+'"');
+loginHtml=loginHtml.replace(/href="(\/?login\.css)"/,'href="$1'+await version('login.css')+'"');
 await writeFile('lib/ui.ts','export const html = '+JSON.stringify(html)+';\n');
 await writeFile('lib/login-ui.ts','export const loginHtml = '+JSON.stringify(loginHtml)+';\n');
 for(const file of ['app.js','style.css','appearance.js','appearance.css','login.js','login.css']) await copyFile(source+file,'public/'+file);
