@@ -91,10 +91,8 @@ The 公众号 / 前沿简报 settings are stored in `state.autoBulletin` (field,
 
 Set `BULLETIN_CRON_SECRET` in the Worker environment. The included `.github/workflows/bulletin-cron.yml` calls the endpoint daily at 22:00 UTC (07:00 Asia/Tokyo); configure repository secrets `BULLETIN_URL` (deployment origin) and `BULLETIN_CRON_SECRET`. Any external scheduler can call the same endpoint with `Authorization: Bearer <secret>`. Without the secret the endpoint returns 503.
 
-## 研究项目工作流（第一期）
+## 研究项目工作流
 
-项目支持总览、研究问题、资料和任务四个页面。证据按具体结论分别标记支持、反对、补充背景或待分类，并保留经服务端核对的来源摘录快照。任务可设置状态与截止日期，文献阅读状态按项目手动记录。项目对话的上下文由服务端从当前账号资料组装。
+项目包含总览、研究问题、资料和任务四个页面。证据按结论标记支持、反对、补充背景或待分类，并保留经服务端核对的来源摘录快照。任务可设置状态与截止日期，文献阅读状态按项目手动记录，项目对话上下文由服务端从当前账号资料组装。
 
-项目格式、并发保存、兼容约束与验证方式见 [研究项目工作流说明](docs/research-project-workflow.md)。AI 自动证据分析、置信度、画布引用和成果输出属于后续阶段。
-
-研究项目后续工作流已加入证据分析与人工置信度、画布引用节点同步、研究成果与综述提纲版本保存，以及 Markdown/JSON 导出。详细行为、数据保护与验证方式见 [研究项目工作流](docs/research-project-workflow.md)。
+已实现：证据分析与人工置信度、画布引用节点同步、研究成果与综述提纲版本保存，以及 Markdown/JSON 导出。格式、并发保存、兼容约束与验证方式见 [研究项目工作流](docs/research-project-workflow.md)。AI 自动证据分析与成果输出属于后续阶段。

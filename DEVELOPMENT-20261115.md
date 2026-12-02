@@ -1,19 +1,22 @@
-# Canvas compatibility increment — 2026-11-15
+# Canvas 兼容性增量 · 2026-11-15
 
-## Plan and scope
-Continue the archived 2026-11-14 candidate. Compare JSON Canvas 1.0 edge contracts with the importer, backend validation, renderer, and exporter. Preserve the existing canvas layout; do not publish, run tests, or configure research-result persistence.
+对照 JSON Canvas 1.0 边契约检查导入器、后端校验、渲染与导出，在 2026-11-14 基础上继续。
 
-## Implemented
-- Accept and preserve explicit top/right/bottom/left connection sides for imported text-node edges.
-- Accept and preserve none/arrow at either endpoint, including omitted versus explicitly specified defaults.
-- Draw source arrows at either end in the canvas and graph view. Only direct canvas endpoints use explicit sides; projected ancestor endpoints retain automatic routing.
-- Export the exact optional side and endpoint fields again.
-- Expose direction and arrow controls in the existing imported-edge editor. Reuse save and undo flow; invalidate edge geometry after field edits.
-- Bump the source-writer capability to v2 so older pages cannot mutate protected imported records under the previous contract. Deploy frontend and backend together.
+## 修改
 
-## Evidence and boundaries
-Specification: https://jsoncanvas.org/spec/1.0/ (Version 1.0, 2024-03-11).
-Production build completed successfully after the final source edit. Generated public/app.js was refreshed by the build. A preliminary standalone UI sync failed before the existing dependency directory was linked; the subsequent full build completed successfully.
-No tests, browser interaction, database writes, or Obsidian round-trip runs were performed. Real save/undo, concurrent edits, marker rendering and port routing are unverified.
-Still unsupported: file/link nodes, group backgrounds, group-connected edges, arbitrary colors, self-edges, and unrestricted stacking/geometry. Import continues to stop on unsupported conversions rather than silently discard fields.
-No repository push or deployment. No changes to research-result storage configuration.
+- 接受并保留导入文本节点边的显式 top/right/bottom/left 连接侧。
+- 接受并保留任一端点的 none/arrow，区分缺省与显式指定。
+- 画布与图谱视图支持在任一端绘制箭头；仅画布直连端点使用显式连接侧，投影的祖先端点仍自动布线。
+- 导出时还原全部可选连接侧与端点字段。
+- 导入边编辑器提供方向与箭头控件，复用保存与撤销流程，字段修改后重算边几何。
+- 源写入 capability 升到 v2：旧页面不能再改受保护的导入记录。前后端需一起部署。
+
+## 验证
+
+生产构建通过。未跑测试、浏览器交互与 Obsidian 往返。
+
+## 尚不支持
+
+组背景、组连线、任意颜色、自环边、任意几何/叠放。导入遇到不支持的转换会中止并报告，不静默丢字段。
+
+参考：https://jsoncanvas.org/spec/1.0/

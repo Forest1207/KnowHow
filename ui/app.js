@@ -3555,3 +3555,13 @@ document.addEventListener('keydown',event=>{
 
 async function bootCanvasApplication(){let unavailable=false;try{projectModel=await import('./research-projects.mjs')}catch{}try{canvasShapeModel=await import('./canvas-shapes.mjs')}catch{unavailable=true}try{canvasGeometryModel=await import('./canvas-geometry.mjs')}catch{}await init();if(unavailable)notify('图形组件未加载，请刷新重试',true)}
 void bootCanvasApplication();
+
+// Shared by research exports and the whiteboard source panel.
+function canvasMarkdownPreview(body){
+ const box=el('div','canvas-markdown-preview');box.tabIndex=0;box.setAttribute('aria-label','Markdown 内容');
+ for(const block of noteBlocks(String(body||'')))box.append(noteBlockView(block,-1));
+ for(const input of box.querySelectorAll('input,button,select,textarea')){input.disabled=true;input.tabIndex=-1;input.onclick=input.onchange=input.oninput=null}
+ box.onpointerdown=event=>event.stopPropagation();box.onkeydown=event=>event.stopPropagation();
+ return box
+}
+function canvasDownload(name,text,type='text/plain'){const url=URL.createObjectURL(new Blob([text],{type:type+';charset=utf-8'})),a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove?.();setTimeout(()=>URL.revokeObjectURL(url),1000)}

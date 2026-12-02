@@ -13,7 +13,15 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     // Generated and vendored assets (not hand-written source):
-    "public/**", // output of scripts/sync-ui.mjs, incl. pdf.js and whiteboard bundles
+    "public/app.js",
+    "public/app.*.js",
+    "public/{login,appearance}.js",
+    "public/attachment-preview.mjs",
+    "public/{canvas-geometry,canvas-shapes,research-projects}*.mjs",
+    "public/{pdfjs,whiteboard}/**",
+    "public/papergraph/pyodide/**",
+    "lib/{ui,home-ui,login-ui}.ts",
+    "lib/papergraph-contract.mjs",
     "vendor/**",
     "dist/**",
     ".wrangler/**",

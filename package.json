@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "build:collab": "wrangler deploy --config collab/wrangler.jsonc --dry-run --outdir ../.tmp/collab",
     "build:collaboration": "node scripts/build-collaboration.mjs",
-    "start:collaboration": "bun collab/server.mjs"
+    "start:collaboration": "bun collab/server.mjs",
+    "check:client": "node scripts/check-client-references.mjs"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
@@ -39,6 +40,7 @@
     "esbuild": "0.28.0",
     "eslint": "9.39.4",
     "eslint-config-next": "16.3.8",
+    "globals": "14.0.0",
     "json-rpc-2.0": "1.7.1",
     "raw-body": "3.0.2",
     "react-server-dom-webpack": "19.2.8",

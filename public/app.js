@@ -442,7 +442,7 @@ function title(name,sub,action){return append(el('div','titleline'),el('h1','',n
 function empty(){return el('div','empty')}
 let lastRenderedView=null,lastRenderedPage=null,pageAnimator=null,motionCards=[];
 const restoreMotionCards=()=>{for(const [node,old] of motionCards)node.style.viewTransitionName=old;motionCards=[]};
-import('/page-motion.mjs?v=9f14b3f3dbfbe8f8').then(({createPageMotion,markVisibleCards})=>{
+import('/page-motion.mjs?v=558076cb705c6466').then(({createPageMotion,markVisibleCards})=>{
  pageAnimator=createPageMotion(document,{prepare(kind){restoreMotionCards();if(kind==='canvas')motionCards=markVisibleCards($('#content'),innerWidth,innerHeight)},finish:restoreMotionCards});
 }).catch(()=>{});
 function render(allowMotion=false){
@@ -1017,7 +1017,7 @@ async function mountLibraryAttachment(host,attachment,pages){
  const generation=++attachmentInfoGeneration;
  try{
   if(sessionExpired||!sessionUser){if(pages)pages.textContent='未读取';return}
-  previewModule=await import('/attachment-preview.mjs?v=087bb9f56a3c1f63');if(generation!==attachmentInfoGeneration)return;
+  previewModule=await import('/attachment-preview.mjs?v=c951d8e70ac71cc3');if(generation!==attachmentInfoGeneration)return;
   attachmentInfoDispose=previewModule.mountAttachmentInfo(host,attachment,{userId:sessionUser.id,onExpired:expireSession,onOpen:()=>previewAttachment(attachment),onMetadata:value=>{if(generation===attachmentInfoGeneration&&pages)pages.textContent=Number.isInteger(value.numPages)&&value.numPages>0?String(value.numPages):'未读取'},onError:()=>{if(generation===attachmentInfoGeneration&&pages)pages.textContent='未读取'}})
  }catch(error){if(generation===attachmentInfoGeneration){if(pages)pages.textContent='未读取';host.append(el('p','hint',error.message||'预览暂不可用，请下载查看'))}}
 }
@@ -1492,7 +1492,7 @@ function researchNoteAction(body,id=uid()){
  },'text-btn');
  action.disabled=Boolean(exists());return action;
 }
-async function previewAttachment(a,anchor){const generation=++previewGeneration;try{if(sessionExpired||!sessionUser)throw Error('请重新登录后预览');previewModule=await import('/attachment-preview.mjs?v=087bb9f56a3c1f63');if(generation!==previewGeneration)return;const owner=sessionUser.id,epoch=sessionEpoch;await previewModule.openPreview(a,{userId:owner,anchor,findAttachment:findReaderAttachment,openAttachment:previewAttachment,noteAction:body=>researchNoteAction(body),onExpired:expireSession,assist:(input,signal)=>requestReaderAssist(owner,epoch,input,signal),papergraph:signal=>openPapergraphModel(owner,epoch,a.id,signal)})}catch(e){if(generation===previewGeneration)notify(e.message||'预览无法载入，请下载查看',true)}}
+async function previewAttachment(a,anchor){const generation=++previewGeneration;try{if(sessionExpired||!sessionUser)throw Error('请重新登录后预览');previewModule=await import('/attachment-preview.mjs?v=c951d8e70ac71cc3');if(generation!==previewGeneration)return;const owner=sessionUser.id,epoch=sessionEpoch;await previewModule.openPreview(a,{userId:owner,anchor,findAttachment:findReaderAttachment,openAttachment:previewAttachment,noteAction:body=>researchNoteAction(body),onExpired:expireSession,assist:(input,signal)=>requestReaderAssist(owner,epoch,input,signal),papergraph:signal=>openPapergraphModel(owner,epoch,a.id,signal)})}catch(e){if(generation===previewGeneration)notify(e.message||'预览无法载入，请下载查看',true)}}
 let identifyDialog=null;
 function closeIdentifyDialog(){const dialog=identifyDialog;identifyDialog=null;try{dialog?.close()}catch{}dialog?.remove?.()}
 function identifyCandidateMeta(candidate){return [candidate.authors,candidate.journal,candidate.date].filter(Boolean).join(' · ')||'—'}
@@ -1849,7 +1849,7 @@ function map(p){
  p.textContent='正在载入研究白板…';
  const css='/whiteboard/editor-WBMTFHJF.css';if(!document.querySelector('link[data-whiteboard]')){const link=document.createElement('link');link.rel='stylesheet';link.href=css;link.dataset.whiteboard='true';document.head.append(link)}
  window.EXCALIDRAW_ASSET_PATH='/whiteboard/';
- import('/whiteboard/editor-ZTUKLZS5.js').then(module=>{if(!matches())return;p.replaceChildren();unmount=module.mountWhiteboard(p,{owner,scope,pendingSource,showList,toggleNavigation:()=>$('#menuToggle')?.click(),scopeTitle:state.topics.find(t=>t.id===scope)?.title||'知识画布',api:async(path,options)=>{if(!matches()||sessionExpired)throw Object.assign(Error('账号或页面已变化'),{status:401});const result=await api(path,options);if(path==='/api/canvases'&&options?.method==='POST'){const current=await api('/api/state');if(matches()){state=current.state;revision=current.revision}}return result},sources:whiteboardSources,openSource:whiteboardOpenSource,renderSource:(node,source)=>{const value=whiteboardSourceValue(source);if(value?.body){node.replaceChildren(canvasMarkdownPreview(value.body));return}node.style.whiteSpace='pre-wrap';node.style.overflowWrap='anywhere';node.textContent=value?(value.body||[value.title,value.text,value.note,value.abstract,value.question,...(value.sources||[]).map(s=>[s.title,s.quote,s.url].filter(Boolean).join('\n'))].filter(Boolean).join('\n\n')):'原记录已移除'},openScope:scope=>canvasOpen(scope),reviewRelation:whiteboardReviewRelation})}).catch(e=>{if(matches())p.textContent='白板载入失败：'+e.message});
+ import('/whiteboard/editor-CZQDWOCO.js').then(module=>{if(!matches())return;p.replaceChildren();unmount=module.mountWhiteboard(p,{owner,scope,pendingSource,showList,toggleNavigation:()=>$('#menuToggle')?.click(),scopeTitle:state.topics.find(t=>t.id===scope)?.title||'知识画布',api:async(path,options)=>{if(!matches()||sessionExpired)throw Object.assign(Error('账号或页面已变化'),{status:401});const result=await api(path,options);if(path==='/api/canvases'&&options?.method==='POST'){const current=await api('/api/state');if(matches()){state=current.state;revision=current.revision}}return result},sources:whiteboardSources,openSource:whiteboardOpenSource,renderSource:(node,source)=>{const value=whiteboardSourceValue(source);if(value?.body){node.replaceChildren(canvasMarkdownPreview(value.body));return}node.style.whiteSpace='pre-wrap';node.style.overflowWrap='anywhere';node.textContent=value?(value.body||[value.title,value.text,value.note,value.abstract,value.question,...(value.sources||[]).map(s=>[s.title,s.quote,s.url].filter(Boolean).join('\n'))].filter(Boolean).join('\n\n')):'原记录已移除'},openScope:scope=>canvasOpen(scope),reviewRelation:whiteboardReviewRelation})}).catch(e=>{if(matches())p.textContent='白板载入失败：'+e.message});
 }
 
 
@@ -3777,5 +3777,15 @@ document.addEventListener('keydown',event=>{
  else if(key==='z'&&event.shiftKey){event.preventDefault();void redoLibraryChange()}
 });
 
-async function bootCanvasApplication(){let unavailable=false;try{projectModel=await import('./research-projects.e235d0587546949a.mjs')}catch{}try{canvasShapeModel=await import('./canvas-shapes.89bb68caa4a50937.mjs')}catch{unavailable=true}try{canvasGeometryModel=await import('./canvas-geometry.734ed719c8b22757.mjs')}catch{}await init();if(unavailable)notify('图形组件未加载，请刷新重试',true)}
+async function bootCanvasApplication(){let unavailable=false;try{projectModel=await import('./research-projects.e7cb68cd56bfe7ec.mjs')}catch{}try{canvasShapeModel=await import('./canvas-shapes.6c176a3588074814.mjs')}catch{unavailable=true}try{canvasGeometryModel=await import('./canvas-geometry.9ccea3988e156ca9.mjs')}catch{}await init();if(unavailable)notify('图形组件未加载，请刷新重试',true)}
 void bootCanvasApplication();
+
+// Shared by research exports and the whiteboard source panel.
+function canvasMarkdownPreview(body){
+ const box=el('div','canvas-markdown-preview');box.tabIndex=0;box.setAttribute('aria-label','Markdown 内容');
+ for(const block of noteBlocks(String(body||'')))box.append(noteBlockView(block,-1));
+ for(const input of box.querySelectorAll('input,button,select,textarea')){input.disabled=true;input.tabIndex=-1;input.onclick=input.onchange=input.oninput=null}
+ box.onpointerdown=event=>event.stopPropagation();box.onkeydown=event=>event.stopPropagation();
+ return box
+}
+function canvasDownload(name,text,type='text/plain'){const url=URL.createObjectURL(new Blob([text],{type:type+';charset=utf-8'})),a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove?.();setTimeout(()=>URL.revokeObjectURL(url),1000)}
