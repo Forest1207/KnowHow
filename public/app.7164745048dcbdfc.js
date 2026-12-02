@@ -1237,7 +1237,7 @@ function oaControl(candidate){
   if(!oaIdentifier(candidate)){if(publisher)box.append(link('打开原文页面',publisher));return}
   if(job?.pending){box.append(el('span','hint',job.label));return}
   if(job?.status==='missing'){box.append(el('span','hint','未找到开放版本'));if(publisher)box.append(link('出版商页面',publisher))}
-  if(job?.status==='failed')box.append(el('span','hint',job.error||'来源访问失败'));
+  if(job?.status==='failed'){box.append(el('span','hint',job.error||'来源访问失败'));if(publisher)box.append(link('出版商页面',publisher))}
   if(job?.status==='available'&&!item){if(safeURL(job.url))box.append(link('打开开放版本',job.url));return}
   const save=Boolean(item&&(job?.status==='available'||job?.status==='failed'));
   box.append(btn(save?(job.status==='failed'?'重试下载':'下载并保存'):job?'重新查找':'查找原文',()=>oaRun(candidate,item?.id,save),'text-btn'));
@@ -5121,7 +5121,6 @@ function renderWechat(p){
   const refresh=btn('检查更新',async()=>{refresh.disabled=true;try{await wechatAction('sync',{url:source.url})}finally{refresh.disabled=false}},'text-btn');
   card.append(refresh,btn('编辑',()=>editWechatSource(source),'text-btn'),btn('移除来源',()=>wechatAction('remove-source',{id:source.id,url:source.url}),'text-btn'));sources.append(card);
  }
- if(!box.sources.length)sources.append(el('p','hint','添加 RSS 或 Atom 地址以持续追踪。单篇文章可直接放入收件箱。'));
  const inbox=block(p,'公众号收件箱'),filter=el('select');filter.setAttribute('aria-label','收件箱状态');
  for(const status of ['待处理','重要更新','可能相关','待读','已保存','已忽略','疑似转载','全部'])filter.add(new Option(status,status));
  const list=el('div','wechat-feed-list');inbox.append(filter,list);
