@@ -1,3 +1,24 @@
+import {createCollectionController} from './features/library/collections.js';
+const collectionController=createCollectionController({
+get $(){return $},
+get session(){return session},
+get workspace(){return workspace},
+get route(){return route},
+get notify(){return notify},
+get lock(){return lock},
+get api(){return api},
+get verifyLibraryMutation(){return verifyLibraryMutation},
+get knownCollection(){return knownCollection},
+get render(){return render},
+get closeCollectionMenu(){return closeCollectionMenu},
+get openLibraryEditor(){return openLibraryEditor},
+get field(){return field},
+get el(){return el},
+get collectionSubtreeIds(){return collectionSubtreeIds},
+get collectionTreeRows(){return collectionTreeRows},
+get openEditor(){return openEditor},
+editorGuard:()=>editorShell.guard(),
+});
 import {renderCollections} from './features/navigation/Collections.jsx';
 import {collectionRows} from './features/navigation/collections.js';
 import {renderSidebar,renderHistory} from './features/navigation/Sidebar.jsx';
@@ -861,9 +882,9 @@ async function verifyLibraryMutation(result,owner){
  return result;
 }
 
-async function collectionCommand(command,args,expectedRevision=workspace.revision,expectedOwner=session.user?.id){if(workspace.busy||session.expired)return false;if(workspace.revision!==expectedRevision||session.user?.id!==expectedOwner){notify('资料或账号已变化，请重新确认操作范围',true);return false}const owner=session.user?.id;lock(true);try{const result=await api('/api/collections/operate',{method:'POST',body:JSON.stringify({command,...args,revision:workspace.revision})});if(session.expired||session.user?.id!==owner)return false;const verified=await verifyLibraryMutation(result,owner);workspace.data=verified.state;workspace.revision=verified.revision;if(!knownCollection(route.collection))route.collection='all';render();return true}catch(e){notify(e.message,true);return false}finally{lock(false)}}
-function collectionEdit(command,id=null){closeCollectionMenu();const current=workspace.data.collections.find(c=>c.id===id);openLibraryEditor(command==='rename'?'重命名分类':command==='create'?'新建分类':command==='move'?'移动分类':'复制分类',async form=>{const args={id,name:form.get('name')?.trim(),parentId:form.get('parentId')||null};if(await collectionCommand(command,args))$('#editor').close()});if(command==='create'||command==='rename'||command==='copy')field('name','分类名称',command==='rename'?current?.name:command==='copy'?(current?.name||'')+' 副本':'','text',true).required=true;if(command!=='rename'){const label=el('label','wide','位置'),select=el('select');select.name='parentId';select.add(new Option('我的文库',''));const forbidden=id&&command==='move'?collectionSubtreeIds(id):new Set();for(const row of collectionTreeRows(true))if(!forbidden.has(row.id))select.add(new Option('　'.repeat(row.depth)+row.name,row.id));select.value=command==='create'?id||'':current?.parentId||'';label.append(select);$('#fields').append(label)}}
-function confirmCollectionDelete(id,withItems){closeCollectionMenu();const previewRevision=workspace.revision,previewOwner=session.user?.id;const ids=collectionSubtreeIds(id),affected=workspace.data.items.filter(i=>i.collectionIds?.some(c=>ids.has(c))),shared=affected.filter(i=>i.collectionIds.some(c=>!ids.has(c))),exclusive=affected.length-shared.length;openEditor(withItems?'删除分类和条目':'删除分类',async()=>{if(await collectionCommand(withItems?'deleteItems':'delete',{id,confirmed:true},previewRevision,previewOwner))$('#editor').close()});$('#fields').append(el('p','wide',withItems?`将删除 ${ids.size} 个分类及仅在这些分类中的 ${exclusive} 条资料。另有 ${shared.length} 条资料也属于其他分类，将保留。`:`将删除 ${ids.size} 个分类，保留其中全部 ${affected.length} 条资料。`));$('#saveEditor').textContent='确认删除'}
+function collectionCommand(...args){return collectionController.collectionCommand(...args)}
+function collectionEdit(...args){return collectionController.collectionEdit(...args)}
+function confirmCollectionDelete(...args){return collectionController.confirmCollectionDelete(...args)}
 function isContextKey(event){return event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'}
 function showLibraryContext(event,label,entries,origin=event?.currentTarget){
  event?.preventDefault?.();event?.stopPropagation?.();closeCollectionMenu();
