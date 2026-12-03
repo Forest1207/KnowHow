@@ -61,7 +61,7 @@ export function createListController(runtime) {
       canClear:Boolean(runtime.workspace.data.items.length&&!trash),focus:focusIndex!==null?{id:items[focusIndex]?.id}:null
     });
     const item=items.find(row=>row.id===runtime.route.selected);
-    const inspectorKey=JSON.stringify([item?.id,item?null:Boolean(items.length),runtime.selectedAttachment,item?.attachments,item?.ai,item?.versions,item?.links,runtime.workspace.data.collections,runtime.libraryDrafts.get(item?.id)?.review]);
+    const inspectorKey=JSON.stringify([item?.id,item?null:Boolean(items.length),runtime.selectedAttachment,item?.attachments,item?.ai,item?.versions,runtime.workspace.data.collections,runtime.libraryDrafts.get(item?.id)?.review]);
     const keep=scope.inspector?.isConnected&&scope.inspectorKey===inspectorKey&&(scope.inspectorRevision===revision||preserveInspector);
     if(!keep) {
       runtime.disposeLibraryInspector?.();runtime.disposeAttachmentInfo();

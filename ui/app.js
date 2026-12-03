@@ -1,3 +1,4 @@
+import {createItemLinkFields} from './features/library/ItemLinks.jsx';
 import {renderDraftStatus} from './features/library/DraftStatus.jsx';
 import {createCollectionController} from './features/library/collections.js';
 const collectionController=createCollectionController({
@@ -1576,32 +1577,7 @@ function openEditor(...args){return editorShell.openEditor(...args)}
 function field(...args){return editorShell.field(...args)}
 function itemEditor(x=null){if(!workspace.data||workspace.busy)return;let readLinks=()=>clone(x?.links||[]);openEditor(x?'编辑条目':'新建条目',async f=>{const current=editorShell.guard();const next=clone(workspace.data),v={...(x||{}),id:x?.id||uid(),title:f.get('title').trim(),authors:f.get('authors').trim(),date:f.get('date'),type:f.get('type').trim()||'文献',doi:f.get('doi').trim(),url:f.get('url').trim(),abstract:f.get('abstract'),note:f.get('note'),tags:f.get('tags').split(/[,，]/).map(t=>t.trim()).filter(Boolean),collectionIds:f.getAll('collections'),links:readLinks(),version:f.get('version'),provenance:x?.provenance||{source:'manual',retrievedAt:new Date().toISOString()},versions:x?.versions||[],ai:x?.ai||{status:'not_connected'},attachments:x?.attachments||[]};if(!v.title)throw Error('请填写标题');if(v.url&&!safeURL(v.url))throw Error('链接只支持 http 或 https');if(x)next.items[next.items.findIndex(i=>i.id===x.id)]=v;else next.items.unshift(v);if(await mutate(next)){if(!current())return;route.selected=v.id;$('#editor').close();render()}});field('title','标题',x?.title,'text',true).required=true;field('authors','作者',x?.authors);field('date','发表日期',x?.date);field('type','类型',x?.type||'文献');field('version','版本',x?.version);field('doi','DOI',x?.doi);field('url','原文链接',x?.url);field('tags','标签（逗号分隔）',(x?.tags||[]).join(', '),'text',true);field('abstract','摘要',x?.abstract,'textarea',true);field('note','笔记',x?.note,'textarea',true);$('#fields').append(el('div','wide hint','所属收藏集（可多选）'));const checks=el('div','checks');workspace.data.collections.forEach(c=>{const l=el('label','check');const i=el('input');i.type='checkbox';i.name='collections';i.value=c.id;i.checked=(x?.collectionIds||(filedIn())).includes(c.id);append(l,i,el('span','',c.name));checks.append(l)});$('#fields').append(checks);readLinks=itemLinkFields(x?.links||[])}
 
-function normalizeItemLinks(links,topics){
- const ids=new Set(topics.map(t=>t.id)),result=[],seen=new Map();
- for(const raw of links){
-  if(!ids.has(raw.topic))throw Error('关联的知识域已不存在，请移除该关联后保存');
-  if(!['补充','挑战','迁移','前置'].includes(raw.relation))throw Error('请选择有效的关联类型');
-  const note=String(raw.note||'').trim();if(note.length>1000)throw Error('关联依据最多 1000 字');
-  const key=JSON.stringify([raw.topic,raw.relation]);
-  if(seen.has(key)){const existing=seen.get(key);if(note&&!existing.note.split('\n').includes(note))existing.note=[existing.note,note].filter(Boolean).join('\n');if(existing.note.length>1000)throw Error('合并后的关联依据最多 1000 字');continue}
-  const value={...raw,topic:raw.topic,relation:raw.relation,note};seen.set(key,value);result.push(value);
- }
- return result;
-}
-function itemLinkFields(links,target=null,onChange=null){
- const section=el('section','wide item-links');section.setAttribute('aria-label','知识域关联');section.append(el('h3','','知识域关联'));
- const list=el('div'),rows=[];section.append(list);
- function add(value={}){
-  const row=el('div','item-link-row'),topic=el('select'),relation=el('select'),note=el('textarea');
-  topic.setAttribute('aria-label','关联知识域');relation.setAttribute('aria-label','关联类型');note.setAttribute('aria-label','关联依据');note.placeholder='依据（选填）';note.maxLength=1000;note.rows=2;
-  workspace.data.topics.forEach(t=>topic.add(new Option(t.title,t.id)));if(value.topic&&!workspace.data.topics.some(t=>t.id===value.topic))topic.add(new Option('已移除的知识域',value.topic));topic.value=value.topic||workspace.data.topics[0]?.id||'';
-  ['补充','挑战','迁移','前置'].forEach(r=>relation.add(new Option(r,r)));relation.value=value.relation||'补充';note.value=value.note||'';
-  const entry={row,topic,relation,note,value};rows.push(entry);
-  append(row,topic,relation,note,btn('移除关联',()=>{rows.splice(rows.indexOf(entry),1);list.replaceChildren(...rows.map(r=>r.row));onChange?.()},'text-btn'));list.append(row);
- }
- links.forEach(add);const create=btn('＋ 添加关联',()=>{add();onChange?.()},'text-btn');create.disabled=!workspace.data.topics.length;create.dataset.uiDisabled=String(!workspace.data.topics.length);section.append(create);(target||$('#fields')).append(section);section.onchange=()=>onChange?.();
- return ()=>normalizeItemLinks(rows.map(r=>({...r.value,topic:r.topic.value,relation:r.relation.value,note:r.note.value})),workspace.data.topics);
-}
+function itemLinkFields(links,target=null,onChange=null){return createItemLinkFields({el,$,session,workspace},links,target,onChange)}
 
 function topicReader(t){
  if(!workspace.data||workspace.busy)return;openEditor(t.title,null);$('#editor').dataset.mode='read';const submit=$('#saveEditor');if(submit)submit.hidden=true;$('#cancelEditor').textContent='关闭';
