@@ -25,6 +25,10 @@ export function createEditorFields(host){
   flushSync(()=>mountReact(wrapper,<EditorSelect {...record} onReady={node=>{select=node}}/>));
   select.value=String(value??options[0]?.[0]??'');selects.set(select,record);return select;
  }
+ function messageField(text,hint=false,parent=null){
+  const wrapper=host.el('div',parent?'':'wide');(parent||host.$('#fields')).append(wrapper);roots.add(wrapper);
+  flushSync(()=>mountReact(wrapper,<p className={hint?'hint':undefined}>{text}</p>));return wrapper;
+ }
  function quoteField(label,text){
   const wrapper=host.el('div','wide');host.$('#fields').append(wrapper);roots.add(wrapper);
   flushSync(()=>mountReact(wrapper,<><p className="hint">{label}</p><blockquote>{text}</blockquote></>));return wrapper;
@@ -40,5 +44,5 @@ export function createEditorFields(host){
   flushSync(()=>mountReact(errorRoot,<EditorError message={message}/>));
  }
  function dispose(){clearError();for(const root of roots){unmountReact(root);root.remove()}roots.clear();selects.clear()}
- return {field,quoteField,selectField,updateSelectOptions,clearError,showError,dispose};
+ return {field,messageField,quoteField,selectField,updateSelectOptions,clearError,showError,dispose};
 }

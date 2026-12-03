@@ -58,4 +58,8 @@ await test('nested evidence selects remain inside their fieldset and are cleaned
 await test('source quotes render as text and are released when the editor is replaced',()=>{
  const f=fixture();f.controller.openEditor('Excerpt',()=>{});const quote=f.controller.quoteField('<img> · 第 2 页','<script>alert(1)</script>');assert.equal(quote.querySelector('img,script'),null);assert.equal(quote.querySelector('blockquote').textContent,'<script>alert(1)</script>');assert.equal(quote.className,'wide');f.controller.openEditor('Next',()=>{});assert.equal(quote.isConnected,false);assert.equal(quote.childElementCount,0);f.dialog.close();
 });
+await test('form explanations are safe text, preserve parent placement and clean up on close',()=>{
+ const f=fixture();f.controller.openEditor('Assessment',()=>{});const message=f.controller.messageField('<img src=x>');assert.equal(message.className,'wide');assert.equal(message.querySelector('img'),null);assert.equal(message.textContent,'<img src=x>');
+ const group=document.createElement('fieldset');document.querySelector('#fields').append(group);const nested=f.controller.messageField('No claims',true,group);assert.equal(nested.closest('fieldset'),group);assert.equal(nested.querySelector('p').className,'hint');f.dialog.close();f.dialog.dispatchEvent(new window.Event('close'));assert.equal(nested.childElementCount,0);assert.equal(message.isConnected,false);
+});
 }finally{await rm(temp,{recursive:true,force:true});window.happyDOM.abort()}

@@ -42,7 +42,7 @@ function projectRecordEditor(t,q,kind,existing=null,ai=null){
   if(kind==='evidence'){
    const area=runtime.el('fieldset','wide project-stance-fields');area.append(runtime.el('legend','','针对结论的立场'));const selects=[];
    for(const claim of claims){const select=runtime.projectSelectField('stance:'+claim.id,claim.text,['不关联',...runtime.projectModel.STANCES].map(value=>[value,value]),existing?.links?.find(link=>link.claimId===claim.id)?.stance||'不关联',area);selects.push([claim.id,select])}
-   if(!claims.length)area.append(runtime.el('p','hint','尚无结论，证据将保留在“待分类”。建立结论后可编辑关联。'));runtime.$('#fields').append(area);readLinks=()=>selects.filter(([,s])=>s.value!=='不关联').map(([claimId,s])=>({claimId,stance:s.value}));
+   if(!claims.length)runtime.messageField('尚无结论，证据将保留在“待分类”。建立结论后可编辑关联。',true,area);runtime.$('#fields').append(area);readLinks=()=>selects.filter(([,s])=>s.value!=='不关联').map(([claimId,s])=>({claimId,stance:s.value}));
   }
  });
 }
@@ -63,7 +63,7 @@ function projectOutputEditor(t,kind,existing=null){
  const key=t.id+':output:'+kind,id=runtime.projectDraftId(key),generated=existing?.content||runtime.projectModel.projectDocument(runtime.workspace.data,t,kind);
  if(generated.length>100000){runtime.notify('成果超过单版本 10 万字上限，请精简项目记录后重试',true);return}
  runtime.projectEditor('核对并保存'+(kind==='outline'?'综述提纲':'研究成果')+'新版本',t.id,key,f=>({type:'output.save',id,kind,title:f.get('title').trim(),content:f.get('content').trim(),sourceOutputId:existing?.id||''}),()=>{
-  runtime.$('#fields').append(runtime.el('p','wide hint','文稿已按当前记录生成，可修改后保存。保存为独立版本；项目后续变化会提示重新核对，不会改写历史版本。'));
+  runtime.messageField('文稿已按当前记录生成，可修改后保存。保存为独立版本；项目后续变化会提示重新核对，不会改写历史版本。',true);
   const title=runtime.field('title','成果标题',existing?.title||t.title+(kind==='outline'?' · 综述提纲':' · 研究成果'));title.required=true;title.maxLength=300;
   const content=runtime.field('content','成果正文（Markdown）',generated,'textarea',true);content.required=true;content.maxLength=100000;content.rows=18;
  });
