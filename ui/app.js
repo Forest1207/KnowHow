@@ -1,3 +1,18 @@
+import {createReferenceCardController} from './features/library/reference-card.js';
+const referenceCardController=createReferenceCardController({
+get notify(){return notify},
+get session(){return session},
+get workspace(){return workspace},
+get el(){return el},
+get api(){return api},
+get safeURL(){return safeURL},
+get routeToBrowser(){return routeToBrowser},
+get referenceInLibrary(){return referenceInLibrary},
+get referenceDetailKey(){return referenceDetailKey},
+get referenceDetailCache(){return referenceDetailCache},
+get revealLibraryItem(){return revealLibraryItem},
+get importReferenceToLibrary(){return importReferenceToLibrary},
+});
 import {createReferencesController} from './features/library/references.js';
 const referencesController=createReferencesController({
 get el(){return el},
@@ -10,7 +25,7 @@ get referenceDetailKey(){return referenceDetailKey},
 get exportReferencesRIS(){return exportReferencesRIS},
 get openReferenceCard(){return openReferenceCard},
 get closeReferenceCard(){return closeReferenceCard},
-get referenceCard(){return referenceCard},
+get referenceCard(){return referenceCardController.current},
 get referenceInLibrary(){return referenceInLibrary},
 get revealLibraryItem(){return revealLibraryItem},
 get importReferenceToLibrary(){return importReferenceToLibrary},
@@ -1419,41 +1434,10 @@ function exportReferencesRIS(references,item){
  document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function loadItemMetrics(...args){return itemMetricsController.loadItemMetrics(...args)}
-let referenceCard=null;
-function markReferenceRow(row,on){if(!row)return;row.className=row.className.replace(/(^|\s)active(?=\s|$)/g,'').trim()+(on?' active':'');row.setAttribute('aria-expanded',String(on))}
-function closeReferenceCard(){const card=referenceCard;referenceCard=null;if(!card)return;markReferenceRow(card.row,false);card.node.remove();document.removeEventListener?.('pointerdown',card.outside,true);document.removeEventListener?.('keydown',card.key,true)}
 function referenceInLibrary(ref){const doi=String(ref.doi||'').toLowerCase(),title=String(ref.title||'').trim().toLowerCase();return workspace.data.items.find(x=>!x.deletedAt&&(doi?String(x.doi||'').toLowerCase()===doi:title&&String(x.title||'').trim().toLowerCase()===title))}
-function placeReferenceCard(node,row){const r=row.getBoundingClientRect?.();if(!r)return;const vw=globalThis.innerWidth||1280,vh=globalThis.innerHeight||800,w=Math.min(560,Math.max(280,r.left-24));node.style.width=w+'px';node.style.left=Math.max(12,r.left-w-12)+'px';const h=node.offsetHeight||240;node.style.top=Math.max(12,Math.min(r.top,vh-h-12))+'px'}
-function openReferenceCard(ref,row,item){
- if(referenceCard?.ref===ref){closeReferenceCard();return}
- closeReferenceCard();
- const node=el('div','reference-card');node.id='referenceCard';node.setAttribute('role','dialog');node.setAttribute('aria-label',ref.title||'参考文献');node.tabIndex=-1;
- const card={ref,row,node,outside:e=>{if(!node.contains(e.target)&&!row.contains(e.target))closeReferenceCard()},key:e=>{if(e.key==='Escape'){e.preventDefault();closeReferenceCard();row.focus?.()}}};
- referenceCard=card;markReferenceRow(row,true);
- document.body.append(node);paintReferenceCard(card,referenceDetailCache.get(referenceDetailKey(ref)),item);placeReferenceCard(node,row);
- document.addEventListener?.('pointerdown',card.outside,true);document.addEventListener?.('keydown',card.key,true);
- if(!referenceDetailCache.has(referenceDetailKey(ref)))void loadReferenceDetail(card,item);
-}
-function referenceDetailKey(ref){return JSON.stringify([session.user?.id||'',...['pmid','doi','title','authors','journal','year','url'].map(key=>String(ref[key]||'').trim())])}
-async function loadReferenceDetail(card,item){
- const ref=card.ref,key=referenceDetailKey(ref),owner=session.user?.id;
- try{const detail=await api('/api/references/detail',{method:'POST',body:JSON.stringify({reference:{pmid:ref.pmid||'',doi:ref.doi||'',title:ref.title||''}})});if(session.expired||session.user?.id!==owner)return;referenceDetailCache.set(key,detail);if(referenceCard===card){paintReferenceCard(card,detail,item);placeReferenceCard(card.node,card.row)}}
- catch(error){if(referenceCard===card)paintReferenceCard(card,{error:error.message||'摘要读取失败'},item)}
-}
-function paintReferenceCard(card,detail,item){
- const ref=card.ref,d=detail&&!detail.error?detail:{},node=card.node;node.replaceChildren();
- const url=d.url||ref.url,title=d.title||ref.title||ref.doi||'未命名文献';
- const heading=url?webLink(title,url):el('span','',title);heading.className='reference-card-title';node.append(heading);
- const authors=String(d.authors||ref.authors||'').split(/\s*;\s*|,\s+(?=[A-Z][a-z])/).map(x=>x.trim().replace(/\.$/,'')).filter(Boolean);
- if(authors.length)node.append(el('p','reference-card-authors',authors.join(' / ')));
- const venue=[d.journal||ref.journal,d.year||ref.year].filter(Boolean).join(' · ');if(venue)node.append(el('p','reference-card-venue',venue));
- node.append(el('p','reference-card-abstract',detail?.error||(!detail?'读取摘要…':d.abstract||'暂无摘要')));
- const cited=d.citedBy??ref.citedBy,foot=el('div','reference-card-foot');
- foot.append(el('span','reference-card-cited',Number.isFinite(cited)?'被引用 '+cited.toLocaleString('en-US')+' 次':'被引用 —'));
- const owned=referenceInLibrary(ref);
- foot.append(owned?btn('在文库中查看',()=>{closeReferenceCard();revealLibraryItem(owned.id)},'text-btn'):btn('加入文库',async()=>{await importReferenceToLibrary(ref,d);closeReferenceCard()},'text-btn'));
- node.append(foot);
-}
+function referenceDetailKey(ref){return JSON.stringify([session.user?.id||'',session.epoch,...['pmid','doi','title','authors','journal','year','url'].map(key=>String(ref[key]||'').trim())])}
+function closeReferenceCard(){return referenceCardController.closeReferenceCard()}
+function openReferenceCard(...args){return referenceCardController.openReferenceCard(...args)}
 async function importReferenceToLibrary(reference,detail){
  if(workspace.busy||session.expired||!workspace.data)return;
  const data={...reference};for(const [key,value] of Object.entries(detail||{}))if(value!==null&&value!==undefined&&(typeof value!=='string'||value.trim()))data[key]=value;

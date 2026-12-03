@@ -1126,8 +1126,8 @@ body[data-view=library] #content{grid-template-columns:minmax(0,1fr) minmax(300p
 .library-reference-item:hover .library-reference-add,.library-reference-item.active .library-reference-add,.library-reference-item:focus-within .library-reference-add{visibility:visible}
 .library-reference-add:hover{color:var(--ink)}
 
-.reference-card{position:fixed;z-index:60;max-height:min(70vh,520px);overflow:auto;padding:16px 18px 12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow-menu);font-size:0.875rem;line-height:1.55}
-.reference-card-title{display:block;color:#2f6fd6;font-size:15px;font-weight:650;line-height:1.4;text-decoration:none;overflow-wrap:anywhere}
+.reference-card{position:fixed;z-index:var(--z-popover);max-height:min(70vh,520px);overflow:auto;padding:16px 18px 12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow-menu);font-size:var(--text-base);line-height:1.55}
+.reference-card-title{display:block;color:var(--accent);font-size:var(--text-md);font-weight:var(--weight-strong);line-height:1.4;text-decoration:none;overflow-wrap:anywhere}
 .reference-card-title:hover{text-decoration:underline}
 .reference-card-authors{margin:6px 0 0;font-weight:600;overflow-wrap:anywhere}
 .reference-card-venue{margin:2px 0 0;color:var(--muted);font-size:0.875rem}
@@ -1138,7 +1138,6 @@ body[data-view=library] #content{grid-template-columns:minmax(0,1fr) minmax(300p
 :root[data-theme=dark] .library-reference-dot{background:#5a5d61}
 :root[data-theme=dark] .library-reference-item.owned .library-reference-dot{background:#6fb3ad}
 :root[data-theme=dark] .reference-card{box-shadow:0 12px 32px rgba(0,0,0,.5)}
-:root[data-theme=dark] .reference-card-title{color:#8ab4f8}
 
 .canvas-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0 12px}
 .canvas-crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:2px;flex:1;min-width:180px}
