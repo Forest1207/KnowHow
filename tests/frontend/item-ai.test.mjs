@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
 import * as dom from '../../ui/core/dom.js';
 import {build} from 'esbuild';import {mkdtemp,rm} from 'node:fs/promises';import {pathToFileURL} from 'node:url';
-const window=new Window();globalThis.document=window.document;globalThis.window=window;
+const window=new Window();globalThis.document=window.document;globalThis.window=window;globalThis.MutationObserver=window.MutationObserver;
 const temp=await mkdtemp(new URL('../../.frontend-item-ai-',import.meta.url).pathname);await build({entryPoints:['ui/features/library/item-ai.js'],outdir:temp,bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});const {createItemAIController}=await import(pathToFileURL(temp+'/item-ai.js'));
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve}};
 const tick=()=>new Promise(r=>setImmediate(r));

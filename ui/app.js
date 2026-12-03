@@ -191,6 +191,8 @@ get workspace(){return workspace},
 import {createEditorShell} from './components/editor-controller.js';
 const editorShell=createEditorShell({get $(){return $},get el(){return el},get canvasImportDismiss(){return canvasImportDismiss},get editorReturn(){return editorReturn},set editorReturn(value){editorReturn=value},get editing(){return editing},set editing(value){editing=value},get session(){return session},get workspace(){return workspace}});
 import {renderItemAIView,disposeItemAIView} from './features/library/ItemAI.jsx';
+import {createAIConfirmation} from './components/AIWindows.jsx';
+const aiConfirmationController=createAIConfirmation({get session(){return session},get aiConfirmation(){return aiConfirmation},set aiConfirmation(value){aiConfirmation=value},get $(){return $},get notify(){return notify}});
 import {createItemAIController} from './features/library/item-ai.js';
 const itemAIController=createItemAIController({
 renderItemAIView,disposeItemAIView,
@@ -974,7 +976,7 @@ document.addEventListener('click',event=>{const button=event.target.closest?.('b
 document.addEventListener('submit',event=>{if(workspace.busy&&!event.target.closest?.('#providerEditor,#aiConfirm,.workbench-dialog')){event.preventDefault();event.stopImmediatePropagation()}},true);
 function libraryNavigationKey(){return JSON.stringify([route.view,route.collection,route.selected,selectedAttachment,route.query,route.tag,route.detailTab])}
 
-function expireSession(){libraryUndoStack=[];libraryRedoStack=[];libraryUndoBusy=false;closeIdentifyDialog();originalAccessController.reset();canvasShapeCapability=null;canvasDispose?.();canvasCloseNoteDialog();session.epoch++;clearTimeout(autoBulletinSaveTimer);pendingBulletinSave=null;bulletinDirty=false;autoBulletin=null;clearWebReader();globalThis.clearTimeout?.(noteState.noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();session.expired=true;providersController.resetProviders();accountController.resetAccount();invitationsController.resetInvitations();canvasImportSyncMemory();const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
+function expireSession(){libraryUndoStack=[];libraryRedoStack=[];libraryUndoBusy=false;closeIdentifyDialog();originalAccessController.reset();canvasShapeCapability=null;canvasDispose?.();canvasCloseNoteDialog();session.epoch++;clearTimeout(autoBulletinSaveTimer);pendingBulletinSave=null;bulletinDirty=false;autoBulletin=null;clearWebReader();globalThis.clearTimeout?.(noteState.noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();session.expired=true;aiConfirmationController.dispose();itemAIController.reset();providersController.resetProviders();accountController.resetAccount();invitationsController.resetInvitations();canvasImportSyncMemory();const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
 async function checkSession(){const d=await api('/api/session',{},true);if(!d.user?.id)throw Error('无法确认登录状态');if(session.user&&session.user.id!==d.user.id){expireSession();throw Error('登录账号已变化，请重新打开页面后继续')}session.user=d.user;session.expired=false;const banner=$('#sessionNotice');if(banner)banner.hidden=true;for(const [id,value] of [['accountName',d.user.displayName],['accountLabel',d.user.displayName],['accountEmail',d.user.email],['settingsAccountName',d.user.displayName],['settingsAccountEmail',d.user.email],['accountMethod',d.user.method==='password'?'邮箱和密码':'ChatGPT'],['accountRole',d.user.role==='owner'?'所有者':'成员']]){const node=$('#'+id);if(node)node.textContent=value||'—'}for(const id of ['openInvitations','ownerInvitationRow']){const node=$('#'+id);if(node)node.hidden=d.user.role!=='owner'}clearPendingInvite();return d.user}
 function sessionRequestCurrent(epoch,owner){return epoch===session.epoch&&(!owner||owner===session.user?.id)}
 const {api}=createApiClient(apiHost);
@@ -2571,8 +2573,8 @@ function openProviderEditor(...args){return providersController.openProviderEdit
 function clearProviderDraft(...args){return providersController.clearProviderDraft(...args)}
 function saveProviderConfig(...args){return providersController.saveProviderConfig(...args)}
 function activateProvider(...args){return providersController.activateProvider(...args)}
-function confirmAIAction(title,content,action){if(aiConfirmation)return Promise.resolve(false);const dialog=$('#aiConfirm');if(!dialog){notify('确认对话框暂不可用，请刷新后重试',true);return Promise.resolve(false)}$('#aiConfirmTitle').textContent=title;$('#aiConfirmContent').replaceChildren(...content);$('#acceptAIConfirm').textContent=action;dialog.showModal();$('#cancelAIConfirm').focus();return new Promise(resolve=>{aiConfirmation=resolve})}
-function finishAIConfirmation(confirmed){const resolve=aiConfirmation;aiConfirmation=null;$('#aiConfirm').close();resolve?.(confirmed)}
+function confirmAIAction(...args){return aiConfirmationController.open(...args)}
+function finishAIConfirmation(confirmed){aiConfirmationController.finish(confirmed)}
 function diagnoseProviderNetwork(...args){return providersController.diagnoseProviderNetwork(...args)}
 function testProvider(...args){return providersController.testProvider(...args)}
 
