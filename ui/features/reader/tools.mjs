@@ -1,3 +1,4 @@
+import {createReaderNavigation} from './Navigation.jsx';
 import {createReaderAssistant} from './Assistant.jsx';
 import {node,button} from './dom.mjs';
 import {quoteSpanIndices} from '../../pdf-quote.mjs';
@@ -23,17 +24,17 @@ export function readerTools({work,stage,textLayer,marks,resource,attachment,opti
  let disposed=false,scan=0,inputTimer=0,labels=null,layer=null,layerNonce=0,painted=null,selection=null,anchor=null,anchorJump=false,job=null;
  const pageLabel=n=>labels?.[n-1]&&labels[n-1]!==String(n)?labels[n-1]+'（第 '+n+' 页）':'第 '+n+' 页';
  const normalized=t=>String(t).normalize('NFKC').toLowerCase().replace(/\s+/gu,' ').trim();
- const hint=(message,cls='reader-hint')=>node('p',message,cls);
- const search=node('input');search.type='search';search.placeholder='搜索全文';search.setAttribute('aria-label','搜索 PDF 文本');
- const findStatus=hint('');findStatus.setAttribute('role','status');const hitList=node('div',undefined,'reader-hit-list'),outline=node('div',undefined,'reader-outline');
- const previous=button('↑','上一个搜索结果',()=>jump(-1)),next=button('↓','下一个搜索结果',()=>jump(1));previous.disabled=next.disabled=true;
- const searchbar=node('div',undefined,'reader-searchbar');searchbar.append(search,previous,next);index.append(searchbar,findStatus,hitList,node('strong','目录'),outline);
+ let searchQuery='',searchComposing=false,searchStatus='',outlineItems=[],outlineStatus='',outlineSeq=0,outlineLoad=0;
  const question={value:'',composing:false},language={value:'zh'},excerptNotes=new Map();
  let resultModel=null,selectionMessage='选中文字可围绕选文提问，未选择时使用本页。';
  function saveExcerptNote(){if(!selection||!options.noteAction)return;const target='knowhow-source:'+encodeURIComponent(JSON.stringify({id:attachment.id,page:selection.page,rects:selection.rects})).replace(/[()]/g,c=>'%'+c.charCodeAt(0).toString(16));const body='# '+(attachment.name||attachment.filename||'PDF 摘录')+'\n\n'+selection.text.split('\n').map(l=>'> '+l).join('\n')+'\n\n[第 '+selection.page+' 页]('+target+')';let action=excerptNotes.get(body);if(!action){action=options.noteAction(body);excerptNotes.set(body,action)}setResult({kind:'note',note:action});if(!action.disabled)action.click()}
  let hits=[],hitIndex=-1,notedSearch='',pageCache=new Map();
  const sessionSignal=resource.controller.signal;
  const waiting=()=>disposed||sessionSignal.aborted||!work.isConnected;
+ const navigation=createReaderNavigation(index,{input:searchInput,composition:(value,text)=>{searchComposing=value;searchInput(text??searchQuery)},enter:shift=>{if(searchComposing)return;if(normalized(searchQuery)===notedSearch&&hits.length)jump(shift?-1:1);else{clearTimeout(inputTimer);void find(++scan)}},jump,choose:(i,hit)=>{if(hits[i]===hit)choose(i)},outline:openOutline,pageLabel},()=>!waiting());
+ function renderNavigation(){if(!disposed)navigation.paint({query:searchQuery,composing:searchComposing,status:searchStatus,hits,hitIndex,outline:outlineItems,outlineStatus})}
+ function searchInput(value){searchQuery=value;clearTimeout(inputTimer);const seq=++scan;hits=[];hitIndex=-1;searchStatus='';if(anchor?.searchRanges){anchor=null;anchorJump=false;drawMarks()}renderNavigation();if(!searchComposing&&normalized(value))inputTimer=setTimeout(()=>void find(seq),220)}
+ renderNavigation();
  const assistant=createReaderAssistant(aid,{
   close:()=>{if(!aid.hidden)toggle(aid,aiButton);aiButton.focus()},clear:()=>{setSelection(null);selectButton.hidden=true},
   copy:()=>copyText(selection?.text),quote:()=>{if(selection)void copyText('“'+selection.text+'”\n'+(attachment.name||attachment.filename||'PDF')+' · '+pageLabel(selection.page))},
@@ -59,7 +60,7 @@ export function readerTools({work,stage,textLayer,marks,resource,attachment,opti
  stage.addEventListener('pointerup',captureAfterPointer);stage.addEventListener('keyup',capture);
  function clearLayer(){++layerNonce;layer?.cancel();layer=null;painted=null;textLayer.replaceChildren();marks.replaceChildren();selectButton.hidden=true;updateControls()}
  function suspend(){if(job){const old=job;job=null;old.controller.abort();setResult(old.previous)}}
- function navigate(){if(anchor?.page!==currentPage())anchorJump=false;clearLayer();suspend();setSelection(null);setResult(null)}
+ function navigate(){++outlineSeq;if(anchor?.page!==currentPage())anchorJump=false;clearLayer();suspend();setSelection(null);setResult(null)}
  async function paintText(page,viewport,n){
   if(waiting()||n!==currentPage())return;const nonce=layerNonce;
   try{
@@ -86,19 +87,14 @@ export function readerTools({work,stage,textLayer,marks,resource,attachment,opti
   }}
   if(scroll&&first){anchorJump=false;const r=first.getBoundingClientRect(),s=stage.getBoundingClientRect();stage.scrollTop+=r.top-s.top-stage.clientHeight/3;stage.scrollLeft+=r.left-s.left-stage.clientWidth/4}
  }
- function locate(value){anchor=value;anchorJump=true;if(currentPage()!==value.page)go(value.page);else drawMarks(true)}
- function renderHits(){
-  hitList.replaceChildren();previous.disabled=next.disabled=!hits.length;
-  for(const [i,h] of hits.slice(0,160).entries()){const b=button(pageLabel(h.page)+' · '+h.preview,'跳转搜索结果',()=>choose(i));const offset=h.previewOffset;b.replaceChildren(document.createTextNode(pageLabel(h.page)+' · '+h.preview.slice(0,offset)),node('mark',h.preview.slice(offset,offset+h.previewLength),'reader-search-hit'),document.createTextNode(h.preview.slice(offset+h.previewLength)));b.setAttribute('aria-current',String(i===hitIndex));hitList.append(b)}
- }
- function choose(i){if(!hits.length)return;hitIndex=(i+hits.length)%hits.length;locate(hits[hitIndex]);renderHits()}
+ function locate(value){++outlineSeq;anchor=value;anchorJump=true;if(currentPage()!==value.page)go(value.page);else drawMarks(true)}
+ function renderHits(){renderNavigation()}
+ function choose(i){if(waiting()||!hits.length)return;hitIndex=(i+hits.length)%hits.length;locate(hits[hitIndex]);renderHits()}
  function jump(delta){choose(hitIndex<0?(delta<0?hits.length-1:0):hitIndex+delta)}
- search.oninput=()=>{clearTimeout(inputTimer);const seq=++scan;inputTimer=setTimeout(()=>void find(seq),220)};
- search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(normalized(search.value)===notedSearch&&hits.length)jump(e.shiftKey?-1:1);else{clearTimeout(inputTimer);void find(++scan)}}};
  async function pageData(n){
   if(pageCache.has(n))return pageCache.get(n);const page=await resource.pdf.getPage(n),content=await page.getTextContent();
   const items=content.items.filter(item=>typeof item.str==='string');
-  if(pageCache.size<60&&items.length<3000)pageCache.set(n,items);return items;
+  if(!waiting()&&pageCache.size<60&&items.length<3000)pageCache.set(n,items);return items;
  }
  function pdfSearchOffsets(original,folded){
   const map=[];let start=0,pending=null;
@@ -135,28 +131,26 @@ export function readerTools({work,stage,textLayer,marks,resource,attachment,opti
   flush();return found;
  }
  async function find(seq){
-  if(waiting()||seq!==scan)return;hits=[];hitIndex=-1;anchor=null;anchorJump=false;drawMarks();renderHits();
-  const key=normalized(search.value).slice(0,180);notedSearch=key;if(!key){findStatus.textContent='';return}
-  findStatus.textContent='搜索中…';let missing=0,capped=false;const pdf=resource.pdf;
+  if(waiting()||seq!==scan||searchComposing)return;hits=[];hitIndex=-1;anchor=null;anchorJump=false;drawMarks();
+  const key=normalized(searchQuery).slice(0,180);notedSearch=key;if(!key){searchStatus='';renderNavigation();return}
+  searchStatus='搜索中…';renderNavigation();let missing=0,capped=false;const pdf=resource.pdf,found=[];
   for(let n=1;n<=pdf.numPages;n++){
    if(waiting()||seq!==scan)return;
-   try{const items=await pageData(n);if(waiting()||seq!==scan)return;hits.push(...matching(items,key,n));if(hits.length>=160){hits=hits.slice(0,160);capped=true;break}}
-   catch{missing++}
-   if(n%12===0){findStatus.textContent='已查 '+n+' / '+pdf.numPages+' 页';await new Promise(resolve=>setTimeout(resolve,0))}
+   try{const items=await pageData(n);if(waiting()||seq!==scan)return;found.push(...matching(items,key,n));if(found.length>=160){found.length=160;capped=true;break}}
+   catch{if(waiting()||seq!==scan)return;missing++}
+   if(n%12===0){searchStatus='已查 '+n+' / '+pdf.numPages+' 页';renderNavigation();await new Promise(resolve=>setTimeout(resolve,0))}
   }
-  if(waiting()||seq!==scan)return;findStatus.textContent=hits.length+(capped?'+':'')+' 处'+(missing?' · '+missing+' 页无法读取':'');renderHits();
+  if(waiting()||seq!==scan)return;hits=found;searchStatus=hits.length+(capped?'+':'')+' 处'+(missing?' · '+missing+' 页无法读取':'');renderNavigation();
  }
- let outlineBudget=400;function renderOutline(entries,parent,depth=0){if(depth>7)return;for(const entry of entries){if(outlineBudget--<=0)return;
-  const row=node('div',undefined,'reader-outline-entry');
-  if(entry.dest){const b=button(entry.title||'未命名小节','跳转 '+(entry.title||'小节'),async()=>{try{const pdf=resource.pdf,dest=typeof entry.dest==='string'?await pdf.getDestination(entry.dest):entry.dest;if(waiting()||!Array.isArray(dest))return;const index=Number.isInteger(dest[0])?dest[0]:await pdf.getPageIndex(dest[0]);if(!waiting()){anchor=null;anchorJump=false;go(index+1);stage.scrollTop=0}}catch{}});row.append(b)}
-  else row.append(node('span',entry.title||'未命名小节'));
-  if(entry.items?.length)renderOutline(entry.items,row,depth+1);parent.append(row);
- }}
+ function prepareOutline(entries){let budget=400;const visit=(items,depth=0,path='')=>{if(depth>7||!Array.isArray(items))return [];const rows=[];for(const [i,entry] of items.entries()){if(budget--<=0)break;const key=path+':'+i;rows.push({key,title:String(entry.title||'未命名小节'),dest:entry.dest,items:visit(entry.items,depth+1,key)})}return rows};return visit(entries)}
+ async function openOutline(entry){
+  const seq=++outlineSeq;try{const pdf=resource.pdf,dest=typeof entry.dest==='string'?await pdf.getDestination(entry.dest):entry.dest;if(waiting()||seq!==outlineSeq||!Array.isArray(dest))return;const n=Number.isInteger(dest[0])?dest[0]:await pdf.getPageIndex(dest[0]);if(!waiting()&&seq===outlineSeq&&Number.isInteger(n)&&n>=0&&n<pdf.numPages){anchor=null;anchorJump=false;go(n+1);stage.scrollTop=0}}catch{}
+ }
  function start(pageCounter){
-  indexButton.disabled=aiButton.disabled=graphButton.disabled=false;graphButton.hidden=!options.papergraph;
-  const pdf=resource.pdf;
-  void pdf.getPageLabels().then(values=>{if(waiting()||!Array.isArray(values))return;labels=values;pageCounter.textContent=pageLabel(currentPage())+' / '+pdf.numPages;if(hits.length)renderHits()}).catch(()=>{});
-  void pdf.getOutline().then(entries=>{if(waiting())return;if(entries?.length)renderOutline(entries,outline);else outline.append(hint('没有内嵌目录'))}).catch(()=>{if(!waiting())outline.append(hint('无法读取目录'))});
+  if(waiting())return;indexButton.disabled=aiButton.disabled=graphButton.disabled=false;graphButton.hidden=!options.papergraph;
+  const pdf=resource.pdf,seq=++outlineLoad;
+  void pdf.getPageLabels().then(values=>{if(waiting()||seq!==outlineLoad||!Array.isArray(values))return;labels=values;pageCounter.textContent=pageLabel(currentPage())+' / '+pdf.numPages;renderNavigation()}).catch(()=>{});
+  void pdf.getOutline().then(entries=>{if(waiting()||seq!==outlineLoad)return;outlineItems=prepareOutline(entries);outlineStatus=outlineItems.length?'':'没有内嵌目录';renderNavigation()}).catch(()=>{if(!waiting()&&seq===outlineLoad){outlineItems=[];outlineStatus='无法读取目录';renderNavigation()}});
  }
  function spansForPage(){
   const segments=[];
@@ -210,7 +204,7 @@ export function readerTools({work,stage,textLayer,marks,resource,attachment,opti
    setResult({kind:'answer',out,segments,partial,cited:valid.length,note:keepAnswer(q,valid.length?out:out+'\n\n本回答未标注可定位的原文片段。',valid)});
   });
  }
- function dispose(){if(disposed)return;disposed=true;observer.disconnect();sessionSignal.removeEventListener('abort',dispose);assistant.dispose();stage.removeEventListener('pointerup',captureAfterPointer);stage.removeEventListener('keyup',capture);graphUI?.dispose();++scan;clearTimeout(inputTimer);job?.controller.abort();job=null;pageCache.clear();clearLayer();indexButton.disabled=aiButton.disabled=true}
+ function dispose(){if(disposed)return;disposed=true;observer.disconnect();sessionSignal.removeEventListener('abort',dispose);assistant.dispose();navigation.dispose();stage.removeEventListener('pointerup',captureAfterPointer);stage.removeEventListener('keyup',capture);graphUI?.dispose();++scan;clearTimeout(inputTimer);job?.controller.abort();job=null;pageCache.clear();clearLayer();indexButton.disabled=aiButton.disabled=true}
  const observer=new MutationObserver(()=>{if(!work.isConnected)dispose()});observer.observe(document.body,{childList:true,subtree:true});sessionSignal.addEventListener('abort',dispose,{once:true});if(sessionSignal.aborted)dispose();
  return {indexButton,aiButton,graphButton,locate,clearLayer,navigate,start,paintText,pageLabel,dispose,suspend};
 }
