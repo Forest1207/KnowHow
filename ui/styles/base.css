@@ -224,12 +224,12 @@ svg {
   gap: 10px;
 }
 
-.collection span:first-child {
+.collection > .collection-label {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.collection span:last-child {
+.collection > .collection-count {
   font-size: var(--text-2xs);
   color: var(--muted);
 }

@@ -585,25 +585,11 @@ body[data-view=library] .brand{font-size:16px;white-space:nowrap}
 body[data-view=library] .side-tools{display:flex;gap:2px}
 body[data-view=library] .icon-button{width:28px;height:30px}
 body[data-view=library] #nav{margin:0;padding:4px}
-body[data-view=library] #nav button{min-height:28px;padding:3px 8px;font-size:0.875rem}
+body[data-view=library] #nav button{min-height:32px;padding:4px 8px;font-size:var(--text-base)}
 body[data-view=library] .sidebar-scroll{margin:0;display:flex;flex-direction:column}
-body[data-view=library] .collection-head{font-size:0.875rem;padding:5px 12px}
+body[data-view=library] .collection-head{font-size:var(--text-sm);padding:5px 12px}
 body[data-view=library] #collections{padding:4px 8px 8px}
-body[data-view=library] .collection-tree-row{display:flex;align-items:center;min-width:0;min-height:29px;padding:0 8px 0 calc(2px + var(--collection-depth)*16px);border-radius:5px}
-body[data-view=library] .collection-tree-row:hover,body[data-view=library] .collection-tree-row.active{background:var(--selected)}
-body[data-view=library] .collection-tree-row .collection{flex:1;min-width:0;height:29px;align-items:center;padding:0;font-size:0.875rem;font-weight:400;border-radius:0;gap:8px;background:transparent}
-body[data-view=library] .collection-label{display:flex;align-items:center;gap:5px;flex:1;min-width:0}
-body[data-view=library] .collection-name{font-size:inherit;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-body[data-view=library] .collection-count{flex:none;min-width:1ch;font-size:0.875rem;color:inherit;text-align:right;font-variant-numeric:tabular-nums}
-body[data-view=library] .collection-toggle,body[data-view=library] .collection-toggle-spacer{display:flex;align-items:center;justify-content:center;flex:0 0 15px;width:15px;height:25px;padding:0;border:0;border-radius:3px;background:transparent;color:var(--muted)}
-body[data-view=library] .collection-toggle svg{width:11px;height:11px;transition:transform .12s}
-body[data-view=library] .collection-toggle[aria-expanded=true] svg{transform:rotate(90deg)}
-body[data-view=library] .collection-toggle:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 8%,transparent)}
-body[data-view=library] .collection-toggle:focus-visible,body[data-view=library] .collection:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
-body[data-view=library] .collection-tree-row .library-glyph{width:20px;height:22px;color:#4b7bff}
-body[data-view=library] .collection-tree-row .library-glyph svg{width:19px;height:19px}
 body:not([data-view=library]) .side-tools #addCollection{display:none}
-@media(prefers-reduced-motion:reduce){body[data-view=library] .collection-toggle svg{transition:none}}
 body[data-view=library] .library-tags-panel{margin-top:auto;border-top:1px solid var(--line);min-height:100px;padding-bottom:8px}
 body[data-view=library] .account-area{margin:0;border-top:1px solid var(--line)}
 body[data-view=library] #accountButton{padding:5px 9px;font-size:0.875rem}
@@ -981,10 +967,9 @@ body.mac-file-open {
 .identifier-status[hidden]{display:none}
 
 /* Library drag and drop and trash. */
-body[data-view=library] .collection-tree-row.drop-target,
 .library-table tr.drop-target {
   background: var(--selected);
-  box-shadow: inset 0 0 0 2px #4b7bff;
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .library-dragging .library-table tr.item:not(.drop-target) {
@@ -1064,40 +1049,22 @@ body[data-view=library] #content{grid-template-columns:minmax(0,1fr) minmax(300p
  .library-section-index{padding-top:8px!important}
 }
 .library-inspector .library-record-heading{font-size:15px;letter-spacing:0;font-weight:650}
-:root:not([data-theme=dark]) body[data-view=library]{--side:#f2f2f2}
-/* Match the reference's larger navigation glyphs and balanced tree rows. */
-body[data-view=library] .collection-tree-row{min-height:clamp(34px,2.1vw,43px);padding-right:10px}
-body[data-view=library] .collection-tree-row .collection{height:clamp(34px,2.1vw,43px);font-size:clamp(14px,1vw,20px);gap:8px}
-body[data-view=library] .collection-tree-row .library-glyph{width:26px;height:28px;flex:0 0 26px}
-body[data-view=library] .collection-tree-row .library-glyph svg{width:24px;height:24px;stroke-width:1.45}
-body[data-view=library] .collection-count{font-size:inherit}
-body[data-view=library] .collection-label{gap:6px}
-body[data-view=library] .collection-toggle,body[data-view=library] .collection-toggle-spacer{flex-basis:16px;width:16px}
-body[data-view=library] .collection-toggle svg{width:12px;height:12px}
-body[data-view=library] .side-tools .icon-button{width:32px;height:34px}
-body[data-view=library] .side-tools .icon-button svg{width:24px;height:24px}
-body[data-view=library] .collection-tree-row.active{background:#3f73e8;color:white}
-body[data-view=library] .collection-tree-row.active .library-glyph,
-body[data-view=library] .collection-tree-row.active .collection-toggle,
-body[data-view=library] .collection-tree-row.active .collection-count{color:inherit}
-:root[data-theme=dark] body[data-view=library] .collection-tree-row.active{background:#2e55a6}
-
 /* Reference-style context menus: stable icon column and left-aligned labels. */
-.library-context-menu,.library-context-submenu{position:fixed;z-index:80;width:264px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--side);box-shadow:0 5px 18px #0003;font-size:14px}
+.library-context-menu,.library-context-submenu{position:fixed;z-index:var(--z-popover);width:264px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--side);box-shadow:var(--shadow-menu);font-size:var(--text-base)}
 .library-context-menu .library-context-item{display:grid;grid-template-columns:24px minmax(0,1fr) 12px;align-items:center;gap:10px;width:100%;min-height:36px;padding:6px 10px;border:0;border-radius:4px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:default}
 .library-context-item .library-glyph{width:24px;height:24px;color:var(--muted)}
 .library-context-item .library-glyph svg{width:23px;height:23px;stroke-width:1.45}
-.library-context-item .library-glyph-note{color:#dfa333}
+.library-context-item .library-glyph-note{color:var(--warning)}
 .library-context-label{min-width:0;overflow-wrap:anywhere;text-align:left;line-height:1.45}
 .library-context-arrow{text-align:right;font-size:24px;line-height:1;color:var(--muted)}
-.library-context-menu .library-context-item:hover:not(:disabled),.library-context-menu .library-context-item:focus-visible{background:var(--selected);outline:none}
+.library-context-menu .library-context-item:hover:not(:disabled){background:var(--selected)}
+.library-context-menu .library-context-item:focus-visible{background:var(--selected);outline:2px solid var(--focus-ring);outline-offset:-2px}
 .library-context-menu .library-context-item:disabled{opacity:.4}
 .library-context-menu .library-context-item.library-danger{color:var(--danger)}
 .library-context-separator{height:1px;margin:5px 10px;background:var(--line)}
 .library-context-group{position:relative}
 .library-context-submenu{position:fixed;max-height:calc(100dvh - 16px);overflow:auto}
 .library-context-submenu[hidden]{display:none}
-body[data-view=library] .collection-label,body[data-view=library] .collection-name{text-align:left}
 
 .identifier-actions{display:flex;align-items:center;gap:10px;margin-top:8px}
 .identifier-actions a{font-size:0.875rem;color:var(--muted)}
