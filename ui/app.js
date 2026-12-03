@@ -1,3 +1,9 @@
+import {createInspectorRailController} from './features/library/InspectorRail.jsx';
+const inspectorRailController=createInspectorRailController({
+get $(){return $},get el(){return el},get session(){return session},get route(){return route},
+get libraryGlyph(){return libraryGlyph},get librarySectionGlyph(){return librarySectionGlyph},
+get collapsed(){return libraryInspectorCollapsed},set collapsed(value){libraryInspectorCollapsed=value}
+});
 import {createItemLinkFields} from './features/library/ItemLinks.jsx';
 import {renderDraftStatus} from './features/library/DraftStatus.jsx';
 import {createCollectionController} from './features/library/collections.js';
@@ -1110,7 +1116,7 @@ function render(allowMotion=false){
  if(pageAnimator)return pageAnimator(update,{animate,kind});
  return update();
 }
-function renderNow(){inspectorController.disposeLibraryInspector();featureViews.invalidate();canvasNoteTrackNavigation();if(canvasRuntime&&!canvasRuntime.matches?.())canvasDispose?.();canvasSyncMemory();if(route.view!==lastRenderedView){previewGeneration++;previewModule?.showLibrary()}disposeAttachmentInfo();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(route.view);modeViews[mode]=route.view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[route.view];document.body.dataset.view=route.view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');if(workspace.data&&route.view==='map'&&canvasRuntime?.reconcile?.(p)){rememberReading();lastRenderedView=route.view;return}canvasDispose?.();p.replaceChildren();p.classList.remove('research-page','project-page');if(!workspace.data)return;if(route.view==='library')library(p);if(route.view==='topics')showProjects(p);if(route.view==='map')map(p);if(route.view==='subscriptions')subscriptions(p);if(route.view==='bulletin')bulletin(p);if(route.view==='journals')legacySubscriptions(p);if(route.view==='wechat')renderWechat(p);if(route.view==='notes')notes(p);if(route.view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==route.view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=route.view}
+function renderNow(){inspectorRailController.dispose();inspectorController.disposeLibraryInspector();featureViews.invalidate();canvasNoteTrackNavigation();if(canvasRuntime&&!canvasRuntime.matches?.())canvasDispose?.();canvasSyncMemory();if(route.view!==lastRenderedView){previewGeneration++;previewModule?.showLibrary()}disposeAttachmentInfo();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(route.view);modeViews[mode]=route.view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[route.view];document.body.dataset.view=route.view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');if(workspace.data&&route.view==='map'&&canvasRuntime?.reconcile?.(p)){rememberReading();lastRenderedView=route.view;return}canvasDispose?.();p.replaceChildren();p.classList.remove('research-page','project-page');if(!workspace.data)return;if(route.view==='library')library(p);if(route.view==='topics')showProjects(p);if(route.view==='map')map(p);if(route.view==='subscriptions')subscriptions(p);if(route.view==='bulletin')bulletin(p);if(route.view==='journals')legacySubscriptions(p);if(route.view==='wechat')renderWechat(p);if(route.view==='notes')notes(p);if(route.view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==route.view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=route.view}
 const WEB_HISTORY_LIMIT=100,WEB_WINDOW_NAME='_blank',WEB_FRAME_SANDBOX='allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads';
 let webHistory={entries:[],index:-1},webWindow=null,webProbe=0;
 function webTarget(){return webHistory.index<0?null:webHistory.entries[webHistory.index]}
@@ -1295,14 +1301,7 @@ function libraryAttachmentInspector(parent,item,attachment){
  parent.append(btn('‹ '+item.title,()=>{selectedAttachment=null;renderLibraryResults()},'text-btn library-parent-return'));
  if(thumb)mountLibraryAttachment(thumb,attachment,pages)
 }
-function mountLibraryInspectorRail(detail,hasItem){
- const index=el('nav','library-section-index');index.setAttribute('aria-label','条目章节');
- const toggle=btn('',()=>{libraryInspectorCollapsed=!libraryInspectorCollapsed;renderLibraryResults()},'library-pane-toggle');toggle.append(libraryGlyph('pane'));toggle.setAttribute('aria-label',libraryInspectorCollapsed?'展开条目窗格':'收起条目窗格');toggle.title='开/合条目窗格';toggle.setAttribute('aria-expanded',String(!libraryInspectorCollapsed));toggle.setAttribute('aria-controls','libraryInspectorContent');index.append(toggle);
- const sections=[...detail.children].filter(node=>node.tagName?.toLowerCase()==='details');
- for(const section of sections){const summary=section.children[0],label=summary._libraryLabel||summary.childNodes?.[0]?.textContent||summary.textContent.replace('＋','');section.dataset.sectionLabel=label;summary.prepend(libraryGlyph(librarySectionGlyph(label)));const button=btn('',()=>{libraryInspectorCollapsed=false;$('#content').dataset.inspectorCollapsed='false';toggle.setAttribute('aria-label','收起条目窗格');toggle.setAttribute('aria-expanded','true');section.open=true;section.scrollIntoView?.({block:'start'})},'');button.append(libraryGlyph(librarySectionGlyph(label)));button.setAttribute('aria-label',label);button.title=label;index.append(button)}
- if(!hasItem)for(const[label,glyph]of [['信息','info'],['摘要','abstract'],['附件','attachment'],['笔记','note'],['文库和分类','library'],['标签','tag'],['相关','related']]){const button=btn('',()=>{},'');button.append(libraryGlyph(glyph));button.setAttribute('aria-label',label);button.title=label+'（请先选择条目）';button.disabled=true;button.dataset.uiDisabled='true';index.append(button)}
- const content=el('div','library-inspector-content');content.id='libraryInspectorContent';content.append(...detail.children);detail.replaceChildren(content,index);$('#content').dataset.inspectorCollapsed=String(libraryInspectorCollapsed)
-}
+function mountLibraryInspectorRail(...args){return inspectorRailController.mountLibraryInspectorRail(...args)}
 
 function libraryDraft(...args){return draftsController.libraryDraft(...args)}
 function savedDraftWorkspace(...args){return draftsController.savedDraftWorkspace(...args)}
