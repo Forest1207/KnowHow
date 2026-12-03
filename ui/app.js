@@ -618,8 +618,14 @@ import {createNoteChromeController} from './features/notes/Chrome.jsx';
 const noteChromeController=createNoteChromeController({
  get session(){return session},get route(){return route},get noteDraft(){return noteState.noteDraft},get noteSource(){return noteState.noteSource},get el(){return el},get icons(){return icons},get noteTitle(){return noteTitle},get canvasNoteReturnCurrent(){return canvasNoteReturnCurrent},get canvasReturnFromNote(){return canvasReturnFromNote},get newNote(){return newNote},get toggleNoteSource(){return toggleNoteSource},disposeNoteStatus,
 });
+import {createNoteSidebarController} from './features/notes/Sidebar.jsx';
+const noteSidebarController=createNoteSidebarController({
+ get session(){return session},get route(){return route},get noteDraft(){return noteState.noteDraft},get icons(){return icons},get noteTitle(){return noteTitle},get notePlain(){return notePlain},get noteFence(){return noteFence},get oneSearchPhrase(){return oneSearchPhrase},get hiddenSearchTerms(){return hiddenSearchTerms},get searchHitSnippet(){return searchHitSnippet},
+});
 import {createEditorController} from './features/notes/editor.js';
 const editorController=createEditorController({
+renderNoteSidebar:(...args)=>noteSidebarController.render(...args),
+disposeNoteSidebar:box=>noteSidebarController.dispose(box),
 refreshNoteChrome:()=>noteChromeController.refresh(),
 get mountNoteStatus(){return mountNoteStatus},
 get promptDialog(){return promptDialog},
