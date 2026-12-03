@@ -1,3 +1,4 @@
+import {renderDraftStatus} from './features/library/DraftStatus.jsx';
 import {createCollectionController} from './features/library/collections.js';
 const collectionController=createCollectionController({
 get $(){return $},
@@ -367,6 +368,7 @@ get workspace(){return workspace},
 });
 import {createDraftsController} from './features/library/drafts.js';
 const draftsController=createDraftsController({
+get renderDraftStatus(){return renderDraftStatus},
 get $(){return $},
 get TRASH(){return TRASH},
 get api(){return api},

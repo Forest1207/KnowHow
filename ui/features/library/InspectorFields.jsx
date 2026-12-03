@@ -28,11 +28,21 @@ function TypeField({value,options,actions}) {
     if(actions.current(event.currentTarget)){actions.update('type',event.currentTarget.value);actions.save()}
   }}>{options.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></>;
 }
+function CollectionFields({options,draft,actions}) {
+  return <>{options.map(collection=><label className="check" key={collection.id}>
+    <input type="checkbox" defaultChecked={(draft.item.collectionIds||[]).includes(collection.id)} onChange={event=>{
+      if(!actions.current(event.currentTarget)||!actions.collectionExists(collection.id))return;
+      const ids=new Set(draft.item.collectionIds||[]);event.currentTarget.checked?ids.add(collection.id):ids.delete(collection.id);
+      actions.update('collectionIds',[...ids]);actions.save();
+    }}/><span>{collection.name}</span>
+  </label>)}</>;
+}
 export function createInspectorFields(host,draft) {
   let disposed=false;const containers=[];
   const actions={
     current:node=>!disposed&&node.isConnected&&!host.session.expired&&host.session.user?.id===draft.owner&&host.session.epoch===draft.epoch&&host.libraryDrafts.get(draft.item.id)===draft,
     update:(key,value)=>host.updateLibraryDraft(draft.item.id,key,key==='tags'?value.split(/[,，]/).map(tag=>tag.trim()).filter(Boolean):value,draft),
+    collectionExists:id=>host.workspace.data?.collections.some(collection=>collection.id===id),
     save:()=>host.saveLibraryDraft(draft.item.id,draft)
   };
   function mount(container,element) {
@@ -53,6 +63,10 @@ export function createInspectorFields(host,draft) {
     const container=host.el('label','library-property');parent.append(container);
     mount(container,<TypeField value={item.type||'文献'} {...{options,actions}}/>);
   }
+  function collections(parent) {
+    const container=host.el('div','library-collection-options');parent.append(container);
+    mount(container,<CollectionFields options={host.workspace.data.collections} {...{draft,actions}}/>);
+  }
   function dispose(){disposed=true;for(const container of containers)unmountReact(container);containers.length=0}
-  return {field,type,dispose};
+  return {field,type,collections,dispose};
 }

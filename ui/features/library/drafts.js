@@ -9,7 +9,15 @@ function savedDraftWorkspace(result,expectedRevision){
  if(!runtime.workspaceResponseCanAdvance(result))throw Error('保存结果待核实');
  return result;
 }
-function libraryDraftStatus(id){const draft=runtime.libraryDrafts.get(id),node=runtime.$('#librarySaveStatus');if(node&&runtime.route.selected===id){node.textContent=draft?.error||'';const box=runtime.$('#librarySaveState');if(box)box.hidden=!draft?.error;for(const button of box?.children||[])if(button.tagName?.toLowerCase()==='button')button.hidden=!draft?.error}}
+function libraryDraftStatus(id){
+ const draft=runtime.libraryDrafts.get(id),box=runtime.$('#librarySaveState');
+ if(!box||runtime.route.selected!==id||box.dataset.itemId!==id)return;
+ const current=()=>box.isConnected&&runtime.route.selected===id&&draftCurrent(draft);
+ runtime.renderDraftStatus(box,{error:draft?.error||'',busy:runtime.workspace.busy||runtime.session.expired,
+  onRetry:()=>{if(current()&&!runtime.workspace.busy){draft.error='';saveLibraryDraft(id,draft)}},
+  onReconcile:()=>{if(current())reconcileLibraryDraft(id)}
+ });
+}
 function updateLibraryDraft(id,key,value,expectedDraft=null){const draft=runtime.libraryDrafts.get(id);if(!draftCurrent(draft)||(expectedDraft&&expectedDraft!==draft))return false;draft.item[key]=value;draft.changed.add(key);draft.generation++;draft.dirty=true;draft.error='';libraryDraftStatus(id)}
 async function saveLibraryDraft(id,expectedDraft=null){
  const draft=runtime.libraryDrafts.get(id);if(!draftCurrent(draft)||(expectedDraft&&expectedDraft!==draft)||!draft.dirty||draft.error||draft.composing||runtime.session.expired||!runtime.workspace.data)return false;
@@ -25,7 +33,19 @@ async function saveLibraryDraft(id,expectedDraft=null){
  runtime.workspace.data=verified.state;runtime.workspace.revision=verified.revision;runtime.nav();runtime.renderLibraryTags();draft.isNew=false;if(draft.generation===generation){draft.item=runtime.clone(saved);draft.base=runtime.clone(saved);draft.changed.clear();draft.dirty=false;draft.error=''}else{const changes=Object.fromEntries(Object.keys(draft.item).filter(key=>JSON.stringify(draft.item[key])!==JSON.stringify(sentDraft[key])).map(key=>[key,draft.item[key]]));draft.item={...runtime.clone(saved),...changes};draft.base=runtime.clone(saved);draft.changed=new Set(Object.keys(changes))}runtime.refreshLibraryList();const attach=runtime.$('#libraryAttachButton');if(attach&&runtime.route.selected===id){attach.disabled=false;attach.dataset.uiDisabled='false'}const upload=runtime.$('#libraryDraftUpload');if(upload&&runtime.route.selected===id){upload.disabled=false;upload.dataset.uiDisabled='false'}return true
  }catch(error){if(!draftCurrent(draft))return false;draft.error=error.message||'保存失败，输入已保留';return false}finally{if(!runtime.session.expired&&owner===runtime.session.user?.id&&epoch===runtime.session.epoch){runtime.librarySaving=false;runtime.lock(false);libraryDraftStatus(id)}if(draftCurrent(draft)&&draft.dirty&&!draft.error&&!draft.composing)saveLibraryDraft(id,draft)}
 }
-async function reconcileLibraryDraft(id){const draft=runtime.libraryDrafts.get(id),owner=runtime.session.user?.id;if(!draft||runtime.workspace.busy||runtime.session.expired)return;runtime.lock(true);try{const result=await runtime.api('/api/state');if(!draftCurrent(draft))return;if(!result.state||result.revision===undefined)throw Error('云端响应不完整');runtime.workspace.data=result.state;runtime.workspace.revision=result.revision;draft.review=true;runtime.renderLibraryResults()}catch(error){if(!draftCurrent(draft))return false;draft.error=error.message;libraryDraftStatus(id)}finally{runtime.lock(false)}}
+async function reconcileLibraryDraft(id){
+ const draft=runtime.libraryDrafts.get(id),owner=runtime.session.user?.id,epoch=runtime.session.epoch;
+ if(!draftCurrent(draft)||runtime.workspace.busy)return;
+ const sameSession=()=>!runtime.session.expired&&runtime.session.user?.id===owner&&runtime.session.epoch===epoch;
+ runtime.lock(true);
+ try{
+  const result=await runtime.api('/api/state');if(!draftCurrent(draft))return;
+  if(!result.state||!Number.isSafeInteger(result.revision)||result.revision<0||!runtime.workspaceResponseCanAdvance(result))throw Error('云端响应不完整');
+  if(result.revision<runtime.workspace.revision)throw Error('已收到更新的资料版本，请重新核对');
+  runtime.workspace.data=result.state;runtime.workspace.revision=result.revision;draft.review=true;runtime.renderLibraryResults();
+ }catch(error){if(!draftCurrent(draft))return false;draft.error=error.message;libraryDraftStatus(id)}
+ finally{if(sameSession()){runtime.lock(false);libraryDraftStatus(id)}}
+}
 function newLibraryItem(type='journal-article'){if(runtime.workspace.busy||!runtime.workspace.data)return;if(runtime.route.collection===runtime.TRASH)runtime.route.collection='all';if(runtime.route.view!=='library'){runtime.route.view='library';runtime.render()}const item={id:runtime.uid(),title:'',type,authors:'',date:'',doi:'',url:'',abstract:'',note:'',tags:[],collectionIds:runtime.filedIn(),links:[],attachments:[],versions:[],provenance:{source:'manual',retrievedAt:new Date().toISOString()},ai:{status:'not_connected'}};const draft=libraryDraft(item);draft.dirty=true;runtime.route.selected=item.id;runtime.renderLibraryResults();runtime.$('#libraryField-title')?.focus()}
 return {libraryDraft,savedDraftWorkspace,libraryDraftStatus,updateLibraryDraft,saveLibraryDraft,reconcileLibraryDraft,newLibraryItem};
 }
