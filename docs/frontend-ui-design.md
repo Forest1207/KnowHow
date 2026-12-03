@@ -1,0 +1,64 @@
+# 前端 UI 与交互设计改进方案
+
+配套架构文档：[frontend-architecture-design.md](frontend-architecture-design.md)
+
+## 1. 设计定位与原则
+
+- **主工作区**：保持克制的黑白灰扁平排版（类似 Notion / Linear），让文献、笔记与思维图内容本身成为视觉中心。
+- **弹出与切换窗口**：**统一向 macOS 悬浮窗语言对齐**（延续官网 `ui/home.html` 示例窗与 `ui/attachment-reader.css` PDF 阅读器的毛玻璃、标题栏与高光描边质感），消除工作台与各弹窗之间的割裂感。
+
+## 2. 当前 UI 与工程缺点清单
+
+### 2.1 视觉与设计系统
+1. **字号与色彩 Token 失真**：`ui/style.css` 中 `--text-2xs`、`--text-xs`、`--text-sm`、`--text-base` 全部等同于 `14px`，列表、元信息与标签缺乏视觉层级；除 `--danger` 外缺少 `--accent`、`--success`、`--warning` 等语义色，复杂科研状态只能靠黑白灰硬撑，扫视成本高。
+2. **窗口风格不统一**：`ui/home.html` 的产品示例窗和 `ui/attachment-reader.css` 的 PDF 阅读器均为 macOS 悬浮窗风格，但工作台内 `<dialog>`（设置、编辑、确认等）仍是普通白框，缺少统一的窗口样式规范。
+3. **硬编码色值多、登录页脱节、暗色细节粗糙**：主样式 `:root` 外散布着 `#0a84ff`、`#6788b3`、`#f7f7f7`、`#d8d8d8` 等硬编码色值；`ui/login.css` 重复声明了 `@font-face` 且基础变量（`--ink`、`--error`、字号）与主站不一致；`public/knowhow-brand.css` 在暗色模式下直接给 `.kh-logo` 加了浅灰方块衬底，显得生硬。
+
+### 2.2 布局与交互体验
+4. **常驻骨架与底部悬浮框挤压视口**：左侧 `52px` Rail + `260px` Sidebar 固定占去 `312px`，底部 `.composer-dock` 在所有视图（含阅读/白板）中常驻悬浮，中小屏幕下主内容区偏窄，且需用 CSS 补丁垫高页面底部防遮挡。
+5. **原生 `confirm()` / `window.prompt()` 破坏沉浸感**：`ui/app.js` 中约 10 处直接调用浏览器原生弹窗（彻底删除、移动附件、丢弃/删除笔记、编辑追问、重置模板等），无法适配暗色模式与 macOS 风格，同步阻塞且视觉突兀。
+6. **多处 `outline: none` 破坏键盘焦点**：`ui/style.css` 至少 6 处用 `outline: none` / `outline: 0` 覆盖了全局 `:focus-visible` 且未补足替代焦点环，键盘 `Tab` 导航易丢失焦点。
+7. **全量 `replaceChildren()` 重建 DOM**：`ui/app.js` 中有 42 处全量替换节点，导致过渡动画受限、滚动位置/展开态/焦点难以自然保持。
+
+### 2.3 CSS 与 HTML 工程质量
+8. **CSS 单体膨胀与补丁式堆叠**：`ui/style.css` 长达 7052 行，含 37 处 `!important`，后半段存在大量单行压缩规则与 `body[data-view=...]` 强覆盖。
+9. **响应式断点碎片化与触控硬编码**：混用 13 种 `@media` 宽度断点（`480px` 到 `1450px`），部分窄屏/触控适配依赖写死的像素偏移（如 `padding-left: 112px`）。
+10. **`z-index` 层级失控**：缺少分层 Token，散落 20 多种随意数值（`0` 到 `10000`），悬浮层易互相遮挡。
+11. **新旧样式混杂与单行 HTML**：`ui/attachment-reader.css` 第 2 行保留了整段旧的全屏规则并与新悬浮窗规则混在同一文件中；`ui/index.html` 整页压缩成 1 行，难以进行 Diff 与审查；`ui/home.html` 中 `og:image` 与 `canonical` 硬编码了具体域名。
+
+### 2.4 前端架构
+12. **大单体脚本与状态耦合**：7 大业务域原本全部耦合在 `ui/app.js` 中共享全局可变状态（已在第一阶段升级为 ESM 打包并开始通过 React 19 逐步拆分组件）。
+
+## 3. 改进设计方案
+
+### 3.1 重建 Design Tokens（`tokens.css`）
+- **字号梯度**：恢复清晰层级，例如 `--text-2xs: 11px`、`--text-xs: 12px`、`--text-sm: 13px`、`--text-base: 14px`、`--text-md: 15px`、`--text-lg: 16px`、`--text-xl: 20px`。
+- **语义色板**：保留中性主基调，仅在状态反馈与关键引导处引入克制的语义变量（`--accent`、`--accent-soft`、`--success`、`--warning`、`--danger`），清理 `:root` 外的硬编码十六进制色值。
+- **统一 `z-index` 分层**：收敛为 `--z-base`（`1`）、`--z-sticky`（`10`）、`--z-dock`（`20`）、`--z-popover`（`30`）、`--z-window`（`50`）、`--z-toast`（`80`）六个标准层级。
+- **macOS 窗口 Token**：沉淀 `--win-backdrop`、`--win-bg`、`--win-titlebar`、`--win-border`、`--win-ring`、`--win-shadow` 与亮暗主题覆盖，供所有弹窗与阅读器共用。
+- **共享字体与登录页对齐**：抽离 `@font-face` 与基础 Tokens，使 `ui/login.css` 与工作台保持一致的字号、色彩和暗色适配；为 `.kh-logo` 提供暗色模式透明底/反色版本，移除硬衬底方块。
+
+### 3.2 统一 macOS 风格窗口与确认交互
+- **全部 `<dialog>` 窗口 macOS 化**：
+  - `searchDialog`：对齐 Spotlight / Raycast 风格的居中毛玻璃悬浮搜索条与键盘导航高亮；
+  - `settings`：对齐 macOS 系统设置，左侧采用半透明磨砂导航栏，右侧采用分组卡片（延续 `ProviderPanel.jsx` 风格）；
+  - `editor`、`providerEditor`、`aiConfirm`、`aiUnsaved`、`accountLink`、`invitations`：统一使用紧凑渐变/磨砂标题栏、交通灯/圆角关闭控件与对齐的底部操作栏。
+- **替换原生 `confirm()` / `window.prompt()`**：封装统一的异步 macOS 风格确认框（`confirmSheet`）与输入弹窗（`promptSheet`），支持键盘 `Esc` / `Enter`、危险操作红色主按钮以及暗色模式。
+
+### 3.3 空间与可访问性优化
+- **优化 `.composer-dock` 展示策略**：在纯阅读、Markdown 笔记或白板等需要最大化画布空间的模式下，支持自动收起或折叠为右下角轻量唤起按钮，取消页面底部用于防遮挡的硬编码留白补丁。
+- **收敛响应式断点**：将 13 种碎片断点统一收敛为 `640px`（移动端）、`900px`（平板/窄分屏）、`1200px`（常规桌面）三档核心断点，用 Flex/Grid 自适应替代固定像素 `padding-left` 偏移。
+- **修复键盘焦点环**：移除粗暴的 `outline: none`，确保所有交互控件、输入框与画布节点在 `:focus-visible` 下拥有高对比度焦点环。
+
+### 3.4 CSS 与 HTML 工程清理
+- 清理 `ui/attachment-reader.css` 第 2 行遗留的旧全屏规则；
+- 将 `ui/index.html` 格式化为可读的多行结构，便于 Diff 与审查；
+- 逐步消除 `ui/style.css` 中的 `!important` 与 `body[data-view=...]` 补丁，配合架构拆分按功能域拆分为独立的样式文件；
+- 将 `ui/home.html` 中的 `canonical` 与 `og:image` 域名改为构建时注入或相对/配置化地址。
+
+## 4. 建议推进顺序
+
+1. **Token 与公共窗口基建**：先抽离 `tokens.css`（修复字号/语义色/`z-index`/macOS 窗口变量）并统一 `login.css`、暗色 Logo 与 `:focus-visible` 焦点环。
+2. **弹窗与确认框统一**：将原生 `confirm()` / `prompt()` 与现有 `<dialog>` 逐步切换为统一的 macOS 风格窗口与 Sheet。
+3. **布局与代码清理**：格式化 `ui/index.html`，清理 `ui/attachment-reader.css` 旧规则，收敛媒体查询断点，并优化 `.composer-dock` 在阅读/白板模式下的空间占用。
+4. **随 React 19 迁移消除 `replaceChildren()`**：结合 [frontend-architecture-design.md](frontend-architecture-design.md) 的模块拆分，逐步把高频重绘视图迁入组件化渲染与独立样式文件。
