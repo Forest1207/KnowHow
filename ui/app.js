@@ -316,6 +316,8 @@ get workspaceResponseCanAdvance(){return workspaceResponseCanAdvance},
 });
 import {createBulletinSourcesController} from './features/bulletin/sources-controller.js';
 const bulletinSourcesController=createBulletinSourcesController({
+get safeURL(){return safeURL},
+disposeOriginalAccess:box=>originalAccessController.dispose(box),
 get TRASH(){return TRASH},
 get api(){return api},
 get autoBulletinBusy(){return autoBulletinBusy},set autoBulletinBusy(value){autoBulletinBusy=value},
