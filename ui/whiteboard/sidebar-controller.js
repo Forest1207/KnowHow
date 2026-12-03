@@ -22,11 +22,14 @@ async function addSource(){if(!runtime.ctx.active||!runtime.sourcePreview||runti
  }catch(e){if(runtime.ctx.active)runtime.setError(e.message)}finally{runtime.ctx.sourceSaving=false;if(runtime.ctx.active)runtime.setSourceSaving(false)}}
 async function showShare(){if(!runtime.ctx.active)return;runtime.setPanel('share');const current=context();try{const data=await runtime.host.api(runtime.endpoint('/members'));if(current())runtime.setMembers(data.members)}catch(e){if(current())runtime.setError(e.message)}}
 async function share(event){
- event.preventDefault();if(!runtime.ctx.active||runtime.ctx.shareSaving)return;if(runtime.hasDirty()){runtime.setError('请先保存改动');return}
- const f=new FormData(event.target);if(!confirm('共享画布中的文字、图片与已确认的研究摘要？'))return;
- const current=context();runtime.ctx.shareSaving=true;
- try{await runtime.host.api(runtime.endpoint('/members'),{method:'POST',body:JSON.stringify({email:f.get('email'),role:f.get('role'),confirmed:true,revision:runtime.ctx.revision})});if(!runtime.ctx.active)return;runtime.setShared(true);if(current()){runtime.setError('');await showShare()}}
- catch(e){if(current())runtime.setError(e.message)}finally{runtime.ctx.shareSaving=false}
+ event.preventDefault();if(!runtime.ctx.active||runtime.ctx.role!=='owner'||runtime.ctx.shareSaving)return;if(runtime.hasDirty()){runtime.setError('请先保存改动');return}
+ const f=new FormData(event.target),revision=runtime.ctx.revision,current=context();runtime.ctx.shareSaving=true;
+ try{
+  if(!await runtime.host.confirm({title:'共享白板',message:'共享画布中的文字、图片与已确认的研究摘要？',confirmLabel:'确认共享'}))return;
+  if(!current()||runtime.ctx.role!=='owner')return;
+  if(runtime.hasDirty()||runtime.ctx.revision!==revision){runtime.setError('白板已变化，请保存后重新确认共享');return}
+  await runtime.host.api(runtime.endpoint('/members'),{method:'POST',body:JSON.stringify({email:f.get('email'),role:f.get('role'),confirmed:true,revision})});if(!runtime.ctx.active)return;runtime.setShared(true);if(current()){runtime.setError('');await showShare()}
+ }catch(e){if(current())runtime.setError(e.message)}finally{runtime.ctx.shareSaving=false}
 }
 return {showSources,refreshBinding,previewSource,addSource,showShare,share};
 }
