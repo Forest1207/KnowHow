@@ -1,3 +1,5 @@
+import {createConfirmSheet} from './components/confirm-sheet.js';
+import {createOwnerBootstrap} from './features/auth/bootstrap.js';
 'use strict';
 (() => {
   const $ = selector => document.querySelector(selector);
@@ -164,14 +166,7 @@
     catch (error) { message(error.message, true, true); }
     finally { setPending(false); }
   };
-  $('#bootstrapOwner').onclick = async () => {
-    if (pending || !config?.bootstrapAvailable) return;
-    if (!confirm('将当前 ChatGPT 账户设为 KnowHow 的所有者，并启用资料库与邀请管理？')) return;
-    message(''); setPending(true);
-    try { await request('/api/auth/sign-out', {}); await request('/api/owner/bootstrap', { confirmed: true }); await enterWorkspace(); }
-    catch (error) { message(error.message, true, true); }
-    finally { setPending(false); }
-  };
+  $('#bootstrapOwner').onclick = createOwnerBootstrap({get pending(){return pending},get config(){return config},confirm:createConfirmSheet(document),message,setPending,request,enterWorkspace});
   $('#retryLoginConfig').onclick = () => { message(''); loadConfig(); };
   window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
   readInvite(); loadConfig();

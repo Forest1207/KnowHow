@@ -1,4 +1,6 @@
 @import "./styles/tokens.css";
+@import "./styles/components.css";
+@import "./styles/windows.css";
 
 * {
   box-sizing: border-box;
@@ -228,3 +230,8 @@ a[aria-disabled=true] {
     font-size: 28px;
   }
 }
+
+/* Authentication uses the shared window without full-width sign-in button rules. */
+.workbench-dialog { max-height: calc(100dvh - 32px); overflow: auto; }
+.workbench-dialog .dialog-actions button { width: auto; min-height: 40px; padding: 8px 14px; border-radius: var(--radius-sm); cursor: pointer; }
+.workbench-dialog .outline { border: 1px solid var(--line); background: var(--bg); }
