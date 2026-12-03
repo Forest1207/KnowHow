@@ -12,10 +12,10 @@ export function createDiscoveryActions(runtime){
    if(runtime.workspaceResponseCanAdvance(result)){runtime.workspace.data=result.state;runtime.workspace.revision=result.revision}
    onSaved?.(result);runtime.discoverySelection.clear();runtime.render();runtime.notify(typeof message==='function'?message(result):message);return true;
   }catch(error){if(current()){runtime.notify(error.message,true);await runtime.loadDiscovery()}return false}
-  finally{runtime.lock(false)}
+  finally{if(current())runtime.lock(false)}
  }
  async function confirmCandidateType(candidate,type){
-  if(!available())return;const current=confirmationGuard(),dialog=runtime.candidateDetailDialog;
+  if(!available()||!['article','review'].includes(type)||!runtime.discoveryData.candidates.includes(candidate))return;const current=confirmationGuard(),dialog=runtime.candidateDetailDialog;
   const name=type==='review'?'综述':'研究论文',warning=['excluded','conflict'].includes(candidate.evidence?.status)?'索引记录存在排除或冲突信息。':'';
   const accepted=await runtime.promptDialog({title:'确认文献类型',message:`${warning}确认「${candidate.title}」属于${name}？`,confirmLabel:'确认'});
   if(!accepted||!current())return;

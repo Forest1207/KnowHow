@@ -256,6 +256,7 @@ import {createSearchController} from './features/search/controller.js';
 
 import {createDiscoveryView} from './features/discovery/view.js';
 const discoveryView=createDiscoveryView({
+get route(){return route},get safeURL(){return safeURL},
 get session(){return session},
 get $(){return $},
 get api(){return api},
