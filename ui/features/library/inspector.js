@@ -1,12 +1,13 @@
+import {createConflictReview} from './conflict-review.js';
 import {disposeDraftStatus} from './DraftStatus.jsx';
 import {createInspectorFields} from './InspectorFields.jsx';
 // Explicit runtime ports keep this component independently testable.
 export function createInspectorController(runtime){
-let fields=null,saveStatus=null;
-function disposeLibraryInspector(){fields?.dispose();fields=null;disposeDraftStatus(saveStatus);saveStatus=null}
+let fields=null,saveStatus=null,conflictReview=null;
+function disposeLibraryInspector(){fields?.dispose();fields=null;disposeDraftStatus(saveStatus);saveStatus=null;conflictReview?.dispose();conflictReview=null}
 function libraryInspector(parent,original){
  disposeLibraryInspector();
- parent.append(runtime.el('h2','library-record-heading',original.title||'未命名条目'));const draft=runtime.libraryDraft(original),item=draft.item;fields=createInspectorFields(runtime,draft);const status=runtime.el('div','library-save-state');status.id='librarySaveState';status.dataset.itemId=item.id;status.hidden=true;saveStatus=status;parent.append(status);if(draft.review){const review=runtime.el('section','library-conflict');review.append(runtime.el('h3','','核对修改'));const current=runtime.workspace.data.items.find(x=>x.id===item.id);if(current){for(const key of draft.changed){review.append(runtime.el('p','hint',key+' · 云端：'+JSON.stringify(current[key]??'')+' · 我的修改：'+JSON.stringify(item[key]??'')))}review.append(runtime.btn('采用我的修改',()=>{draft.base=runtime.clone(current);draft.error='';draft.review=false;runtime.saveLibraryDraft(item.id,draft)},'outline'),runtime.btn('采用云端内容',()=>{runtime.libraryDrafts.delete(item.id);runtime.renderLibraryResults()},'text-btn'))}else review.append(runtime.el('p','hint','云端已没有此条目，请复制保留需要的内容。'));parent.append(review)}runtime.libraryDraftStatus(item.id);
+ parent.append(runtime.el('h2','library-record-heading',original.title||'未命名条目'));const draft=runtime.libraryDraft(original),item=draft.item;fields=createInspectorFields(runtime,draft);const status=runtime.el('div','library-save-state');status.id='librarySaveState';status.dataset.itemId=item.id;status.hidden=true;saveStatus=status;parent.append(status);if(draft.review){const review=runtime.el('section','library-conflict');parent.append(review);conflictReview=createConflictReview(runtime,draft,review)}runtime.libraryDraftStatus(item.id);
  function section(name,open=true){const s=runtime.el('details','library-info-section');s.open=open;s.append(runtime.el('summary','',name));parent.append(s);return s}
  const info=section('信息');fields.type(info);for(const[key,label]of[['title','标题'],['authors','作者'],['journal','期刊'],['date','日期'],['doi','DOI'],['url','网址'],['version','版本']])fields.field(info,key,label,key==='title');
  const source=item.doi?'https://doi.org/'+item.doi:item.url;if(runtime.safeURL(source))info.append(runtime.link('原文 ↗',source));const infoMetrics=runtime.el('div','library-info-metrics');info.append(infoMetrics);void runtime.loadItemMetrics(item,infoMetrics);fields.field(section('摘要'),'abstract','摘要',true);fields.field(section('笔记'),'note','笔记',true);

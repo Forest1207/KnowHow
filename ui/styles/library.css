@@ -1233,3 +1233,12 @@ body[data-view=map] .canvas-topbar{margin-top:0}
 body[data-view=map] .canvas-viewport{height:calc(100dvh - 190px);min-height:420px}
 .canvas-minimap{left:auto;right:82px;bottom:86px;width:160px;height:100px}
 @media(max-width:760px){body[data-view=map] main{height:auto;overflow:visible}body[data-view=map] #content{height:auto;padding:8px 10px 0;overflow:visible}body[data-view=map] .canvas-viewport{height:62vh;min-height:380px}}
+
+/* Conflict values wrap without widening the inspector. */
+.library-conflict-fields {margin:12px 0;display:grid;gap:12px}
+.library-conflict-fields > div {display:grid;gap:6px}
+.library-conflict-fields dt {font-size:var(--text-sm);font-weight:var(--weight-strong)}
+.library-conflict-fields dd {margin:0;min-width:0;padding:8px;border:1px solid var(--line);border-radius:var(--radius-xs);background:var(--bg)}
+.library-conflict-fields dd > span {font-size:var(--text-xs);color:var(--muted)}
+.library-conflict-fields pre {margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:var(--text-sm)}
+.library-conflict-actions {display:flex;flex-wrap:wrap;gap:8px}
