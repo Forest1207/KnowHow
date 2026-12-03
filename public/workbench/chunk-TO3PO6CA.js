@@ -1,1 +1,0 @@
-import{c as m}from"./chunk-AJZ5EUWE.js";import{b as f}from"./chunk-EK7ODJWE.js";var r=f(m(),1),u=new WeakMap;function l(t,e){if(!t)return null;let o=u.get(t);return o||(o=(0,r.createRoot)(t),u.set(t,o)),o.render(e),()=>n(t)}function n(t){let e=t&&u.get(t);e&&(e.unmount(),u.delete(t))}export{l as a,n as b};
