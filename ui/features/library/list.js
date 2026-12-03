@@ -75,6 +75,7 @@ export function createListController(runtime) {
       runtime.mountLibraryInspectorRail(d,Boolean(item));w.append(d);
       scope.inspector=d;scope.inspectorKey=inspectorKey;
     }
+    if(keep&&preserveInspector&&item)runtime.refreshInspectorMetrics?.(item);
     scope.inspectorRevision=revision;
     for(const selector of ['#libraryAttachButton','#libraryAttachLinkButton']){
       const button=runtime.$(selector);if(button){button.disabled=!runtime.workspace.data.items.some(item=>item.id===runtime.route.selected);button.dataset.uiDisabled=String(button.disabled)}

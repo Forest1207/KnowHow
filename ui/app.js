@@ -1,3 +1,5 @@
+import {createItemMetricsController} from './features/library/item-metrics.js';
+const itemMetricsController=createItemMetricsController({get session(){return session},get workspace(){return workspace},get api(){return api}});
 import {createInspectorRailController} from './features/library/InspectorRail.jsx';
 const inspectorRailController=createInspectorRailController({
 get $(){return $},get el(){return el},get session(){return session},get route(){return route},
@@ -301,6 +303,7 @@ get workspaceResponseCanAdvance(){return workspaceResponseCanAdvance},
 import {researchState} from './features/research/state.ts';
 import {createListController} from './features/library/list.js';
 const listController=createListController({
+refreshInspectorMetrics:item=>inspectorController.refreshInspectorMetrics(item),
 disposeLibraryInspector:()=>inspectorController.disposeLibraryInspector(),
 get $(){return $},
 get TRASH(){return TRASH},
@@ -342,6 +345,7 @@ get workspace(){return workspace},
 import {libraryDrafts,libraryState} from './features/library/state.ts';
 import {createInspectorController} from './features/library/inspector.js';
 const inspectorController=createInspectorController({
+disposeItemMetrics:container=>itemMetricsController.disposeMetrics(container),
 get notify(){return notify},
 get session(){return session},
 get append(){return append},
@@ -1375,8 +1379,7 @@ function oaControl(candidate){
  box.refreshOA();return box;
 }
 
-const referenceCache=new Map(),itemMetricsCache=new Map(),referenceDetailCache=new Map();
-function itemMetricsKey(item){return [session.user?.id||'',item.id,item.doi||'',item.pmid||''].join('|')}
+const referenceCache=new Map(),referenceDetailCache=new Map();
 function referenceCacheKey(item){return [session.user?.id||'',item.id,item.doi||'',item.pmid||''].join('|')}
 function exportReferencesRIS(references,item){
  const lines=[];
@@ -1392,28 +1395,7 @@ function exportReferencesRIS(references,item){
  anchor.href=url;anchor.download=(item.title||'references').replace(/[\\/:*?"<>|]/g,'_').slice(0,80)+'.ris';
  document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-function renderItemMetrics(host,metrics){
- host.replaceChildren();
- const cas=metrics?.journalRank?.cas,jcr=metrics?.journalRank?.jcr;
- const rows=[
-  ['中科院分区',cas?`${cas.tier} 区${cas.top?' Top':''}`:'未收录'],
-  ['IF',Number.isFinite(jcr?.impactFactor)?`${jcr.impactFactor}（JCR ${jcr.year}）`:'未收录'],
-  ['被引',Number.isFinite(metrics?.citedBy)?`${metrics.citedBy} 次`:'—']
- ];
- const dl=el('dl','metadata library-info-metrics-list');
- for(const [label,value] of rows){append(dl,el('dt','',label),el('dd','',value))}
- host.append(dl);
-}
-async function loadItemMetrics(item,host){
- const key=itemMetricsKey(item),owner=session.user?.id,cached=itemMetricsCache.get(key);
- if(cached){renderItemMetrics(host,cached);return}
- host.textContent='读取期刊指标…';
- try{
-  const metrics=await api('/api/items/metrics',{method:'POST',body:JSON.stringify({itemId:item.id})});
-  if(session.expired||session.user?.id!==owner)return;
-  itemMetricsCache.set(key,metrics);renderItemMetrics(host,metrics);
- }catch(error){if(host.isConnected!==false)host.textContent=error.message||'期刊指标暂不可用'}
-}
+function loadItemMetrics(...args){return itemMetricsController.loadItemMetrics(...args)}
 let referenceCard=null;
 function markReferenceRow(row,on){if(!row)return;row.className=row.className.replace(/(^|\s)active(?=\s|$)/g,'').trim()+(on?' active':'');row.setAttribute('aria-expanded',String(on))}
 function closeReferenceCard(){const card=referenceCard;referenceCard=null;if(!card)return;markReferenceRow(card.row,false);card.node.remove();document.removeEventListener?.('pointerdown',card.outside,true);document.removeEventListener?.('keydown',card.key,true)}
