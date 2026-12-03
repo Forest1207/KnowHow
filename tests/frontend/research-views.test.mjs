@@ -5,12 +5,13 @@ import * as dom from '../../ui/core/dom.js';
 import {build} from 'esbuild';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
-import {createResearchMessages} from '../../ui/features/research/messages.js';
+
 import {createResearchCandidates} from '../../ui/features/research/candidates.js';
 const window=new Window();globalThis.window=window;globalThis.document=window.document;globalThis.MutationObserver=window.MutationObserver;
 const temp=await mkdtemp(new URL('../../.frontend-composer-',import.meta.url).pathname);
-await build({entryPoints:['ui/features/research/composer.js'],outdir:temp,bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
+await build({entryPoints:['ui/features/research/composer.js','ui/features/research/messages.js'],outdir:temp,bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
 const {createResearchComposer}=await import(pathToFileURL(temp+'/composer.js'));
+const {createResearchMessages}=await import(pathToFileURL(temp+'/messages.js'));
 
 function fixture(){
  document.body.innerHTML='<main id="content"></main>';
@@ -43,5 +44,36 @@ await test('removed composer releases its root and ignores retained controls',as
 });
 await test('unknown answer style falls back to automatic display',()=>{
  const {host,ports}=fixture();host.researchAnswerStyle='obsolete';document.body.append(createResearchComposer(host,ports).renderComposer());assert.equal(document.querySelector('#researchAnswerStyle').textContent,'自动');
+});
+function messageFixture(){
+ const f=fixture();f.host.session.epoch=1;f.host.route={view:'subscriptions'};f.host.researchFollowupsOpen=true;
+ f.turn={id:'turn',question:'Question',status:'complete',answer:{text:'Answer',followUps:['Next?'],citations:[]}};f.host.researchConversation.turns=[f.turn];
+ Object.assign(f.host,{evidenceSearchTerms:()=>[],researchNoteAction(){const b=dom.btn('Save note',()=>{f.calls.note=(f.calls.note||0)+1});return b},saveProjectAnswer(turn,citations){f.calls.saved={turn,citations}}});
+ Object.assign(f.ports,{researchProcessPanel:()=>null,researchCitation:c=>dom.el('details','research-evidence',c.title),researchAnswerBody:text=>dom.el('div','research-answer-text',text),researchReviseTurn(turn,edit){f.calls.revised={turn,edit}},researchSelectBranch:async id=>{f.calls.branch=id}});
+ f.view=createResearchMessages(f.host,f.ports);f.mount=()=>{const node=f.view.researchTurnView(f.turn);document.body.append(node);return node};return f;
+}
+await test('stream updates retain text nodes and only follow when near the bottom',()=>{
+ const f=messageFixture(),scroll=dom.el('div');scroll.id='researchScroll';Object.defineProperties(scroll,{scrollHeight:{value:1000},clientHeight:{value:200}});document.body.append(scroll);f.host.researchActiveJob={id:'job',text:'first',phase:'生成中'};const box=f.view.researchJobView();scroll.append(box);const text=box.querySelector('#researchStreamingText');scroll.scrollTop=800;f.host.researchActiveJob.text='first second';f.view.updateResearchJobView();assert.equal(box.querySelector('#researchStreamingText'),text);assert.equal(text.textContent,'first second');assert.equal(scroll.scrollTop,1000);scroll.scrollTop=10;f.host.researchActiveJob.phase='正在续接';f.view.updateResearchJobView();assert.equal(scroll.scrollTop,10);assert.equal(box.querySelector('[role=status]').textContent,'正在续接');
+ f.host.researchActiveJob={id:'new-job',text:'wrong'};f.view.updateResearchJobView();assert.equal(text.textContent,'first second');box.querySelector('button').click();assert.equal(scroll.scrollTop,10);
+});
+await test('branch actions resolve the latest turn and deepest selected child',()=>{
+ const f=messageFixture();f.host.researchConversation.branches=[{id:'turn',parentId:null,question:'First'},{id:'other',parentId:null,question:'Other'},{id:'child',parentId:'other',question:'Child'}];const node=f.mount();const latest={...f.turn,question:'Latest',answer:{text:'Updated',citations:[{number:1,title:'New'}]}};f.host.researchConversation.turns=[latest];[...node.querySelectorAll('button')].find(b=>b.textContent==='编辑问题').click();assert.equal(f.calls.revised.turn,latest);assert.equal(f.calls.revised.edit,true);[...node.querySelectorAll('button')].find(b=>b.textContent==='保存到研究项目').click();assert.equal(f.calls.saved.turn,latest);assert.equal(f.calls.saved.citations,latest.answer.citations);const select=node.querySelector('select');select.value='other';select.dispatchEvent(new window.Event('change',{bubbles:true}));assert.equal(f.calls.branch,'child');
+});
+await test('stale message controls and native note actions cannot mutate another session',()=>{
+ for(const change of [h=>h.session.epoch++,h=>h.researchEpoch++,h=>h.researchConversation={id:'other',turns:[]},h=>h.route.view='library']){
+  const f=messageFixture(),node=f.mount();change(f.host);for(const button of node.querySelectorAll('button'))button.click();assert.equal(f.calls.note,undefined);assert.equal(f.calls.revised,undefined);assert.equal(f.calls.saved,undefined);assert.equal(f.host.researchQuestion,'');
+ }
+});
+await test('followup disclosure updates locally and keeps answer DOM and selection',async()=>{
+ const f=messageFixture(),node=f.mount(),answer=node.querySelector('.research-answer-text'),head=node.querySelector('.research-followups-head');head.focus();head.click();for(let i=0;i<100&&!node.querySelector('.research-followup-list').hidden;i++)await new Promise(r=>setTimeout(r,10));assert.equal(node.querySelector('.research-followup-list').hidden,true);assert.equal(node.querySelector('.research-answer-text'),answer);assert.equal(document.activeElement,head);head.click();for(let i=0;i<100&&node.querySelector('.research-followup-list').hidden;i++)await new Promise(r=>setTimeout(r,10));node.querySelector('.research-followup').click();assert.equal(f.host.researchQuestion,'Next?');
+});
+await test('removed turns cannot be regenerated or saved through retained controls',()=>{
+ const f=messageFixture(),node=f.mount();f.host.researchConversation.turns=[];for(const label of ['编辑问题','重新生成','保存到研究项目'])[...node.querySelectorAll('button')].find(b=>b.textContent===label).click();assert.equal(f.calls.saved,undefined);assert.equal(f.calls.revised,undefined);
+});
+await test('message roots are released after their host is removed',async()=>{
+ const f=messageFixture(),node=f.mount();await new Promise(r=>setTimeout(r,0));node.remove();for(let i=0;i<100&&node.childNodes.length;i++)await new Promise(r=>setTimeout(r,10));assert.equal(node.childNodes.length,0);
+});
+await test('silent turns render only question and process without answer actions',()=>{
+ const f=messageFixture();f.turn.answer.silent=true;f.ports.researchProcessPanel=()=>dom.el('details','research-process-panel','Process');const node=f.mount();assert.equal(node.querySelector('.research-bubble').textContent,'Question');assert.ok(node.querySelector('.research-process-panel'));assert.equal(node.querySelector('.research-reply'),null);assert.equal(node.querySelector('button'),null);
 });
 }finally{document.body.replaceChildren();await new Promise(r=>setTimeout(r,20));await rm(temp,{recursive:true,force:true});window.happyDOM.abort()}

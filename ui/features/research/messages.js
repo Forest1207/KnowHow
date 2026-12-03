@@ -1,29 +1,46 @@
+import {createMessageComponents} from './Messages.jsx';
 export function createResearchMessages(host,ports){
-function researchBulbIcon(){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('class','research-followups-icon');svg.setAttribute('aria-hidden','true');const path=document.createElementNS(ns,'path');path.setAttribute('d','M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z');svg.append(path);return svg}
-function researchJobView(){const box=host.el('section','research-stream');box.append(host.el('p','research-status',host.researchActiveJob?.phase||'等待生成'));const text=host.el('div','research-answer-text research-stream-text',host.researchActiveJob?.text||'');text.id='researchStreamingText';box.append(text,host.el('p','hint','生成中'));const jump=host.btn('回到最新',()=>{const s=host.$('#researchScroll');if(s)s.scrollTop=s.scrollHeight},'text-btn');box.append(jump);return box}
-function updateResearchJobView(){const text=host.$('#researchStreamingText'),scroll=host.$('#researchScroll'),follow=scroll&&scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<100;if(text)text.textContent=host.researchActiveJob?.text||'';const label=host.$('.research-stream .research-status');if(label)label.textContent=host.researchActiveJob?.phase||'正在生成';if(follow)scroll.scrollTop=scroll.scrollHeight}
-function researchBranchActions(turn){const row=host.el('div','research-turn-actions');const siblings=(host.researchConversation?.branches||[]).filter(b=>b.parentId===(host.researchConversation.branches.find(x=>x.id===turn.id)?.parentId||null));if(siblings.length>1){const select=host.el('select');select.setAttribute('aria-label','回答分支');siblings.forEach((b,i)=>select.add(new Option((i+1)+' / '+siblings.length+' · '+b.question.slice(0,25),b.id)));select.value=turn.id;select.disabled=host.researchPending;select.onchange=()=>{let id=select.value;const seen=new Set();while(!seen.has(id)){seen.add(id);const child=host.researchConversation.branches.filter(b=>b.parentId===id).at(-1);if(!child)break;id=child.id}void ports.researchSelectBranch(id).catch(e=>host.notify(e.message,true))};row.append(select)}for(const [label,edit] of [['编辑问题',true],[turn.status==='error'?'重试':'重新生成',false]]){const b=host.btn(label,()=>void ports.researchReviseTurn(turn,edit),'text-btn');b.disabled=host.researchPending;row.append(b)}return row}
-function researchBubble(text,file=''){const row=host.el('div','research-user');if(file)row.append(host.el('div','research-file research-file-sent',file));row.append(host.el('div','research-bubble',text));return row}
-function researchProcessView(turn){return ports.researchProcessPanel(turn.process,{citations:turn.answer?.citations||[],key:'turn:'+turn.id})}
+const components=createMessageComponents(host);
 function selectResearchFollowup(turnId,text,context){
+ if(context.sessionEpoch!==undefined&&context.sessionEpoch!==host.session.epoch)return false;
  if(host.workspace.busy||host.session.expired||host.researchPending||host.researchLoading||host.researchUncertainId||host.researchConversation?.pending||!ports.researchCurrent(context.epoch,context.owner)||host.researchConversation?.id!==context.conversationId)return false;
  const turn=host.researchConversation?.turns?.at(-1);if(turn?.id!==turnId||turn.status!=='complete'||!turn.answer?.followUps?.some(value=>typeof value==='string'&&value.trim()===text))return false;
  if(host.researchQuestion.trim()&&host.researchQuestion.trim()!==text){host.notify('输入框中已有草稿，请先发送或清空');host.$('#researchQuestion')?.focus();return false}
  host.researchQuestion=text;host.researchMode='auto';host.researchRefresh();host.$('#researchQuestion')?.focus({preventScroll:true});return true
 }
-function researchTurnView(turn){const box=host.el('article','research-turn');box.append(researchBubble(turn.question,turn.fileName));if(turn.answer?.silent===true){box.dataset.turnId=turn.id;const process=researchProcessView(turn);if(process)box.append(process);return box}const reply=host.el('div','research-reply'),answer=turn.answer||{},citations=Array.isArray(answer.citations)?answer.citations:[],evidence=new Map();
- const byline=host.el('div','research-assistant-label');const mark=host.el('img','research-assistant-avatar kh-logo');mark.src='/knowhow-logo.png';mark.alt='';mark.width=22;mark.height=22;byline.append(mark,host.el('span','','KnowHow'));reply.append(byline);const process=researchProcessView(turn);if(process)reply.append(process);
- const terms=host.evidenceSearchTerms(turn.question,[],[...(turn.plan?.blocks||[]).flat(),...(turn.process?.search?.plan?.blocks||[]).flat()]);citations.forEach(c=>evidence.set(String(c.number),ports.researchCitation(c,terms)));reply.append(ports.researchAnswerBody(answer.text,evidence,answer.citationMentions));
- if(citations.length){const sources=host.el('details','research-answer-sources');const head=host.el('summary','research-sources-toggle');head.append(host.el('span','',(turn.action==='web'?'网页来源':'参考文献')+` (${citations.length})`),host.el('span','research-sources-chevron','⌄'));sources.append(head);for(const source of evidence.values())sources.append(source);reply.append(sources)}
- if(turn.status==='complete'&&turn.id===host.researchConversation?.turns?.at(-1)?.id&&Array.isArray(answer.followUps)&&answer.followUps.length){const context={conversationId:host.researchConversation.id,epoch:host.researchEpoch,owner:host.session.user?.id},follow=host.el('div','research-followups'),list=host.el('div','research-followup-list'),toggle=host.el('button','research-followups-head');toggle.type='button';toggle.setAttribute('aria-expanded',String(host.researchFollowupsOpen));toggle.append(researchBulbIcon(),host.el('span','','后续问题'),host.el('span','research-followups-chevron',host.researchFollowupsOpen?'⌃':'⌄'));toggle.onclick=()=>{host.researchFollowupsOpen=!host.researchFollowupsOpen;host.researchRefresh()};list.hidden=!host.researchFollowupsOpen;[...new Set(answer.followUps.filter(text=>typeof text==='string'&&text.trim()&&!/[<>]|\[\d+\]/.test(text)&&text.trim().length<=180).map(text=>text.trim()))].slice(0,3).forEach(text=>{const button=host.btn(text,()=>selectResearchFollowup(turn.id,text,context),'research-followup');button.prepend(host.el('span','research-followup-arrow','↳'));button.disabled=host.workspace.busy||host.session.expired||host.researchPending||host.researchLoading||Boolean(host.researchUncertainId||host.researchConversation?.pending);list.append(button)});if(list.childNodes.length){follow.append(toggle,list);reply.append(follow)}}
- if(turn.status==='complete'&&answer.text){
+function researchTurnView(turn){
+ const box=host.el('article','research-turn');box.dataset.turnId=turn.id;
+ const process=ports.researchProcessPanel(turn.process,{citations:turn.answer?.citations||[],key:'turn:'+turn.id});
+ const answer=turn.answer||{},citations=Array.isArray(answer.citations)?answer.citations:[],evidence=new Map();let answerBody=null,note=null;
+ if(answer.silent!==true){
+  const terms=host.evidenceSearchTerms(turn.question,[],[...(turn.plan?.blocks||[]).flat(),...(turn.process?.search?.plan?.blocks||[]).flat()]);
+  citations.forEach(c=>evidence.set(String(c.number),ports.researchCitation(c,terms)));
+  answerBody=ports.researchAnswerBody(answer.text,evidence,answer.citationMentions);
+  if(turn.status==='complete'&&answer.text){
   const sources=citations.map(c=>{
    const url=host.safeURL(c.url)||host.safeURL(c.landingUrl)||(c.doi?'https://doi.org/'+encodeURI(c.doi):'');
    const passages=[...new Set([c.webExcerpt,c.quote,...(c.passages||[]).map(p=>p.excerpt)].filter(Boolean))];
    return ['['+c.number+'] '+c.title,url,...passages.map(p=>'> '+p.split('\n').join('\n> '))].filter(Boolean).join('\n\n');
   });
-  reply.append(host.researchNoteAction(['# '+turn.question,answer.text,...sources].join('\n\n'),'answer-'+turn.id),host.btn('保存到研究项目',()=>host.saveProjectAnswer(turn,citations),'text-btn'));
+   note=host.researchNoteAction(['# '+turn.question,answer.text,...sources].join('\n\n'),'answer-'+turn.id);
+  }
  }
- reply.append(researchBranchActions(turn));box.append(reply);box.dataset.turnId=turn.id;box.querySelectorAll('details').forEach((node,index)=>node.dataset.researchKey=turn.id+':'+index);return box}
-return {researchBulbIcon,researchJobView,updateResearchJobView,researchBranchActions,researchBubble,researchProcessView,selectResearchFollowup,researchTurnView};
+ components.turn(box,{turn,process,answerBody,evidence,note,select:selectResearchFollowup},current=>{
+  const latest=()=>current()?host.researchConversation?.turns?.find(t=>t.id===turn.id):null;
+  return {
+   revise(edit){const target=latest();if(target&&!host.researchPending)void ports.researchReviseTurn(target,edit)},
+   save(){const target=latest();if(target?.status==='complete'&&target.answer?.text)host.saveProjectAnswer(target,Array.isArray(target.answer.citations)?target.answer.citations:[])},
+   branch(selected){
+    const target=latest();if(!target||host.researchPending)return;
+    const branches=host.researchConversation.branches||[],parent=branches.find(b=>b.id===turn.id)?.parentId||null;
+    if(!branches.some(b=>b.id===selected&&b.parentId===parent))return;
+    let id=selected;const seen=new Set();while(!seen.has(id)){seen.add(id);const child=branches.filter(b=>b.parentId===id).at(-1);if(!child)break;id=child.id}
+    void Promise.resolve(ports.researchSelectBranch(id)).catch(error=>{if(current())host.notify(error.message,true)});
+   }
+  };
+ });
+ box.querySelectorAll('details').forEach((node,index)=>{if(!node.dataset.researchKey)node.dataset.researchKey=turn.id+':'+index});
+ return box;
+}
+return {researchJobView:components.stream,updateResearchJobView:components.updateStream,researchBubble:components.bubble,selectResearchFollowup,researchTurnView};
 }
