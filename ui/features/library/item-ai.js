@@ -1,23 +1,30 @@
 // Explicit runtime ports keep this component independently testable.
 const aiMetadataLabels=[['title','标题'],['authors','作者'],['date','发表日期'],['type','类型'],['doi','DOI'],['url','原文链接'],['abstract','摘要']];
 export function createItemAIController(runtime){
-const unsavedAIResults=new Map();
+const unsavedAIResults=new Map(), surfaces=new Map();
 function pendingResult(id){const value=unsavedAIResults.get(id);if(value&&(value.owner!==runtime.session.user?.id||value.epoch!==runtime.session.epoch||runtime.session.expired)){unsavedAIResults.delete(id);return null}return value}
 
-function renderAIContent(parent,ai){
- const r=ai.review,keys=[['question','研究问题'],['method','方法'],['conclusions','核心发现'],['contribution','贡献'],['limitations','简评']];
- const validReading=r?.reading&&['值得精读','按需阅读','无法判断'].includes(r.reading.verdict)&&typeof r.reading.reason==='string'&&r.reading.reason.trim()&&r.reading.reason.length<=3000;
- const valid=r?.schemaVersion===1&&keys.every(([k])=>typeof r[k]==='string'&&r[k].trim()&&r[k].length<=3000)&&(r.reading===undefined||validReading);
- if(valid){for(const [key,label]of keys){const group=runtime.el('div','ai-review-section');runtime.append(group,runtime.el('h3','',label),runtime.el('p','ai-result',r[key]));parent.append(group)}if(validReading){const reading=runtime.el('div','ai-review-section');runtime.append(reading,runtime.el('h3','','精读建议 · '+r.reading.verdict),runtime.el('p','ai-result',r.reading.reason));parent.append(reading)}}
- else parent.append(runtime.el('p','ai-result',typeof ai.result==='string'?ai.result:JSON.stringify(ai.result??'',null,2)));
-}
 function appendAIMetadata(parent,input){for(const [key,label]of aiMetadataLabels)runtime.append(parent,runtime.el('h3','',label),runtime.el('p','',input[key]||'（未填写）'))}
 function aiAttachmentScope(a){if(a.mode==='pdf_text')return `PDF 提取文字${Number.isInteger(a.pages)?' · '+a.pages+' 页':''}${Number.isInteger(a.textChars)?' · '+a.textChars+' 字符':''}`;if(a.mode==='text')return `文本内容${Number.isInteger(a.textChars)?' · '+a.textChars+' 字符':''}`;if(a.mode==='image')return '原始图片内容（视觉输入）';return '历史记录未注明读取方式'}
 function appendAIAttachments(parent,attachments,provenance=false){for(const a of attachments){const group=runtime.el('div','ai-review-section');runtime.append(group,runtime.el('h3','',a.name||'附件'),runtime.el('p','',`${a.mime||'类型未记录'} · ${Number.isSafeInteger(a.size)?a.size+' bytes':'大小未记录'}\n${aiAttachmentScope(a)}${provenance?'\n提取版本：'+(a.extractionVersion||'未记录')+'\nSHA-256：'+(a.sha256||'未记录'):''}`));parent.append(group)}}
 function validateAIPreparation(prepared,item,expectedRevision,provider){if(!prepared?.requestProvider||!provider||['id','baseUrl','model'].some(key=>typeof prepared.requestProvider[key]!=='string'||prepared.requestProvider[key]!==provider[key]))throw Error('AI 服务已变化，请重新准备并确认');if(!prepared||typeof prepared.requestPreview!=='string'||!prepared.requestPreview||typeof prepared.requestTemplateHash!=='string'||!prepared.requestTemplateHash||!prepared.requestLimits||!Number.isInteger(prepared.requestLimits.maxTokens)||prepared.requestLimits.maxTokens<1||typeof prepared.requestLimits.model!=='string'||!prepared.requestLimits.model||typeof prepared.requestLimits.thinking!=='string'||typeof prepared.promptPreview!=='string'||typeof prepared.templateHash!=='string'||!prepared.templateHash||!prepared.fixedRules||!['system','schema','transport','dataScope'].every(key=>typeof prepared.fixedRules[key]==='string')||prepared.revision!==expectedRevision||typeof prepared.inputFingerprint!=='string'||!prepared.inputFingerprint||!prepared.metadata||!aiMetadataLabels.every(([key])=>typeof prepared.metadata[key]==='string')||!Array.isArray(prepared.attachments)||typeof prepared.abstractTruncated!=='boolean')throw Error('资料准备响应不完整，请刷新后重试');const ids=prepared.attachments.map(a=>a?.id);if(new Set(ids).size!==ids.length||JSON.stringify([...ids].sort())!==JSON.stringify((item.attachments||[]).map(a=>a.id).sort())||prepared.attachments.some(a=>typeof a.id!=='string'||typeof a.name!=='string'||typeof a.mime!=='string'||!Number.isSafeInteger(a.size)||a.size<0||!['pdf_text','text','image'].includes(a.mode)||typeof a.extractionVersion!=='string'||typeof a.sha256!=='string'||!a.sha256))throw Error('附件准备响应不完整，未发送资料；请刷新后重试');return prepared}
-function renderItemAI(parent,item){const section=runtime.block(parent,'AI 解析');const ai=item.ai||{};if(ai.status==='stale')section.append(runtime.el('span','pill','需更新'));if(pendingResult(item.id)){const recovery=runtime.el('div','ai-unsaved-reminder notice-box');runtime.append(recovery,runtime.el('p','hint','有一次解析结果未保存。'),runtime.btn('查看未保存的解析',()=>showUnsavedAI(item.id),'outline'));section.append(recovery)}if(ai.result!==undefined&&ai.result!==null&&ai.result!==''){renderAIContent(section,ai)}
- if(item.aiHistory?.length){const history=runtime.el('details','ai-provenance');history.append(runtime.el('summary','',`历史解析（${item.aiHistory.length}）`));for(const h of item.aiHistory){const version=runtime.el('details','ai-history-version');version.append(runtime.el('summary','',formatAITime(h.ai.at||h.capturedAt)));renderAIContent(version,h.ai);history.append(version)}section.append(history)}
- const actions=runtime.el('div','ai-item-actions');runtime.append(actions,runtime.btn(ai.result?'重新解析':'AI 解析',()=>runItemAI(item.id),'outline'),runtime.btn('管理 AI 服务',()=>window.openSettingsPanel?.('ai'),'text-btn'));section.append(actions)}
+function renderItemAI(parent,item){
+ let surface=surfaces.get(parent);
+ const owner=runtime.session.user?.id,epoch=runtime.session.epoch;
+ if(surface&&(surface.itemId!==item.id||surface.owner!==owner||surface.epoch!==epoch)){surface.dispose();surface=null}
+ if(!surface){
+  const container=runtime.el('div','library-item-ai');parent.append(container);
+  surface={container,itemId:item.id,owner,epoch};
+  surface.dispose=()=>{if(surfaces.get(parent)!==surface)return;runtime.disposeItemAIView(container);container.remove();surfaces.delete(parent)};
+  surfaces.set(parent,surface);
+ }
+ const current=()=>surfaces.get(parent)===surface&&surface.container.isConnected&&!runtime.session.expired&&runtime.session.user?.id===owner&&runtime.session.epoch===epoch&&runtime.workspace.data?.items.some(entry=>entry.id===item.id&&!entry.deletedAt);
+ runtime.renderItemAIView(surface.container,{item,pending:Boolean(pendingResult(item.id)),formatTime:formatAITime,showHeading:parent.tagName!=='DETAILS',
+  onRun:()=>{if(current())void runItemAI(item.id)},onRecover:()=>{if(current())showUnsavedAI(item.id)},onSettings:()=>{if(current())globalThis.window?.openSettingsPanel?.('ai')}
+ });
+ return surface.dispose;
+}
+function disposeViews(){for(const surface of [...surfaces.values()])surface.dispose()}
 function formatAITime(value){if(!value)return'未记录';const date=new Date(value);return Number.isNaN(date.getTime())?String(value):date.toLocaleString('zh-CN',{hour12:false})}
 async function runItemAI(itemId){
  if(runtime.libraryDrafts.get(itemId)?.dirty){runtime.notify('请先保存当前修改，再解析条目。',true);return}
@@ -36,5 +43,5 @@ async function runItemAI(itemId){
  if(!confirmed||runtime.workspace.busy||!current())return;if(!unchanged()){runtime.notify('资料或登录状态已变化，请重新准备并确认解析',true);return}runtime.lock(true);runtime.notify('正在进行 AI 解析，请稍候…');
  try{const data=await runtime.api('/api/ai',{method:'POST',body:JSON.stringify({itemId,confirmed:true,expectedRevision:prepared.revision,expectedInputFingerprint:prepared.inputFingerprint,expectedTemplateHash:prepared.templateHash,expectedRequestTemplateHash:prepared.requestTemplateHash,expectedAttachmentIds:prepared.attachments.map(a=>a.id),...runtime.providerSnapshot(prepared.requestProvider)})});if(!current())return;if(!data.state||data.revision===undefined||(!data.unsavedAI&&!data.state.items?.find(x=>x.id===itemId)?.ai?.result))throw Error('AI 解析响应不完整，请刷新');const verified=await runtime.verifyLibraryMutation(data,owner);if(!current()||verified.revision<runtime.workspace.revision)return;runtime.workspace.data=verified.state;runtime.workspace.revision=verified.revision;if(data.unsavedAI){unsavedAIResults.set(itemId,{owner,epoch,ai:data.unsavedAI,warning:data.warning||'解析结果未保存，请复制结果。'});runtime.render();showUnsavedAI(itemId);runtime.notify('解析结果未保存，请在弹窗中复制。',true)}else{unsavedAIResults.delete(itemId);runtime.render();runtime.notify('AI 解析已保存')}}catch(e){if(current())runtime.notify(e.message,true)}finally{if(current())runtime.lock(false)}}
 function showUnsavedAI(itemId){const pending=pendingResult(itemId);if(!pending)return;const ai=pending.ai;runtime.$('#aiUnsavedWarning').textContent=pending.warning;runtime.$('#aiUnsavedResult').value=typeof ai.result==='string'?ai.result:JSON.stringify(ai.result??'',null,2);runtime.$('#aiUnsavedMeta').textContent=`来源：${ai.source||'标题、作者与摘要'} · 服务：${typeof ai.provider==='string'?ai.provider:ai.provider?.name||'未记录'} · 模型：${ai.model||'未记录'} · 时间：${formatAITime(ai.at)}`;if(!runtime.$('#aiUnsaved').open)runtime.$('#aiUnsaved').showModal()}
-return {renderAIContent,appendAIMetadata,aiAttachmentScope,appendAIAttachments,validateAIPreparation,renderItemAI,formatAITime,runItemAI,showUnsavedAI};
+return {disposeViews,appendAIMetadata,aiAttachmentScope,appendAIAttachments,validateAIPreparation,renderItemAI,formatAITime,runItemAI,showUnsavedAI};
 }

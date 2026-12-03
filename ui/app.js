@@ -125,8 +125,10 @@ get workspace(){return workspace},
 });
 import {createEditorShell} from './components/editor-controller.js';
 const editorShell=createEditorShell({get $(){return $},get el(){return el},get canvasImportDismiss(){return canvasImportDismiss},get editorReturn(){return editorReturn},set editorReturn(value){editorReturn=value},get editing(){return editing},set editing(value){editing=value},get session(){return session},get workspace(){return workspace}});
+import {renderItemAIView,disposeItemAIView} from './features/library/ItemAI.jsx';
 import {createItemAIController} from './features/library/item-ai.js';
 const itemAIController=createItemAIController({
+renderItemAIView,disposeItemAIView,
 get verifyLibraryMutation(){return verifyLibraryMutation},
 get $(){return $},
 get aiConfirmation(){return aiConfirmation},set aiConfirmation(value){aiConfirmation=value},
@@ -1171,7 +1173,7 @@ function render(allowMotion=false){
  if(pageAnimator)return pageAnimator(update,{animate,kind});
  return update();
 }
-function renderNow(){referencesController.dispose();inspectorRailController.dispose();inspectorController.disposeLibraryInspector();featureViews.invalidate();canvasNoteTrackNavigation();if(canvasRuntime&&!canvasRuntime.matches?.())canvasDispose?.();canvasSyncMemory();if(route.view!==lastRenderedView){previewGeneration++;previewModule?.showLibrary()}disposeAttachmentInfo();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(route.view);modeViews[mode]=route.view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[route.view];document.body.dataset.view=route.view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');if(workspace.data&&route.view==='map'&&canvasRuntime?.reconcile?.(p)){rememberReading();lastRenderedView=route.view;return}canvasDispose?.();p.replaceChildren();p.classList.remove('research-page','project-page');if(!workspace.data)return;if(route.view==='library')library(p);if(route.view==='topics')showProjects(p);if(route.view==='map')map(p);if(route.view==='subscriptions')subscriptions(p);if(route.view==='bulletin')bulletin(p);if(route.view==='journals')legacySubscriptions(p);if(route.view==='wechat')renderWechat(p);if(route.view==='notes')notes(p);if(route.view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==route.view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=route.view}
+function renderNow(){itemAIController.disposeViews();referencesController.dispose();inspectorRailController.dispose();inspectorController.disposeLibraryInspector();featureViews.invalidate();canvasNoteTrackNavigation();if(canvasRuntime&&!canvasRuntime.matches?.())canvasDispose?.();canvasSyncMemory();if(route.view!==lastRenderedView){previewGeneration++;previewModule?.showLibrary()}disposeAttachmentInfo();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(route.view);modeViews[mode]=route.view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[route.view];document.body.dataset.view=route.view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');if(workspace.data&&route.view==='map'&&canvasRuntime?.reconcile?.(p)){rememberReading();lastRenderedView=route.view;return}canvasDispose?.();p.replaceChildren();p.classList.remove('research-page','project-page');if(!workspace.data)return;if(route.view==='library')library(p);if(route.view==='topics')showProjects(p);if(route.view==='map')map(p);if(route.view==='subscriptions')subscriptions(p);if(route.view==='bulletin')bulletin(p);if(route.view==='journals')legacySubscriptions(p);if(route.view==='wechat')renderWechat(p);if(route.view==='notes')notes(p);if(route.view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==route.view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=route.view}
 const WEB_HISTORY_LIMIT=100,WEB_WINDOW_NAME='_blank',WEB_FRAME_SANDBOX='allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads';
 let webHistory={entries:[],index:-1},webWindow=null,webProbe=0;
 function webTarget(){return webHistory.index<0?null:webHistory.entries[webHistory.index]}
@@ -2688,7 +2690,6 @@ function finishAIConfirmation(confirmed){const resolve=aiConfirmation;aiConfirma
 function providerConsentDetails(provider){const metadata=el('dl','ai-consent-metadata');[['服务',provider.name],['目标地址',provider.baseUrl],['模型',provider.model]].forEach(([label,value])=>append(metadata,el('dt','',label),el('dd','',value)));return metadata}
 function diagnoseProviderNetwork(...args){return providersController.diagnoseProviderNetwork(...args)}
 function testProvider(...args){return providersController.testProvider(...args)}
-function renderAIContent(...args){return itemAIController.renderAIContent(...args)}
 
 function appendAIMetadata(...args){return itemAIController.appendAIMetadata(...args)}
 function aiAttachmentScope(...args){return itemAIController.aiAttachmentScope(...args)}
