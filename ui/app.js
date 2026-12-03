@@ -1,3 +1,24 @@
+import {createAttachmentController} from './features/library/attachments.js';
+const attachmentController=createAttachmentController({
+get verifyLibraryMutation(){return verifyLibraryMutation},get libraryNavigationKey(){return libraryNavigationKey},
+get api(){return api},
+get append(){return append},
+get btn(){return btn},
+get clone(){return clone},
+get el(){return el},
+get evidenceSearchTerms(){return evidenceSearchTerms},
+get hitEl(){return hitEl},
+get libraryDrafts(){return libraryDrafts},
+get link(){return link},
+get lock(){return lock},
+get mutate(){return mutate},
+get notify(){return notify},
+get render(){return render},
+get route(){return route},
+get safeURL(){return safeURL},
+get session(){return session},
+get workspace(){return workspace},
+});
 import {createEditorShell} from './components/editor-controller.js';
 const editorShell=createEditorShell({get $(){return $},get el(){return el},get canvasImportDismiss(){return canvasImportDismiss},get editorReturn(){return editorReturn},set editorReturn(value){editorReturn=value},get editing(){return editing},set editing(value){editing=value},get session(){return session},get workspace(){return workspace}});
 import {createItemAIController} from './features/library/item-ai.js';
@@ -756,7 +777,7 @@ document.addEventListener('click',event=>{const button=event.target.closest?.('b
 document.addEventListener('submit',event=>{if(workspace.busy&&!event.target.closest?.('#providerEditor,#aiConfirm,.workbench-dialog')){event.preventDefault();event.stopImmediatePropagation()}},true);
 function libraryNavigationKey(){return JSON.stringify([route.view,route.collection,route.selected,selectedAttachment,route.query,route.tag,route.detailTab])}
 
-function expireSession(){oaJobs.clear();canvasShapeCapability=null;canvasDispose?.();canvasCloseNoteDialog();session.epoch++;clearTimeout(autoBulletinSaveTimer);pendingBulletinSave=null;bulletinDirty=false;autoBulletin=null;clearWebReader();globalThis.clearTimeout?.(noteState.noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();session.expired=true;providersController.resetProviders();accountController.resetAccount();invitationsController.resetInvitations();canvasImportSyncMemory();const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
+function expireSession(){closeIdentifyDialog();oaJobs.clear();canvasShapeCapability=null;canvasDispose?.();canvasCloseNoteDialog();session.epoch++;clearTimeout(autoBulletinSaveTimer);pendingBulletinSave=null;bulletinDirty=false;autoBulletin=null;clearWebReader();globalThis.clearTimeout?.(noteState.noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();session.expired=true;providersController.resetProviders();accountController.resetAccount();invitationsController.resetInvitations();canvasImportSyncMemory();const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
 async function checkSession(){const d=await api('/api/session',{},true);if(!d.user?.id)throw Error('无法确认登录状态');if(session.user&&session.user.id!==d.user.id){expireSession();throw Error('登录账号已变化，请重新打开页面后继续')}session.user=d.user;session.expired=false;const banner=$('#sessionNotice');if(banner)banner.hidden=true;for(const [id,value] of [['accountName',d.user.displayName],['accountLabel',d.user.displayName],['accountEmail',d.user.email],['settingsAccountName',d.user.displayName],['settingsAccountEmail',d.user.email],['accountMethod',d.user.method==='password'?'邮箱和密码':'ChatGPT'],['accountRole',d.user.role==='owner'?'所有者':'成员']]){const node=$('#'+id);if(node)node.textContent=value||'—'}for(const id of ['openInvitations','ownerInvitationRow']){const node=$('#'+id);if(node)node.hidden=d.user.role!=='owner'}clearPendingInvite();return d.user}
 function sessionRequestCurrent(epoch,owner){return epoch===session.epoch&&(!owner||owner===session.user?.id)}
 const {api}=createApiClient(apiHost);
@@ -1513,37 +1534,13 @@ function researchNoteAction(body,id=uid()){
  action.disabled=Boolean(exists());return action;
 }
 async function previewAttachment(a,anchor){const generation=++previewGeneration;try{if(session.expired||!session.user)throw Error('请重新登录后预览');previewModule=await import('/attachment-preview.mjs');if(generation!==previewGeneration)return;const owner=session.user.id,epoch=session.epoch;await previewModule.openPreview(a,{userId:owner,anchor,findAttachment:findReaderAttachment,openAttachment:previewAttachment,noteAction:body=>researchNoteAction(body),saveExcerpt:excerpt=>{if(sessionRequestCurrent(epoch,owner))projectExcerptEditor(a,excerpt)},onExpired:expireSession,assist:(input,signal)=>requestReaderAssist(owner,epoch,input,signal),papergraph:signal=>openPapergraphModel(owner,epoch,a.id,signal)})}catch(e){if(generation===previewGeneration)notify(e.message||'预览无法载入，请下载查看',true)}}
-let identifyDialog=null;
-function closeIdentifyDialog(){const dialog=identifyDialog;identifyDialog=null;try{dialog?.close()}catch{}dialog?.remove?.()}
-function identifyCandidateMeta(candidate){return [candidate.authors,candidate.journal,candidate.date].filter(Boolean).join(' · ')||'—'}
-function openIdentifyDialog(item,attachment,result){
- closeIdentifyDialog();
- const dialog=el('dialog','identify-dialog');dialog.id='identifyDialog';dialog.setAttribute('aria-label','从 PDF 检索文献信息');
- const head=el('div','modal-head');append(head,el('h2','','从 PDF 检索文献信息'),btn('×',closeIdentifyDialog,'icon-button'));
- dialog.append(head,el('p','hint','附件：'+(attachment.name||'PDF')+(result.hints?.doi?' · DOI '+result.hints.doi:'')));
- const list=el('div','identify-results'),terms=evidenceSearchTerms(result.hints?.query,[result.hints?.doi,result.hints?.pmid,result.hints?.pmcid,result.hints?.arxiv]);
- if(!result.candidates.length)list.append(el('p','notice-box',result.reason||'没有找到足够可靠的匹配。请核对 PDF 文字，或先补充 DOI/标题后重试。'));
- result.candidates.forEach(candidate=>{const card=el('article','identify-card');append(card,hitEl('h3','',candidate.title,terms),hitEl('p','meta',identifyCandidateMeta(candidate),terms),hitEl('p','hint',(candidate.doi?'DOI '+candidate.doi:'无 DOI')+' · 来源 '+(candidate.source||'Crossref'),terms));const kinds={doi:'DOI 精确匹配',arxiv:'arXiv 精确匹配',pmid:'PubMed 精确匹配',pmcid:'PMC 精确匹配'},kind=candidate.match?.kind,match=kinds[kind]||(kind==='title'?'标题匹配 '+Math.round((candidate.match.score||0)*100)+'%':'');if(match)card.append(el('span','identify-match',match));const row=el('div','identify-actions');row.append(btn('填入资料',()=>applyIdentifiedMetadata(item,candidate),'primary'));if(safeURL(candidate.url)){const external=link('打开原文',candidate.url);external.className='outline';row.append(external)}card.append(row);list.append(card)});
- dialog.append(list);
- const actions=el('div','modal-actions');actions.append(btn('关闭',closeIdentifyDialog,'outline'));dialog.append(actions);
- document.body.append(dialog);dialog.showModal();identifyDialog=dialog;
-}
-async function identifyAttachment(item,attachment,{auto=false}={}){
- if(session.expired||workspace.busy||!workspace.data)return;lock(true);
- try{const result=await api('/api/attachments/'+encodeURIComponent(attachment.id)+'/identify',{method:'POST',body:JSON.stringify({itemId:item.id})});if(!Array.isArray(result.candidates)||!result.hints)throw Error('检索结果不完整，请重试');openIdentifyDialog(item,attachment,result)}
- catch(e){notify(auto&&/没有可检索/.test(e.message)?'PDF 已上传，但没有可识别文字；请手动补充标题或 DOI。':e.message,true)}finally{lock(false)}
-}
-const identifiedTypeLabels={'journal-article':'期刊文章','book-chapter':'图书章节','book-section':'图书章节','proceedings-article':'会议论文','posted-content':'预印本','preprint':'预印本','book':'图书','monograph':'专著','report':'报告','dissertation':'学位论文','dataset':'数据集','peer-review':'同行评审','reference-entry':'参考条目','article':'研究论文','review':'综述'};
-async function applyIdentifiedMetadata(item,candidate){
- if(workspace.busy||session.expired||!workspace.data)return;
- if(libraryDrafts.has(item.id)&&libraryDrafts.get(item.id).dirty){notify('请先保存或放弃当前编辑，再填入文献信息',true);return}
- const next=clone(workspace.data),current=next.items.find(i=>i.id===item.id);if(!current){notify('条目已不存在，请刷新后重试',true);return}
- for(const key of ['title','authors','date','type','doi','url','abstract','journal'])if(typeof candidate[key]==='string'&&candidate[key].trim())current[key]=candidate[key].trim();
- if(candidate.type)current.type=identifiedTypeLabels[candidate.type]||candidate.type;
- if(candidate.doi)current.url='https://doi.org/'+candidate.doi;
- closeIdentifyDialog();route.selected=item.id;
- await mutate(next,'已填入文献信息');
-}
+
+function closeIdentifyDialog(...args){return attachmentController.closeIdentifyDialog(...args)}
+function identifyCandidateMeta(...args){return attachmentController.identifyCandidateMeta(...args)}
+function openIdentifyDialog(...args){return attachmentController.openIdentifyDialog(...args)}
+function identifyAttachment(...args){return attachmentController.identifyAttachment(...args)}
+
+function applyIdentifiedMetadata(...args){return attachmentController.applyIdentifiedMetadata(...args)}
 let macFileDialog=null,macFileInput=null,macFileItem=null,macFileChosen=null,macFileSubmit=null,macFileOwner=null,macSelectedAttachment=null;
 function closeMacFilePicker(){const dialog=macFileDialog;macFileDialog=null;macFileInput=null;macFileItem=null;macFileChosen=null;macFileSubmit=null;macFileOwner=null;macSelectedAttachment=null;try{dialog?.close()}catch{}dialog?.remove?.();document.body.classList?.remove?.('mac-file-open')}
 function fileTypeLabel(file){const name=String(file?.name||''),type=String(file?.type||'');if(/\.pdf$/i.test(name)||type==='application/pdf')return 'PDF 文档';if(/\.(png|jpe?g)$/i.test(name)||type.startsWith('image/'))return '图片';if(/\.md$/i.test(name))return 'Markdown';if(/\.txt$/i.test(name)||type.startsWith('text/'))return '文本';const ext=name.split('.').pop();return ext&&ext!==name?ext.toUpperCase()+' 文件':'未知类型'}
@@ -1603,7 +1600,7 @@ function openMacFilePicker(item,{onSubmit=null}={}){
  dialog.onclose=()=>{if(macFileDialog===dialog)closeMacFilePicker()};
  document.body.append(dialog);document.body.classList?.add?.('mac-file-open');dialog.showModal();macFileDialog=dialog;paintPicker();search.focus?.();
 }
-async function uploadAttachment(id,file){if(!file||workspace.busy)return;let uploaded=null;lock(true);try{const d=await api('/api/attachments?itemId='+encodeURIComponent(id),{method:'POST',body:file,headers:{'X-Filename':encodeURIComponent(file.name),'Content-Type':file.type||'application/octet-stream'}});if(!d.state||d.revision===undefined)throw Error('上传响应不完整，请刷新核实');workspace.data=d.state;workspace.revision=d.revision;uploaded=d.attachment;render();notify('附件已上传到云端')}catch(e){notify(e.message,true)}finally{lock(false)}if(uploaded&&/\.pdf$/i.test(uploaded.name||'')&&workspace.data&&!session.expired){const item=workspace.data.items.find(x=>x.id===id);if(item)await identifyAttachment(item,uploaded,{auto:true})}}
+function uploadAttachment(...args){return attachmentController.uploadAttachment(...args)}
 let editorReturn=null;
 function openLibraryEditor(name,handler){openEditor(name,handler);$('#editor').dataset.surface='library'}
 function openEditor(...args){return editorShell.openEditor(...args)}
