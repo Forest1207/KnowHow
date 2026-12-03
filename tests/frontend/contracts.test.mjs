@@ -5,7 +5,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {Window} from 'happy-dom';
 const temp=await mkdtemp(new URL('../../.frontend-test-',import.meta.url).pathname);
-await build({entryPoints:['ui/core/store.ts','ui/core/feature-loader.ts','ui/components/ModeNavigation.tsx','ui/components/PromptDialog.tsx','ui/features/settings/AccountPanels.tsx','ui/features/settings/ProviderForm.tsx','ui/features/settings/TemplatePanel.tsx','ui/features/research/HistoryPanel.tsx'],outdir:temp,bundle:true,splitting:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
+await build({entryPoints:['ui/components/ConnectionStatus.tsx','ui/core/store.ts','ui/core/feature-loader.ts','ui/components/ModeNavigation.tsx','ui/components/PromptDialog.tsx','ui/features/settings/AccountPanels.tsx','ui/features/settings/ProviderForm.tsx','ui/features/settings/TemplatePanel.tsx','ui/features/research/HistoryPanel.tsx'],outdir:temp,bundle:true,splitting:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
 const store=await import(pathToFileURL(temp+'/core/store.js'));
 const {createFeatureLoader}=await import(pathToFileURL(temp+'/core/feature-loader.js'));
 const window=new Window({url:'https://knowhow.test'});
@@ -38,6 +38,11 @@ await test('feature render failures show a React retry without reloading a cache
 });
 await test('invalidating a pending feature releases its status and prevents late painting',async()=>{
  const wait=deferred();let draws=0;const host=document.createElement('main');document.body.append(host);const loader=createFeatureLoader({page:()=>wait.promise},{});loader.render('page','draw',host);await tick();const status=host.firstElementChild;loader.invalidate();assert.equal(status.childElementCount,0);assert.equal(status.isConnected,false);wait.resolve({createFeature:()=>({draw:()=>draws++})});await tick();assert.equal(draws,0);assert.equal(host.childElementCount,0);host.remove();
+});
+await test('connection error uses live React callbacks and releases replaced panels',async()=>{
+ const {renderConnectionError}=await import(pathToFileURL(temp+'/components/ConnectionStatus.js'));const host=document.createElement('section');document.body.append(host);let old=0,next=0;
+ renderConnectionError(host,()=>old++);await tick();assert.equal(host.querySelector('h2').textContent,'暂时无法打开云端资料库');const button=host.querySelector('button');button.click();assert.equal(old,1);
+ renderConnectionError(host,()=>next++);await tick();assert.equal(host.querySelector('button'),button);button.click();assert.equal(old,1);assert.equal(next,1);host.remove();button.click();assert.equal(next,1);await tick();assert.equal(host.childElementCount,0);
 });
 await test('React navigation retains button identity and supports keyboard selection',async()=>{
  const {mountNavigation}=await import(pathToFileURL(temp+'/components/ModeNavigation.js'));const host=document.createElement('nav');document.body.appendChild(host);const modes={organize:{label:'资料',views:['library']},research:{label:'研究',views:['research']}};const props={modes,icons:{organize:'',research:''},onNavigate:key=>{store.route.view=modes[key].views[0]}};mountNavigation(host,props);await tick();const first=host.firstElementChild;first.focus();first.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));await tick();assert.equal(host.children[1].getAttribute('aria-selected'),'true');assert.equal(document.activeElement,host.children[1]);mountNavigation(host,props);await tick();assert.equal(host.firstElementChild,first);host.remove();
