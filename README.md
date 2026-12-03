@@ -69,3 +69,9 @@ node scripts/seed-local.mjs
 - 修改 `ui/` 后运行 `node scripts/sync-ui.mjs`（`dev` / `build` 会自动执行）。
 - 修改 `db/schema.ts` 后运行 `npm run db:generate` 生成新迁移。
 - 架构与接口细节见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+
+### 首页公开地址
+
+构建时可设置 `KNOWHOW_PUBLIC_ORIGIN=https://your-domain.example`，为首页 canonical 和分享图片生成绝对地址。值只包含 HTTP(S) 协议、主机和可选端口，不包含路径、查询参数或凭据。未设置时使用 `/home` 与 `/home-social-studio.jpg?v=1`，以便预览沿用当前站点；正式部署建议配置公开域名，方便分享平台抓取图片。
+
+品牌样式源文件为 `ui/knowhow-brand.css`；构建会生成 `public/knowhow-brand.css` 并更新首页、登录页与工作台的资源版本。

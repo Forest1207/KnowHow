@@ -1,3 +1,4 @@
+import {renderPublicPage} from './public-page.mjs';
 import {buildWhiteboard} from './build-whiteboard.mjs';
 import './prepare-papergraph-runtime.mjs';
 import './sync-papergraph.mjs';
@@ -52,12 +53,15 @@ await writeFile('public/canvas-geometry.mjs',geometry);
 await build({entryPoints:['ui/style.css'],outfile:'public/style.css',bundle:true,minify:true,external:['/fonts/*']});
 await build({entryPoints:['ui/login.css'],outfile:'public/login.css',bundle:true,minify:true,external:['/fonts/*']});
 await build({entryPoints:['ui/login.js'],outfile:'public/login.js',bundle:true,format:'iife',target:['es2022'],minify:true});
-const template=await readFile(source+'index.html','utf8');
+await build({entryPoints:['ui/knowhow-brand.css'],outfile:'public/knowhow-brand.css',bundle:true,minify:true});
+const brandVersion='?v='+createHash('sha256').update(await readFile('public/knowhow-brand.css')).digest('hex').slice(0,8);
+const brandTemplate=html=>html.replace('href="/knowhow-brand.css"','href="/knowhow-brand.css'+brandVersion+'"');
+const template=brandTemplate(await readFile(source+'index.html','utf8'));
 if(!template.includes('<script type="module" src="main.js"></script>'))throw new Error('Missing main.js template reference');
 const version=async file=>'?v='+createHash('sha256').update(await readFile(['style.css','login.css','login.js'].includes(file)?'public/'+file:source+file)).digest('hex').slice(0,8);
 let html=template.replace('<script type="module" src="main.js"></script>','<script type="module" src="'+appAsset+'"></script>');
 for(const file of ['style.css','attachment-reader.css','appearance.css']){const suffix=await version(file);if(!html.includes('href="'+file+'"'))throw new Error('Missing '+file+' template reference');html=html.replace('href="'+file+'"','href="'+file+suffix+'"')}
-let loginHtml=await readFile(source+'login.html','utf8');
+let loginHtml=brandTemplate(await readFile(source+'login.html','utf8'));
 loginHtml=loginHtml.replace(/href="(\/?login\.css)"/,'href="$1'+await version('login.css')+'"');
 loginHtml=loginHtml.replace('src="/login.js"','src="/login.js'+await version('login.js')+'"');
 await writeFile('lib/ui.ts','export const html = '+JSON.stringify(html)+';\n');
@@ -74,7 +78,7 @@ await copyFile('node_modules/pdfjs-dist/LICENSE','public/pdfjs/LICENSE');
 await mkdir('public/pdfjs/decoders',{recursive:true});
 for(const file of ['openjpeg_nowasm_fallback.js','jbig2_nowasm_fallback.js','LICENSE_OPENJPEG','LICENSE_PDFJS_OPENJPEG','LICENSE_JBIG2','LICENSE_PDFJS_JBIG2'])await copyFile('node_modules/pdfjs-dist/wasm/'+file,'public/pdfjs/decoders/'+file);
 
-await writeFile('lib/home-ui.ts','export const homeHtml = '+JSON.stringify(await readFile('ui/home.html','utf8'))+';\n');
+await writeFile('lib/home-ui.ts','export const homeHtml = '+JSON.stringify(brandTemplate(renderPublicPage(await readFile('ui/home.html','utf8'),process.env.KNOWHOW_PUBLIC_ORIGIN)))+';\n');
 
 for(const file of await readdir('public'))if(/^app\.[a-f0-9]{16}\.js$/.test(file)&&file!==appAsset)await unlink('public/'+file);
 
