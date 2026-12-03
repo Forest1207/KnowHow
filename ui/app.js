@@ -1,3 +1,29 @@
+import {createWorkspaceMutations} from './core/workspace-mutations.js';
+const workspaceMutations=createWorkspaceMutations({
+get session(){return session},
+get workspace(){return workspace},
+get canvasCleanupTopicChanges(){return canvasCleanupTopicChanges},
+get canvasShapeModel(){return canvasShapeModel},
+get canvasShapesSupported(){return canvasShapesSupported},
+get notify(){return notify},
+get libraryNavigationKey(){return libraryNavigationKey},
+get canvasGeometryFlight(){return canvasGeometryFlight},
+get canvasGeometryModel(){return canvasGeometryModel},
+get canvasImportSame(){return canvasImportSame},
+get canvasGeometryCurrent(){return canvasGeometryCurrent},
+get canvasGeometryError(){return canvasGeometryError},
+get clone(){return clone},
+get lock(){return lock},
+get api(){return api},
+get verifyLibraryMutation(){return verifyLibraryMutation},
+get render(){return render},
+get canvasRuntime(){return canvasRuntime},
+get canvasGeometryStatus(){return canvasGeometryStatus},
+get canvasHistoryRestoreGroupIndexes(){return canvasHistoryRestoreGroupIndexes},
+get libraryUndoStack(){return libraryUndoStack},set libraryUndoStack(value){libraryUndoStack=value},
+get libraryRedoStack(){return libraryRedoStack},set libraryRedoStack(value){libraryRedoStack=value},
+get libraryUndoBusy(){return libraryUndoBusy},set libraryUndoBusy(value){libraryUndoBusy=value},
+});
 import {createLibraryContextController} from './features/library/ContextMenu.jsx';
 const libraryContextController=createLibraryContextController({
 get session(){return session},
@@ -931,7 +957,7 @@ document.addEventListener('click',event=>{const button=event.target.closest?.('b
 document.addEventListener('submit',event=>{if(workspace.busy&&!event.target.closest?.('#providerEditor,#aiConfirm,.workbench-dialog')){event.preventDefault();event.stopImmediatePropagation()}},true);
 function libraryNavigationKey(){return JSON.stringify([route.view,route.collection,route.selected,selectedAttachment,route.query,route.tag,route.detailTab])}
 
-function expireSession(){closeIdentifyDialog();originalAccessController.reset();canvasShapeCapability=null;canvasDispose?.();canvasCloseNoteDialog();session.epoch++;clearTimeout(autoBulletinSaveTimer);pendingBulletinSave=null;bulletinDirty=false;autoBulletin=null;clearWebReader();globalThis.clearTimeout?.(noteState.noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();session.expired=true;providersController.resetProviders();accountController.resetAccount();invitationsController.resetInvitations();canvasImportSyncMemory();const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
+function expireSession(){libraryUndoStack=[];libraryRedoStack=[];libraryUndoBusy=false;closeIdentifyDialog();originalAccessController.reset();canvasShapeCapability=null;canvasDispose?.();canvasCloseNoteDialog();session.epoch++;clearTimeout(autoBulletinSaveTimer);pendingBulletinSave=null;bulletinDirty=false;autoBulletin=null;clearWebReader();globalThis.clearTimeout?.(noteState.noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();session.expired=true;providersController.resetProviders();accountController.resetAccount();invitationsController.resetInvitations();canvasImportSyncMemory();const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
 async function checkSession(){const d=await api('/api/session',{},true);if(!d.user?.id)throw Error('无法确认登录状态');if(session.user&&session.user.id!==d.user.id){expireSession();throw Error('登录账号已变化，请重新打开页面后继续')}session.user=d.user;session.expired=false;const banner=$('#sessionNotice');if(banner)banner.hidden=true;for(const [id,value] of [['accountName',d.user.displayName],['accountLabel',d.user.displayName],['accountEmail',d.user.email],['settingsAccountName',d.user.displayName],['settingsAccountEmail',d.user.email],['accountMethod',d.user.method==='password'?'邮箱和密码':'ChatGPT'],['accountRole',d.user.role==='owner'?'所有者':'成员']]){const node=$('#'+id);if(node)node.textContent=value||'—'}for(const id of ['openInvitations','ownerInvitationRow']){const node=$('#'+id);if(node)node.hidden=d.user.role!=='owner'}clearPendingInvite();return d.user}
 function sessionRequestCurrent(epoch,owner){return epoch===session.epoch&&(!owner||owner===session.user?.id)}
 const {api}=createApiClient(apiHost);
@@ -945,40 +971,7 @@ function loadAutoBulletin(...args){return bulletinSettingsController.loadAutoBul
 function saveAutoBulletin(...args){return bulletinSettingsController.saveAutoBulletin(...args)}
 function flushBulletinSave(...args){return bulletinSettingsController.flushBulletinSave(...args)}
 function autoBulletinConfig(...args){return bulletinSettingsController.autoBulletinConfig(...args)}
-async function mutate(next,message='已保存到云端',{restoreCanvasGroupIndexes=[],renderResult=true}={}){
- if(workspace.busy||session.expired||!workspace.data)return false;
- // Ordinary topic changes clean membership in the same save. History snapshots
- // already contain their exact inverse and must never be silently normalized.
- if(!libraryUndoBusy)next=canvasCleanupTopicChanges(workspace.data,next);
- if(canvasShapeModel&&!canvasShapesSupported()){try{canvasShapeModel.assertCanvasShapesWrite(workspace.data,next)}catch{notify('当前服务尚未启用图形操作，请刷新后重试；本次改动未保存。',true);return false}}
- const owner=session.user?.id,navigation=libraryNavigationKey();
- const beforeWait=workspace.data,revisionBeforeWait=workspace.revision;
- if(canvasGeometryFlight){
-  lock(true);
-  try{await canvasGeometryFlight;if(session.expired||owner!==session.user?.id)return false;
-   if(workspace.revision!==revisionBeforeWait){
-    const changes=canvasGeometryModel.geometryDiff(beforeWait,workspace.data);
-    if(!changes.length||!canvasImportSame(canvasGeometryModel.applyGeometry(beforeWait,changes).state,workspace.data)){notify('云端资料已变化，请重新确认本次操作。',true);return false;}
-    // Preserve committed geometry on records this foreground edit still contains.
-    const permitted=changes.filter(e=>(next[e.table]||[]).some(r=>r.id===e.id&&(r.parentId||'')===e.parentId));
-    if(permitted.length){const applicable=permitted.map(e=>{const target=next[e.table].find(r=>r.id===e.id),before={},after={};for(const [key,value] of Object.entries(e.after))if((target[key]??null)===e.before[key]){before[key]=e.before[key];after[key]=value;}return {...e,before,after};}).filter(e=>Object.keys(e.after).length);if(applicable.length)next=canvasGeometryModel.applyGeometry(next,applicable).state;}
-   }
-  }catch{notify('画布位置尚未同步，请确认后再保存。',true);return false;}finally{lock(false);}
- }
- if(canvasGeometryCurrent()&&canvasGeometryError){notify('请先处理画布位置保存问题，再保存其他修改。',true);return false;}
- const expectedRevision=workspace.revision;
- const previous=libraryUndoStack.at(-1);
- if(!libraryUndoBusy&&previous&&(previous.afterRevision!==workspace.revision||previous.owner!==owner))libraryUndoStack=[];
- const snapshot=libraryUndoBusy?null:{state:clone(workspace.data),revision:workspace.revision,owner};
- lock(true);
- try{
-  const d=await api('/api/state',{method:'PUT',body:JSON.stringify({state:next,revision:expectedRevision,...(restoreCanvasGroupIndexes.length?{restoreCanvasGroupIndexes}:{})})});
-  const verified=await verifyLibraryMutation(d,owner);
-  workspace.data=verified.state;workspace.revision=verified.revision;
-  if(snapshot){snapshot.afterRevision=workspace.revision;libraryUndoStack.push(snapshot);if(libraryUndoStack.length>30)libraryUndoStack.shift();libraryRedoStack=[]}
-  if(renderResult&&navigation===libraryNavigationKey())render();notify(message);return true;
- }catch(e){libraryUndoStack=[];notify(e.status===409?e.message:'保存结果尚未核实，请刷新资料库后查看。',true);return false}finally{lock(false);canvasRuntime?.refreshHistory?.()}
-}
+function mutate(...args){return workspaceMutations.mutate(...args)}
 async function init(){clearMessages();lock(true);try{await checkSession();const d=await api('/api/state');if(!d.state||d.revision===undefined)throw Error('无法读取有效云端资料库');workspace.data=d.state;workspace.revision=d.revision;pendingAttachmentCleanup=Number.isInteger(d.cleanupPending)&&d.cleanupPending>=0?d.cleanupPending:d.cleanupPending===null?-1:0;$('#cloudBadge').textContent='已连接';restoreReading();restoreNoteDraft();render();restoreReaderDocument()}catch(e){$('#cloudBadge').textContent='未连接';notify(e.message,true);const p=el('div','panel');append(p,el('h2','','暂时无法打开云端资料库'),btn('重新连接',init));$('#content').replaceChildren(p)}finally{lock(false)}if(workspace.data&&!session.expired){await handleAccountLinkReturn();if(globalThis.localStorage)setTimeout(()=>void syncAutoBulletin(),800)}}
 let libraryCollectionsFolded=false;const foldedCollections=new Set();
 function collectionTreeRows(includeFolded=false){const rows=[],children=new Map();for(const c of workspace.data.collections){const key=c.parentId||null;if(!children.has(key))children.set(key,[]);children.get(key).push(c)}const visit=(parentId,depth)=>{for(const c of children.get(parentId)||[]){rows.push({...c,depth});if(includeFolded||!foldedCollections.has(c.id))visit(c.id,depth+1)}};visit(null,0);return rows}
@@ -1136,32 +1129,8 @@ async function pasteLibraryClipboard(){
  const next=clone(workspace.data);next.items.unshift(item);
  if(await mutate(next,'已粘贴')){route.selected=item.id;selectedAttachment=null;render();return true}return false
 }
-async function undoLibraryChange(){
- if(workspace.busy||session.expired||canvasGeometryStatus().pending||!libraryUndoStack.length)return false;
- const snapshot=libraryUndoStack.at(-1);
- if(snapshot.afterRevision!==workspace.revision||snapshot.owner!==session.user?.id){libraryUndoStack=[];canvasRuntime?.refreshHistory?.();notify('资料或账号已变化，撤销记录已清除',true);return false}
- const current={state:clone(workspace.data),revision:workspace.revision,owner:session.user?.id};
- libraryUndoStack.pop();libraryUndoBusy=true;
- try{
-  const restoreCanvasGroupIndexes=canvasHistoryRestoreGroupIndexes(workspace.data,snapshot.state);
-  const ok=await mutate(snapshot.state,'已撤销上一步',{restoreCanvasGroupIndexes});
-  if(ok){current.afterRevision=workspace.revision;libraryRedoStack.push(current);if(libraryRedoStack.length>30)libraryRedoStack.shift();if(libraryUndoStack.length)libraryUndoStack.at(-1).afterRevision=workspace.revision}
-  return ok;
- }finally{libraryUndoBusy=false;canvasRuntime?.refreshHistory?.()}
-}
-async function redoLibraryChange(){
- if(workspace.busy||session.expired||canvasGeometryStatus().pending||!libraryRedoStack.length)return false;
- const snapshot=libraryRedoStack.at(-1);
- if(snapshot.owner!==session.user?.id){libraryRedoStack=[];canvasRuntime?.refreshHistory?.();notify('账号已变化，重做记录已清除',true);return false}
- if(snapshot.afterRevision!==workspace.revision){libraryRedoStack=[];canvasRuntime?.refreshHistory?.();return false}
- const current={state:clone(workspace.data),revision:workspace.revision,owner:session.user?.id};
- libraryRedoStack.pop();libraryUndoBusy=true;
- try{
-  const ok=await mutate(snapshot.state,'已重做下一步');
-  if(ok){current.afterRevision=workspace.revision;libraryUndoStack.push(current);if(libraryUndoStack.length>30)libraryUndoStack.shift();if(libraryRedoStack.length)libraryRedoStack.at(-1).afterRevision=workspace.revision}
-  return ok;
- }finally{libraryUndoBusy=false;canvasRuntime?.refreshHistory?.()}
-}
+function undoLibraryChange(...args){return workspaceMutations.undoLibraryChange(...args)}
+function redoLibraryChange(...args){return workspaceMutations.redoLibraryChange(...args)}
 function restoreLibraryItem(id){return updateLibraryItem(id,x=>{delete x.deletedAt},'已恢复')}
 function purgeLibraryItems(...args){return libraryFileActions.purgeLibraryItems(...args)}
 function moveLibraryAttachment(...args){return libraryFileActions.moveLibraryAttachment(...args)}
@@ -2319,7 +2288,7 @@ async function flushCanvasGeometry(){
     if(ownWrite){
      const last=libraryUndoStack.at(-1);
      if(last&&(last.afterRevision!==oldRevision||last.owner!==owner))libraryUndoStack=[];
-     libraryUndoStack.push({state:clone(before),owner,revision:oldRevision,afterRevision:workspace.revision});
+     libraryUndoStack.push({state:clone(before),owner,epoch,revision:oldRevision,afterRevision:workspace.revision});
      if(libraryUndoStack.length>30)libraryUndoStack.shift();
      libraryRedoStack=[];
     }else if(result.revision!==oldRevision){libraryUndoStack=[];libraryRedoStack=[]}
