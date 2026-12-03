@@ -9,7 +9,7 @@ import {createHash} from 'node:crypto';
 import path from 'node:path';
 const whiteboard=await buildWhiteboard();
 const source='ui/';
-await build({entryPoints:['ui/features/papergraph/index.mjs'],outfile:'public/papergraph/reader.mjs',bundle:true,format:'esm',target:['es2022']});
+await build({entryPoints:['ui/features/papergraph/index.mjs'],outfile:'public/papergraph/reader.mjs',bundle:true,format:'esm',target:['es2022'],jsx:'automatic',minify:true,define:{'process.env.NODE_ENV':'"production"'}});
 // Hash the shared dependency first so any geometry change also versions app.js.
 const shapes=await readFile('lib/canvas-shapes.mjs');
 const shapesAsset='canvas-shapes.'+createHash('sha256').update(shapes).digest('hex').slice(0,16)+'.mjs';
