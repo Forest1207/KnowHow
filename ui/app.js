@@ -1,3 +1,16 @@
+import {createReferenceActions,findReference} from './features/library/reference-actions.js';
+const referenceActions=createReferenceActions({
+get session(){return session},
+get workspace(){return workspace},
+get route(){return route},
+get uid(){return uid},
+get clone(){return clone},
+get mutate(){return mutate},
+get notify(){return notify},
+get revealLibraryItem(){return revealLibraryItem},
+get libraryNavigationKey(){return libraryNavigationKey},
+get el(){return el},
+});
 import {createReferenceCardController} from './features/library/reference-card.js';
 const referenceCardController=createReferenceCardController({
 get notify(){return notify},
@@ -1419,36 +1432,13 @@ function oaControl(candidate){
 
 const referenceCache=new Map(),referenceDetailCache=new Map();
 function referenceCacheKey(item){return JSON.stringify([session.user?.id||'',session.epoch,item.id,item.doi||'',item.pmid||''])}
-function exportReferencesRIS(references,item){
- const lines=[];
- for(const ref of references||[]){
-  lines.push('TY  - JOUR');if(ref.title)lines.push('TI  - '+ref.title);
-  const authors=String(ref.authors||''),names=authors.includes(';')?authors.split(/\s*;\s*/):String(ref.id||'').startsWith('crossref-')?[authors]:authors.split(/,\s*/);for(const author of names.map(name=>name.trim()).filter(Boolean))lines.push('AU  - '+author);
-  if(ref.journal)lines.push('T2  - '+ref.journal);if(ref.year)lines.push('PY  - '+ref.year);
-  if(ref.volume)lines.push('VL  - '+ref.volume);if(ref.issue)lines.push('IS  - '+ref.issue);if(ref.pages)lines.push('SP  - '+ref.pages);
-  if(ref.doi)lines.push('DO  - '+ref.doi);if(ref.url)lines.push('UR  - '+ref.url);lines.push('ER  - ','');
- }
- if(!lines.length)return;
- const blob=new Blob([lines.join('\r\n')],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),anchor=el('a');
- anchor.href=url;anchor.download=(item.title||'references').replace(/[\\/:*?"<>|]/g,'_').slice(0,80)+'.ris';
- document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
+function exportReferencesRIS(...args){return referenceActions.exportReferencesRIS(...args)}
 function loadItemMetrics(...args){return itemMetricsController.loadItemMetrics(...args)}
-function referenceInLibrary(ref){const doi=String(ref.doi||'').toLowerCase(),title=String(ref.title||'').trim().toLowerCase();return workspace.data.items.find(x=>!x.deletedAt&&(doi?String(x.doi||'').toLowerCase()===doi:title&&String(x.title||'').trim().toLowerCase()===title))}
+function referenceInLibrary(ref){return findReference(workspace.data?.items,ref)}
 function referenceDetailKey(ref){return JSON.stringify([session.user?.id||'',session.epoch,...['pmid','doi','title','authors','journal','year','url'].map(key=>String(ref[key]||'').trim())])}
 function closeReferenceCard(){return referenceCardController.closeReferenceCard()}
 function openReferenceCard(...args){return referenceCardController.openReferenceCard(...args)}
-async function importReferenceToLibrary(reference,detail){
- if(workspace.busy||session.expired||!workspace.data)return;
- const data={...reference};for(const [key,value] of Object.entries(detail||{}))if(value!==null&&value!==undefined&&(typeof value!=='string'||value.trim()))data[key]=value;
- const doi=String(data.doi||'').toLowerCase(),title=String(data.title||'').trim();
- const duplicate=workspace.data.items.find(entry=>doi&&String(entry.doi||'').toLowerCase()===doi||!doi&&String(entry.title||'').trim()===title);
- if(duplicate){revealLibraryItem(duplicate.id);notify('文献已在文库中');return}
- const pmid=String(data.pmid||''),url=String(data.url||(doi?'https://doi.org/'+doi:(pmid?'https://pubmed.ncbi.nlm.nih.gov/'+pmid+'/':'')));
- if(!url){notify('该参考文献缺少原文链接，无法加入',true);return}
- const item={id:uid(),title:title||'未命名文献',authors:String(data.authors||''),date:String(data.year||''),type:'journal-article',doi:doi?String(data.doi):'',url,abstract:String(data.abstract||''),journal:String(data.journal||''),pmid,note:'',tags:[],collectionIds:route.collection!=='all'&&route.collection!==TRASH?[route.collection]:[],links:[],attachments:[],versions:[],provenance:{source:'reference',retrievedAt:new Date().toISOString()},ai:{status:'not_connected'}};
- const next=clone(workspace.data);next.items.unshift(item);if(await mutate(next,'已加入文库')){revealLibraryItem(item.id);notify('已加入文库')}
-}
+function importReferenceToLibrary(...args){return referenceActions.importReferenceToLibrary(...args)}
 function referencesSection(...args){return referencesController.referencesSection(...args)}
 
 function libraryInspector(...args){return inspectorController.libraryInspector(...args)}
