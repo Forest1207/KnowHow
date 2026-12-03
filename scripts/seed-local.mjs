@@ -22,6 +22,7 @@ if (!applied) {
 }
 // This additive migration also upgrades existing local workspaces.
 db.exec(readFileSync(path.join(projectRoot,'drizzle/0008_whiteboards.sql'),'utf8'));
+db.exec(readFileSync(path.join(projectRoot,'drizzle/0009_research_dialogue.sql'),'utf8'));
 const id = "local_seedy", now = Date.now();
 db.prepare("INSERT OR IGNORE INTO auth_settings(key,value) VALUES('owner',?)").run(id);
 db.prepare("INSERT OR IGNORE INTO members(id,role,active,created_at) VALUES(?,'owner',1,?)").run(id, now);

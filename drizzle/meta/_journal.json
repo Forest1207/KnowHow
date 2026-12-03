@@ -64,6 +64,13 @@
       "when": 1796200000000,
       "tag": "0008_whiteboards",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796250000000,
+      "tag": "0009_research_dialogue",
+      "breakpoints": true
     }
   ]
 }

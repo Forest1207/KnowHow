@@ -16,7 +16,10 @@
     "build:collab": "wrangler deploy --config collab/wrangler.jsonc --dry-run --outdir ../.tmp/collab",
     "build:collaboration": "node scripts/build-collaboration.mjs",
     "start:collaboration": "bun collab/server.mjs",
-    "check:client": "node scripts/check-client-references.mjs"
+    "check:client": "node scripts/check-client-references.mjs",
+    "build:research-worker": "node scripts/build-research-worker.mjs",
+    "test:research": "node --test tests/research-durable.test.mjs tests/research-http.test.mjs",
+    "test:research-ui": "node tests/research-ui.cjs"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",

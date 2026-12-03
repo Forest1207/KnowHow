@@ -86,3 +86,7 @@
 - 可嵌入时用 `sandbox` iframe（不含 `allow-top-navigation`），`referrerpolicy=no-referrer`；工作台 CSP 为 `frame-src https:`。新窗口先打开 `about:blank` 并置 `opener=null`，再跳转。
 - 顶栏：后退、前进、重新加载、地址栏、在新窗口打开、⋯ 菜单（重新加载、复制 URL、在新窗口打开、在新标签页打开、关闭网页）。地址列表保存在页面内存，最多 100 条。
 - 桌面版（后续）：用内嵌 webview 在应用窗口内显示网页，地址栏和菜单沿用网页版。
+
+## 持久研究对话（待真实 AI 验收后启用）
+
+研究对话的新存储、独立任务 worker、SSE 与引用定位见 [实现与发布说明](docs/research-dialogue-streaming.md)。对话迁移到持久表；上述旧 `kind: conversation` 的 7 天/40 轮说明仅适用于迁移前版本，检索缓存仍有 TTL。

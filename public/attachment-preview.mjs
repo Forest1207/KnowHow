@@ -1,3 +1,4 @@
+import {quoteSpanIndices} from './pdf-quote.153402290277f7d0.mjs';
 export const MAX_BYTES=20*1024*1024, MAX_PIXELS=16*1024*1024;
 export function inspect(bytes,name,mime=""){
  if(!bytes.length||bytes.length>MAX_BYTES)throw Error('附件为空或超过 20 MB');
@@ -269,6 +270,7 @@ function readerTools({work,stage,textLayer,marks,resource,attachment,options,go,
  function markRect(x,y,w,h,first=false){if(![x,y,w,h].every(Number.isFinite)||w<=0||h<=0)return null;const box=node('div',undefined,'reader-mark'+(anchor?.searchRanges?' reader-search-mark':'')+(first?' is-primary':''));Object.assign(box.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});marks.append(box);return box}
  function drawMarks(scroll=false){
   marks.replaceChildren();if(!painted||!anchor||anchor.page!==painted.page)return;const base=marks.getBoundingClientRect();if(!base.width||!base.height)return;
+  if(anchor.quote&&!anchor.indices)anchor={...anchor,indices:quoteSpanIndices(painted.strings,anchor.quote)};
   let first=null;
   if(anchor.rects?.length){for(const [a,b,c,d] of anchor.rects){const [x1,y1]=painted.viewport.convertToViewportPoint(a,b),[x2,y2]=painted.viewport.convertToViewportPoint(c,d);const box=markRect(Math.min(x1,x2),Math.min(y1,y2),Math.abs(x2-x1),Math.abs(y2-y1),!first);first||=box}}
   else if(Array.isArray(anchor.indices)){for(const i of anchor.indices){

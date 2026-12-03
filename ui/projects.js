@@ -16,6 +16,7 @@ function projectSourceView(parent,source){
  const box=el('div','project-source');box.append(el('span','pill',projectLevelLabels[source.level]||projectLevelLabels.legacy),el('span','hint',projectModel.sourceStatus(state,source)));
  if(source.quote)box.append(el('blockquote','',source.quote));if(source.locator)box.append(el('p','hint',source.locator));
  const url=safeURL(source.url);if(url){const a=el('a','text-btn',source.title);a.href=url;a.target='_blank';a.rel='noopener noreferrer';box.append(a)}else box.append(el('span','',source.title));
+ if(source.kind==='citation'&&source.attachmentId&&source.page)box.append(btn('返回原文 · 第 '+source.page+' 页',()=>void openResearchPdf(source,{page:source.page,excerpt:source.quote}),'text-btn'));
  if(source.kind==='attachment')box.append(btn('返回原文 · 第 '+source.page+' 页',()=>{const a=state.items.find(i=>i.id===source.sourceId&&!i.deletedAt)?.attachments?.find(a=>a.id===source.attachmentId);if(a)void previewAttachment(a,{page:source.page});else notify('原附件已移除，摘录仍保留',true)},'text-btn'));
  if(['item','note'].includes(source.kind)&&source.sourceId)box.append(btn('查看原资料',()=>openProjectSource({kind:source.kind,sourceId:source.sourceId}),'text-btn'));parent.append(box);
 }
