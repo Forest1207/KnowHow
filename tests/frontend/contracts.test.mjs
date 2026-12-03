@@ -5,7 +5,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {Window} from 'happy-dom';
 const temp=await mkdtemp(new URL('../../.frontend-test-',import.meta.url).pathname);
-await build({entryPoints:['ui/core/store.ts','ui/core/feature-loader.ts','ui/components/ModeNavigation.tsx','ui/components/PromptDialog.tsx','ui/features/settings/AccountPanels.tsx'],outdir:temp,bundle:true,splitting:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
+await build({entryPoints:['ui/core/store.ts','ui/core/feature-loader.ts','ui/components/ModeNavigation.tsx','ui/components/PromptDialog.tsx','ui/features/settings/AccountPanels.tsx','ui/features/settings/ProviderForm.tsx','ui/features/settings/TemplatePanel.tsx'],outdir:temp,bundle:true,splitting:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
 const store=await import(pathToFileURL(temp+'/core/store.js'));
 const {createFeatureLoader}=await import(pathToFileURL(temp+'/core/feature-loader.js'));
 const window=new Window({url:'https://knowhow.test'});
@@ -46,5 +46,11 @@ await test('React account and invitation panels reflect actions and busy state',
 await test('notification timeout and dismissal never hide a newer notification',async()=>{
  const {createFeedback}=await import('../../ui/components/feedback.js');const notice=document.createElement('div'),error=document.createElement('div');notice.id='notice';error.id='error';document.body.append(notice,error);const scheduled=[];const feedback=createFeedback({document,setTimer:fn=>{scheduled.push(fn);return scheduled.length},clearTimer:()=>{}});
  feedback.notify('first');feedback.notify('second',true);scheduled[0]();assert.equal(error.hidden,false);assert.ok(error.textContent.includes('second'));error.querySelector('button').click();assert.equal(error.hidden,true);feedback.dispose();notice.remove();error.remove();
+});
+await test('provider form mounts once and preserves native input state',async()=>{
+ const {mountProviderForm}=await import(pathToFileURL(temp+'/features/settings/ProviderForm.js'));const host=document.createElement('form');document.body.appendChild(host);mountProviderForm(host);const input=host.querySelector('#providerName');input.value='draft';mountProviderForm(host);assert.equal(host.querySelector('#providerName'),input);assert.equal(input.value,'draft');assert.equal(host.querySelector('#providerKey').type,'password');assert.equal(host.querySelector('#providerKey').autocomplete,'new-password');assert.equal(host.querySelector('#providerBaseUrl').type,'url');host.remove();
+});
+await test('template panel renders fixed rules as text and updates loading state',async()=>{
+ const {mountTemplatePanel}=await import(pathToFileURL(temp+'/features/settings/TemplatePanel.js'));const host=document.createElement('section');document.body.appendChild(host);let viewed=false;const props={title:'提示词',loading:true,available:true,rules:{system:'<script>untrusted</script>',schema:'schema',transport:'transport',dataScope:'scope'},onView:()=>{viewed=true},onReload:()=>{}};mountTemplatePanel(host,props);await tick();assert.ok(host.querySelector('[role=status]'));mountTemplatePanel(host,{...props,loading:false});await tick();assert.equal(host.querySelector('script'),null);assert.ok(host.querySelector('pre').textContent.includes('<script>'));host.querySelector('button').click();assert.equal(viewed,true);host.remove();
 });
 }finally{await window.happyDOM.close();await rm(temp,{recursive:true,force:true})}

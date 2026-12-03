@@ -1,3 +1,56 @@
+import {mountProviderForm} from './features/settings/ProviderForm.tsx';
+import {createProvidersController} from './features/settings/providers.js';
+const providersController=createProvidersController({
+get mountProviderForm(){return mountProviderForm},
+get $(){return $},
+get ProviderPanel(){return ProviderPanel},
+get React(){return React},
+get aiConfirmation(){return aiConfirmation},set aiConfirmation(value){aiConfirmation=value},
+get api(){return api},
+get confirmAIAction(){return confirmAIAction},
+get disableControl(){return disableControl},
+get el(){return el},
+get finishAIConfirmation(){return finishAIConfirmation},
+get lock(){return lock},
+get mountReact(){return mountReact},
+get notify(){return notify},
+get providerConfig(){return providerConfig},set providerConfig(value){providerConfig=value},
+get providerConsentDetails(){return providerConsentDetails},
+get providerDraft(){return providerDraft},set providerDraft(value){providerDraft=value},
+get providerLoadFailed(){return providerLoadFailed},set providerLoadFailed(value){providerLoadFailed=value},
+get providerLoadSequence(){return providerLoadSequence},set providerLoadSequence(value){providerLoadSequence=value},
+get providerLoading(){return providerLoading},set providerLoading(value){providerLoading=value},
+get providerPresets(){return providerPresets},
+get runTask(){return runTask},
+get session(){return session},
+get workspace(){return workspace},
+});
+import {mountTemplatePanel} from './features/settings/TemplatePanel.tsx';
+import {createTemplatesController} from './features/settings/templates.js';
+const templatesController=createTemplatesController({
+get mountTemplatePanel(){return mountTemplatePanel},
+get promptDialog(){return promptDialog},
+get session(){return session},
+get $(){return $},
+get analysisTemplate(){return analysisTemplate},set analysisTemplate(value){analysisTemplate=value},
+get api(){return api},
+get append(){return append},
+get btn(){return btn},
+get el(){return el},
+get lock(){return lock},
+get notify(){return notify},
+get render(){return render},
+get requestTemplate(){return requestTemplate},set requestTemplate(value){requestTemplate=value},
+get requestTemplateDialog(){return requestTemplateDialog},set requestTemplateDialog(value){requestTemplateDialog=value},
+get requestTemplateDraft(){return requestTemplateDraft},set requestTemplateDraft(value){requestTemplateDraft=value},
+get requestTemplateLoadSequence(){return requestTemplateLoadSequence},set requestTemplateLoadSequence(value){requestTemplateLoadSequence=value},
+get requestTemplateLoading(){return requestTemplateLoading},set requestTemplateLoading(value){requestTemplateLoading=value},
+get templateDialog(){return templateDialog},set templateDialog(value){templateDialog=value},
+get templateDraft(){return templateDraft},set templateDraft(value){templateDraft=value},
+get templateLoadSequence(){return templateLoadSequence},set templateLoadSequence(value){templateLoadSequence=value},
+get templateLoading(){return templateLoading},set templateLoading(value){templateLoading=value},
+get workspace(){return workspace},
+});
 import {createFeedback} from './components/feedback.js';
 import {mountAccountMethods,mountInvitations} from './features/settings/AccountPanels.tsx';
 import {createAccountController} from './features/settings/account.js';
@@ -387,7 +440,7 @@ document.addEventListener('submit',event=>{if(workspace.busy&&!event.target.clos
 function libraryNavigationKey(){return JSON.stringify([route.view,route.collection,route.selected,selectedAttachment,route.query,route.tag,route.detailTab])}
 
 
-function expireSession(){oaJobs.clear();canvasShapeCapability=null;canvasDispose?.();canvasCloseNoteDialog();session.epoch++;clearTimeout(autoBulletinSaveTimer);pendingBulletinSave=null;bulletinDirty=false;autoBulletin=null;clearWebReader();globalThis.clearTimeout?.(noteState.noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();session.expired=true;accountController.resetAccount();invitationsController.resetInvitations();canvasImportSyncMemory();const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
+function expireSession(){oaJobs.clear();canvasShapeCapability=null;canvasDispose?.();canvasCloseNoteDialog();session.epoch++;clearTimeout(autoBulletinSaveTimer);pendingBulletinSave=null;bulletinDirty=false;autoBulletin=null;clearWebReader();globalThis.clearTimeout?.(noteState.noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();session.expired=true;providersController.resetProviders();accountController.resetAccount();invitationsController.resetInvitations();canvasImportSyncMemory();const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
 async function checkSession(){const d=await api('/api/session',{},true);if(!d.user?.id)throw Error('无法确认登录状态');if(session.user&&session.user.id!==d.user.id){expireSession();throw Error('登录账号已变化，请重新打开页面后继续')}session.user=d.user;session.expired=false;const banner=$('#sessionNotice');if(banner)banner.hidden=true;for(const [id,value] of [['accountName',d.user.displayName],['accountLabel',d.user.displayName],['accountEmail',d.user.email],['settingsAccountName',d.user.displayName],['settingsAccountEmail',d.user.email],['accountMethod',d.user.method==='password'?'邮箱和密码':'ChatGPT'],['accountRole',d.user.role==='owner'?'所有者':'成员']]){const node=$('#'+id);if(node)node.textContent=value||'—'}for(const id of ['openInvitations','ownerInvitationRow']){const node=$('#'+id);if(node)node.hidden=d.user.role!=='owner'}clearPendingInvite();return d.user}
 function sessionRequestCurrent(epoch,owner){return epoch===session.epoch&&(!owner||owner===session.user?.id)}
 const {api}=createApiClient(apiHost);
@@ -2892,73 +2945,49 @@ let providerConfig=null,providerDraft=null,providerLoading=false,providerLoadSeq
 const unsavedAIResults=new Map();
 const providerPresets={openai:{name:'OpenAI',baseUrl:'https://api.openai.com/v1',model:'gpt-4.1-mini'},deepseek:{name:'DeepSeek',baseUrl:'https://api.deepseek.com/v1',model:'deepseek-chat'},custom:{name:'',baseUrl:'',model:''}};
 function disableControl(control,disabled){if(!control)return;control.dataset.uiDisabled=String(disabled);control.disabled=workspace.busy||disabled}
-function providerBase(value){try{const u=new URL(String(value).trim());if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)return null;return u.href.replace(/\/+$/,'')}catch{return null}}
-function providerSnapshot(provider){return {expectedProviderId:provider.id,expectedBaseUrl:provider.baseUrl,expectedModel:provider.model}}
-function providerMessage(message,error=false){notify(message,error)}
-async function readProviderConfig(signal){const data=await api('/api/providers',{signal});if(!Array.isArray(data.providers)||typeof data.secureStorage!=='boolean')throw Error('AI 服务配置响应不完整，请刷新后重试');return {secureStorage:data.secureStorage,providers:data.providers.map(p=>({id:String(p.id||''),name:String(p.name||''),baseUrl:String(p.baseUrl||''),model:String(p.model||''),protocol:'openai',hasKey:p.hasKey===true,active:p.active===true}))}}
+function providerBase(...args){return providersController.providerBase(...args)}
+function providerSnapshot(...args){return providersController.providerSnapshot(...args)}
+function providerMessage(...args){return providersController.providerMessage(...args)}
+function readProviderConfig(...args){return providersController.readProviderConfig(...args)}
 let providerLoadFailed=false;
-function renderProviderPanel(){
- const area=$('#providerContent');if(!area)return;
- disableControl($('#addProvider'),providerLoading||!providerConfig);
- mountReact(area,React.createElement(ProviderPanel,{
-  loading:providerLoading,
-  config:providerConfig,
-  loadError:providerLoadFailed,
-  isOwner:session.user?.role==='owner',
-  onActivate:activateProvider,
-  onEdit:openProviderEditor,
-  onTest:testProvider,
-  onDiagnose:diagnoseProviderNetwork,
-  onReload:loadProviderList,
- }));
-}
-async function loadProviderList(){const sequence=++providerLoadSequence;providerLoading=true;providerLoadFailed=false;renderProviderPanel();try{const config=await readProviderConfig();if(sequence!==providerLoadSequence)return;providerConfig=config;providerLoading=false;providerLoadFailed=false;renderProviderPanel()}catch(e){if(sequence!==providerLoadSequence)return;providerConfig=null;providerLoading=false;providerLoadFailed=true;renderProviderPanel();providerMessage(e.message,true)}}
+function renderProviderPanel(...args){return providersController.renderProviderPanel(...args)}
+function loadProviderList(...args){return providersController.loadProviderList(...args)}
 let analysisTemplate=null,templateLoading=false,templateLoadSequence=0,templateDialog=null,templateDraft=null;
-function validateAnalysisTemplate(data){if(!data||data.revision===undefined||typeof data.text!=='string'||typeof data.defaultText!=='string'||typeof data.hash!=='string'||!data.hash||!['default','custom'].includes(data.source)||!Number.isInteger(data.maxChars)||data.maxChars<1||!data.fixedRules||!['system','schema','transport','dataScope'].every(key=>typeof data.fixedRules[key]==='string'))throw Error('提示词响应不完整，请重新读取');return data}
-function appendFixedAIRules(parent,rules){const details=el('details','ai-input-preview');details.append(el('summary','','默认指令与规则'));for(const [key,label]of [['system','默认系统指令'],['schema','默认输出格式'],['transport','传输规则'],['dataScope','资料范围']])append(details,el('h3','',label),el('pre','ai-prompt-text',rules[key]));parent.append(details)}
-function renderAnalysisTemplate(){let panel=$('#analysisTemplatePanel');if(!panel){const host=document.querySelector('[data-panel="ai"]');if(!host)return;panel=el('section','analysis-template-panel');panel.id='analysisTemplatePanel';panel.setAttribute('aria-label','提示词');host.append(panel)}panel.replaceChildren();const head=el('div','settings-section-head');head.append(el('h3','','提示词'));panel.append(head);if(templateLoading){panel.append(el('p','hint','正在读取模板…'));return}if(!analysisTemplate){panel.append(btn('重新读取',()=>loadAnalysisTemplate()));return}head.append(btn('查看',openAnalysisTemplateViewer,'outline'));appendFixedAIRules(panel,analysisTemplate.fixedRules);panel.append(btn('刷新',()=>loadAnalysisTemplate(),'text-btn'))}
-async function loadAnalysisTemplate(){if(templateDraft)return;const sequence=++templateLoadSequence;templateLoading=true;renderAnalysisTemplate();try{const data=validateAnalysisTemplate(await api('/api/ai/template',{cache:'no-store'}));if(sequence!==templateLoadSequence)return;analysisTemplate=data}catch(error){if(sequence!==templateLoadSequence)return;analysisTemplate=null;notify(error.message,true)}finally{if(sequence===templateLoadSequence){templateLoading=false;renderAnalysisTemplate()}}}
-function closeAnalysisTemplateEditor(){if(workspace.busy)return false;if(templateDraft&&templateDraft.input.value!==templateDraft.original&&!confirm('放弃未保存的模板修改？'))return false;templateDraft=null;closeTemplateDialog(templateDialog);return true}
-function createTemplateDialog({title,labelText,text,maxChars,code=false,readonly=false,onClose,existingDialog}){const dialog=existingDialog||el('dialog','analysis-template-dialog');dialog.replaceChildren();dialog.setAttribute('aria-label',title);const heading=el('div','modal-head'),close=btn('×',onClose,'icon-button');close.setAttribute('aria-label',readonly?'关闭模板预览':'关闭模板编辑');append(heading,el('h2','',title),close);dialog.append(heading);const label=el('label','analysis-template-label',labelText),input=el('textarea','analysis-template-input');input.value=text;input.maxLength=maxChars;input.spellcheck=false;input.rows=code?20:18;input.readOnly=readonly;if(code){input.wrap='off';input.className+=' request-template-input'}input.setAttribute('aria-label',labelText);label.append(input);dialog.append(label);if(!existingDialog)dialog.addEventListener('cancel',event=>{event.preventDefault();onClose()});return {dialog,input}}
-function showTemplateDialog(dialog,input){if(!dialog.open){const settings=$('#settings');if(settings?.open){dialog.returnToSettings=true;settings.close()}document.body.append(dialog);dialog.showModal()}input.focus()}
-function closeTemplateDialog(dialog){if(!dialog)return;dialog.close();if(dialog.returnToSettings){dialog.returnToSettings=false;$('#settings')?.showModal()}}
-function openAnalysisTemplateViewer(){if(workspace.busy||!analysisTemplate||templateLoading||templateDraft)return;const {dialog,input}=createTemplateDialog({title:'提示词',labelText:'提示词',text:analysisTemplate.text,maxChars:analysisTemplate.maxChars,code:false,readonly:true,onClose:closeAnalysisTemplateEditor,existingDialog:templateDialog});templateDialog=dialog;const actions=el('div','modal-actions');append(actions,btn('关闭',closeAnalysisTemplateEditor),btn('编辑',openAnalysisTemplateEditor,'primary'));dialog.append(actions);showTemplateDialog(dialog,input)}
-function cancelAnalysisTemplateEdit(){if(workspace.busy)return;templateDraft=null;openAnalysisTemplateViewer()}
-function openAnalysisTemplateEditor(){if(workspace.busy||!analysisTemplate||templateLoading||templateDraft)return;const {dialog,input}=createTemplateDialog({title:'提示词',labelText:'提示词',text:analysisTemplate.text,maxChars:analysisTemplate.maxChars,code:false,onClose:closeAnalysisTemplateEditor,existingDialog:templateDialog});templateDialog=dialog;templateDraft={input,original:analysisTemplate.text,revision:analysisTemplate.revision};const actions=el('div','modal-actions');append(actions,btn('恢复默认',()=>saveAnalysisTemplate('reset'),'text-btn'),btn('取消',cancelAnalysisTemplateEdit),btn('保存',()=>saveAnalysisTemplate('save'),'primary'));dialog.append(actions);showTemplateDialog(dialog,input)}
-async function saveAnalysisTemplate(action){if(workspace.busy||!templateDraft)return;if(action==='reset'&&!confirm('恢复默认模板并保存？未保存的修改将被替换。'))return;const draft=templateDraft,text=draft.input.value;if(action==='save'&&(!text.trim()||text.length>analysisTemplate.maxChars)){notify('请填写有效的提示词',true);return}lock(true);draft.input.disabled=true;try{const saved=validateAnalysisTemplate(await api('/api/ai/template',{method:'PUT',body:JSON.stringify({revision:draft.revision,action,...(action==='save'?{text}:{})})}));const verified=validateAnalysisTemplate(await api('/api/ai/template',{cache:'no-store'}));if(verified.hash!==saved.hash||verified.text!==saved.text)throw Error('模板已提交，但读回结果发生变化，请重新读取核实');const verifiedWorkspace=await api('/api/state',{cache:'no-store'});if(!verifiedWorkspace.state||verifiedWorkspace.revision===undefined||verifiedWorkspace.revision!==verified.revision)throw Error('模板已提交，但资料库已变化，请重新读取核实');analysisTemplate=verified;workspace.data=verifiedWorkspace.state;workspace.revision=verifiedWorkspace.revision;templateDraft=null;lock(false);openAnalysisTemplateViewer();renderAnalysisTemplate();render();await loadRequestTemplate();notify(action==='reset'?'已恢复默认模板':'提示词已保存')}catch(error){notify(error.message,true)}finally{draft.input.disabled=false;lock(false)}}
+function validateAnalysisTemplate(...args){return templatesController.validateAnalysisTemplate(...args)}
+function appendFixedAIRules(...args){return templatesController.appendFixedAIRules(...args)}
+function renderAnalysisTemplate(...args){return templatesController.renderAnalysisTemplate(...args)}
+function loadAnalysisTemplate(...args){return templatesController.loadAnalysisTemplate(...args)}
+function closeAnalysisTemplateEditor(...args){return templatesController.closeAnalysisTemplateEditor(...args)}
+function createTemplateDialog(...args){return templatesController.createTemplateDialog(...args)}
+function showTemplateDialog(...args){return templatesController.showTemplateDialog(...args)}
+function closeTemplateDialog(...args){return templatesController.closeTemplateDialog(...args)}
+function openAnalysisTemplateViewer(...args){return templatesController.openAnalysisTemplateViewer(...args)}
+function cancelAnalysisTemplateEdit(...args){return templatesController.cancelAnalysisTemplateEdit(...args)}
+function openAnalysisTemplateEditor(...args){return templatesController.openAnalysisTemplateEditor(...args)}
+function saveAnalysisTemplate(...args){return templatesController.saveAnalysisTemplate(...args)}
 let requestTemplate=null,requestTemplateLoading=false,requestTemplateLoadSequence=0,requestTemplateDialog=null,requestTemplateDraft=null;
-function validateRequestTemplate(data){if(!data||data.revision===undefined||typeof data.text!=='string'||typeof data.defaultText!=='string'||typeof data.hash!=='string'||!data.hash||!['default','custom'].includes(data.source)||!Number.isInteger(data.maxChars)||data.maxChars<1)throw Error('请求模板响应不完整，请重新读取');return data}
-function renderRequestTemplate(){let panel=$('#requestTemplatePanel');if(!panel){const host=document.querySelector('[data-panel="ai"]');if(!host)return;panel=el('section','analysis-template-panel');panel.id='requestTemplatePanel';panel.setAttribute('aria-label','请求模板');host.append(panel)}panel.replaceChildren();const head=el('div','settings-section-head');head.append(el('h3','','请求模板'));panel.append(head);if(requestTemplateLoading){panel.append(el('p','hint','正在读取模板…'));return}if(!requestTemplate){panel.append(btn('重新读取',()=>loadRequestTemplate()));return}head.append(btn('查看',openRequestTemplateViewer,'outline'));panel.append(btn('刷新',()=>loadRequestTemplate(),'text-btn'))}
-async function loadRequestTemplate(){if(requestTemplateDraft)return;const sequence=++requestTemplateLoadSequence;requestTemplateLoading=true;renderRequestTemplate();try{const data=validateRequestTemplate(await api('/api/ai/request-template',{cache:'no-store'}));if(sequence!==requestTemplateLoadSequence)return;requestTemplate=data}catch(error){if(sequence!==requestTemplateLoadSequence)return;requestTemplate=null;notify(error.message,true)}finally{if(sequence===requestTemplateLoadSequence){requestTemplateLoading=false;renderRequestTemplate()}}}
-function closeRequestTemplateEditor(){if(workspace.busy)return false;if(requestTemplateDraft&&requestTemplateDraft.input.value!==requestTemplateDraft.original&&!confirm('放弃未保存的模板修改？'))return false;requestTemplateDraft=null;closeTemplateDialog(requestTemplateDialog);return true}
-function openRequestTemplateViewer(){if(workspace.busy||!requestTemplate||requestTemplateLoading||requestTemplateDraft)return;const {dialog,input}=createTemplateDialog({title:'请求模板',labelText:'请求代码',text:requestTemplate.text,maxChars:requestTemplate.maxChars,code:true,readonly:true,onClose:closeRequestTemplateEditor,existingDialog:requestTemplateDialog});requestTemplateDialog=dialog;const actions=el('div','modal-actions');append(actions,btn('关闭',closeRequestTemplateEditor),btn('编辑',openRequestTemplateEditor,'primary'));dialog.append(actions);showTemplateDialog(dialog,input)}
-function cancelRequestTemplateEdit(){if(workspace.busy)return;requestTemplateDraft=null;openRequestTemplateViewer()}
-function openRequestTemplateEditor(){if(workspace.busy||!requestTemplate||requestTemplateLoading||requestTemplateDraft)return;const {dialog,input}=createTemplateDialog({title:'请求模板',labelText:'请求代码',text:requestTemplate.text,maxChars:requestTemplate.maxChars,code:true,onClose:closeRequestTemplateEditor,existingDialog:requestTemplateDialog});requestTemplateDialog=dialog;requestTemplateDraft={input,original:requestTemplate.text,revision:requestTemplate.revision};const actions=el('div','modal-actions');append(actions,btn('恢复默认',()=>saveRequestTemplate('reset'),'text-btn'),btn('取消',cancelRequestTemplateEdit),btn('保存',()=>saveRequestTemplate('save'),'primary'));dialog.append(actions);showTemplateDialog(dialog,input)}
-async function saveRequestTemplate(action){if(workspace.busy||!requestTemplateDraft)return;if(action==='reset'&&!confirm('恢复默认模板并保存？未保存的修改将被替换。'))return;const draft=requestTemplateDraft,text=draft.input.value;if(action==='save'&&(!text.trim()||text.length>requestTemplate.maxChars)){notify('请填写有效的请求代码',true);return}lock(true);draft.input.disabled=true;try{const saved=validateRequestTemplate(await api('/api/ai/request-template',{method:'PUT',body:JSON.stringify({revision:draft.revision,action,...(action==='save'?{text}:{})})}));const verified=validateRequestTemplate(await api('/api/ai/request-template',{cache:'no-store'}));if(verified.hash!==saved.hash||verified.text!==saved.text)throw Error('模板已提交，但读回结果发生变化，请重新读取核实');const verifiedWorkspace=await api('/api/state',{cache:'no-store'});if(!verifiedWorkspace.state||verifiedWorkspace.revision===undefined||verifiedWorkspace.revision!==verified.revision)throw Error('模板已提交，但资料库已变化，请重新读取核实');requestTemplate=verified;workspace.data=verifiedWorkspace.state;workspace.revision=verifiedWorkspace.revision;requestTemplateDraft=null;lock(false);openRequestTemplateViewer();renderRequestTemplate();render();await loadAnalysisTemplate();notify(action==='reset'?'已恢复默认模板':'请求模板已保存')}catch(error){notify(error.message,true)}finally{draft.input.disabled=false;lock(false)}}
+function validateRequestTemplate(...args){return templatesController.validateRequestTemplate(...args)}
+function renderRequestTemplate(...args){return templatesController.renderRequestTemplate(...args)}
+function loadRequestTemplate(...args){return templatesController.loadRequestTemplate(...args)}
+function closeRequestTemplateEditor(...args){return templatesController.closeRequestTemplateEditor(...args)}
+function openRequestTemplateViewer(...args){return templatesController.openRequestTemplateViewer(...args)}
+function cancelRequestTemplateEdit(...args){return templatesController.cancelRequestTemplateEdit(...args)}
+function openRequestTemplateEditor(...args){return templatesController.openRequestTemplateEditor(...args)}
+function saveRequestTemplate(...args){return templatesController.saveRequestTemplate(...args)}
 if(window.addEventListener)window.addEventListener('beforeunload',event=>{if((templateDraft&&templateDraft.input.value!==templateDraft.original)||(requestTemplateDraft&&requestTemplateDraft.input.value!==requestTemplateDraft.original)){event.preventDefault();event.returnValue=''}});
 
 window.loadAIProviders=()=>Promise.all([loadProviderList(),loadRequestTemplate(),loadAnalysisTemplate()]);
-function providerDraftRules(){if(!$('#providerEditor')?.open)return;const secure=providerConfig?.secureStorage===true;const changed=Boolean(providerDraft)&&providerBase($('#providerBaseUrl').value)!==providerBase(providerDraft.baseUrl);const needsKey=!providerDraft?.hasKey||changed;const key=$('#providerKey');key.required=needsKey;disableControl(key,!secure);disableControl($('#saveProvider'),!secure);$('#providerSecurityNotice').hidden=secure;$('#providerSecurityNotice').textContent='密钥存储未连接';$('#providerKeyHint').textContent='';$('#providerKeyHint').hidden=!$('#providerKeyHint').textContent;key.placeholder=providerDraft?.hasKey&&!changed?'已配置':'API Key'}
-function applyProviderPreset(value){const preset=providerPresets[value]||providerPresets.custom;$('#providerName').value=preset.name;$('#providerBaseUrl').value=preset.baseUrl;$('#providerModel').value=preset.model;$('#providerKey').value='';providerDraftRules()}
-function openProviderEditor(provider=null){if(workspace.busy||providerLoading||!providerConfig)return;providerDraft=provider?{...provider}:null;$('#providerTitle').textContent=provider?'编辑 AI 服务':'添加 AI 服务';$('#providerFormError').hidden=true;$('#providerKey').value='';if(provider){$('#providerName').value=provider.name;$('#providerBaseUrl').value=provider.baseUrl;$('#providerModel').value=provider.model;$('#providerPreset').value=Object.entries(providerPresets).find(([name,p])=>name!=='custom'&&providerBase(p.baseUrl)===providerBase(provider.baseUrl))?.[0]||'custom'}else{$('#providerPreset').value='openai';applyProviderPreset('openai')}$('#providerEditor').showModal();providerDraftRules();$('#providerName').focus()}
-function clearProviderDraft(){if($('#providerKey'))$('#providerKey').value='';providerDraft=null;$('#providerFormError').hidden=true}
-async function saveProviderConfig(event){event.preventDefault();return runTask('providers','保存 AI 配置',async()=>{const error=$('#providerFormError');error.hidden=true;try{if(!providerConfig?.secureStorage)throw Error('安全密钥存储尚未配置，当前无法保存 API Key');const name=$('#providerName').value.trim(),baseUrl=providerBase($('#providerBaseUrl').value),model=$('#providerModel').value.trim(),apiKey=$('#providerKey').value.trim();if(!name||!model)throw Error('请填写显示名称和模型 ID');if(!baseUrl)throw Error('请输入有效的 HTTPS API 基础地址，不要包含账号、密码、查询参数或片段');if(/\/chat\/completions$/i.test(baseUrl))throw Error('请填写 API 基础地址，不要包含 /chat/completions');if((!providerDraft?.hasKey||baseUrl!==providerBase(providerDraft.baseUrl))&&!apiKey)throw Error('添加服务或更改 API 地址时，必须填写新的 API Key');const payload={...(providerDraft?{id:providerDraft.id}:{}),name,baseUrl,model,protocol:'openai',...(apiKey?{apiKey}:{})};await api('/api/providers',{method:'POST',body:JSON.stringify(payload)});$('#providerKey').value='';$('#providerEditor').close();clearProviderDraft();await loadProviderList();if(providerConfig)providerMessage('配置已保存')}catch(e){notify(e.message,true)}finally{providerDraftRules()}});}
-async function activateProvider(provider){return runTask('providers','切换 AI 服务',async()=>{if(!providerConfig?.secureStorage||!provider.hasKey)return;try{await api('/api/providers/activate',{method:'POST',body:JSON.stringify({id:provider.id})});await loadProviderList();if(providerConfig?.providers.some(p=>p.id===provider.id&&p.active))providerMessage(`已切换为 ${provider.name} · ${provider.model}`);else if(providerConfig)providerMessage('切换请求已提交，但未能核实当前服务，请刷新查看。',true)}catch(e){providerMessage(e.message,true)}finally{lock(false)}});}
+function providerDraftRules(...args){return providersController.providerDraftRules(...args)}
+function applyProviderPreset(...args){return providersController.applyProviderPreset(...args)}
+function openProviderEditor(...args){return providersController.openProviderEditor(...args)}
+function clearProviderDraft(...args){return providersController.clearProviderDraft(...args)}
+function saveProviderConfig(...args){return providersController.saveProviderConfig(...args)}
+function activateProvider(...args){return providersController.activateProvider(...args)}
 function confirmAIAction(title,content,action){if(aiConfirmation)return Promise.resolve(false);const dialog=$('#aiConfirm');if(!dialog){notify('确认对话框暂不可用，请刷新后重试',true);return Promise.resolve(false)}$('#aiConfirmTitle').textContent=title;$('#aiConfirmContent').replaceChildren(...content);$('#acceptAIConfirm').textContent=action;dialog.showModal();$('#cancelAIConfirm').focus();return new Promise(resolve=>{aiConfirmation=resolve})}
 function finishAIConfirmation(confirmed){const resolve=aiConfirmation;aiConfirmation=null;$('#aiConfirm').close();resolve?.(confirmed)}
 function providerConsentDetails(provider){const metadata=el('dl','ai-consent-metadata');[['服务',provider.name],['目标地址',provider.baseUrl],['模型',provider.model]].forEach(([label,value])=>append(metadata,el('dt','',label),el('dd','',value)));return metadata}
-async function diagnoseProviderNetwork(provider){return runTask('providers','检查 AI 网络',async()=>{
- if(session.user?.role!=='owner')return;
- notify('正在检查公网 DNS…');renderProviderPanel();
- try{
-  const result=await api('/api/providers/diagnose',{method:'POST',body:JSON.stringify({id:provider.id})});
-  if(result.version!==1||!Array.isArray(result.attempts)||result.attempts.length>4)throw Error('网络诊断响应无效');
-  const reasons={request_setup:'请求初始化失败',fetch:'网络请求异常',http:'HTTP 错误',json:'响应不是有效 JSON',schema:'DNS 响应结构无效',dns_status:'DNS 返回错误',nxdomain:'域名不存在',unsafe_address:'非公网地址，已拒绝',timeout:'请求超时',public_address:'公网地址通过',no_address:'此地址族没有记录'};
-  const lines=result.attempts.map(a=>`${a.resolver==='cloudflare'?'Cloudflare':a.resolver==='google'?'Google':'未知解析器'} ${a.family==='A'?'A':a.family==='AAAA'?'AAAA':'?'}：${reasons[a.reason]||'未知结果'}${Number.isInteger(a.httpStatus)?' / HTTP '+a.httpStatus:''}${Number.isInteger(a.dnsStatus)?' / DNS '+a.dnsStatus:''}${['Error','TypeError','SyntaxError','TimeoutError','AbortError','RangeError','Other'].includes(a.exception)?' / '+a.exception:''}`);
-  notify((result.ok?'DNS 验证通过，尚未验证模型连接。':'DNS 验证未通过。')+' '+lines.join('；'),!result.ok);
- }catch(e){notify(e.message,true)}finally{renderProviderPanel();lock(false)}
-});}
-async function testProvider(provider){return runTask('providers','测试 AI 连接',async()=>{if(!providerConfig?.secureStorage||!provider.hasKey)return;const confirmed=await confirmAIAction('测试服务连接',[el('p','','将向下列服务发送固定测试文本：'),el('p','ai-test-text','Reply with OK.'),providerConsentDetails(provider),el('p','notice-box',`测试最多请求 ${new URL(provider.baseUrl).origin==='https://api.deepseek.com'?64:16} 个输出 token。${new URL(provider.baseUrl).origin==='https://api.deepseek.com'?'本次连接测试关闭思考模式。':''}`)],'确认并测试');if(!confirmed)return;notify('正在测试连接…');renderProviderPanel();try{await api('/api/providers/test',{method:'POST',body:JSON.stringify({id:provider.id,confirmed:true,...providerSnapshot(provider)})});notify('连接成功')}catch(e){notify(e.message,true)}finally{renderProviderPanel();lock(false)}});}
+function diagnoseProviderNetwork(...args){return providersController.diagnoseProviderNetwork(...args)}
+function testProvider(...args){return providersController.testProvider(...args)}
 function renderAIContent(parent,ai){
  const r=ai.review,keys=[['question','研究问题'],['method','方法'],['conclusions','核心发现'],['contribution','贡献'],['limitations','简评']];
  const validReading=r?.reading&&['值得精读','按需阅读','无法判断'].includes(r.reading.verdict)&&typeof r.reading.reason==='string'&&r.reading.reason.trim()&&r.reading.reason.length<=3000;
@@ -2988,7 +3017,7 @@ async function runItemAI(itemId){
  if(!confirmed||workspace.busy)return;if(session.expired||workspace.revision!==previewRevision){notify('资料或登录状态已变化，请重新准备并确认解析',true);return}lock(true);notify('正在进行 AI 解析，请稍候…');
  try{const data=await api('/api/ai',{method:'POST',body:JSON.stringify({itemId,confirmed:true,expectedRevision:prepared.revision,expectedInputFingerprint:prepared.inputFingerprint,expectedTemplateHash:prepared.templateHash,expectedRequestTemplateHash:prepared.requestTemplateHash,expectedAttachmentIds:prepared.attachments.map(a=>a.id),...providerSnapshot(prepared.requestProvider)})});if(!data.state||data.revision===undefined||(!data.unsavedAI&&!data.state.items?.find(x=>x.id===itemId)?.ai?.result))throw Error('AI 解析响应不完整，请刷新');workspace.data=data.state;workspace.revision=data.revision;if(data.unsavedAI){unsavedAIResults.set(itemId,{ai:data.unsavedAI,warning:data.warning||'解析结果未保存，请复制结果。'});render();showUnsavedAI(itemId);notify('解析结果未保存，请在弹窗中复制。',true)}else{render();notify('AI 解析已保存')}}catch(e){notify(e.message,true)}finally{lock(false)}}
 function showUnsavedAI(itemId){const pending=unsavedAIResults.get(itemId);if(!pending)return;const ai=pending.ai;$('#aiUnsavedWarning').textContent=pending.warning;$('#aiUnsavedResult').value=typeof ai.result==='string'?ai.result:JSON.stringify(ai.result??'',null,2);$('#aiUnsavedMeta').textContent=`来源：${ai.source||'标题、作者与摘要'} · 服务：${typeof ai.provider==='string'?ai.provider:ai.provider?.name||'未记录'} · 模型：${ai.model||'未记录'} · 时间：${formatAITime(ai.at)}`;if(!$('#aiUnsaved').open)$('#aiUnsaved').showModal()}
-function initProviderUI(){if(!$('#providerForm'))return;$('#closeAIUnsaved').onclick=$('#dismissAIUnsaved').onclick=()=>$('#aiUnsaved').close();$('#selectAIUnsaved').onclick=()=>{$('#aiUnsavedResult').focus();$('#aiUnsavedResult').select()};$('#addProvider').onclick=()=>openProviderEditor();disableControl($('#addProvider'),true);$('#providerForm').onsubmit=saveProviderConfig;$('#providerPreset').onchange=e=>applyProviderPreset(e.target.value);$('#providerBaseUrl').oninput=providerDraftRules;$('#providerBaseUrl').onchange=()=>{$('#providerKey').value='';providerDraftRules()};$('#closeProvider').onclick=$('#cancelProvider').onclick=()=>{if(!workspace.busy){$('#providerKey').value='';$('#providerEditor').close();clearProviderDraft()}};$('#providerEditor').addEventListener('cancel',e=>{if(workspace.busy)e.preventDefault();else clearProviderDraft()});$('#providerEditor').addEventListener('close',clearProviderDraft);$('#acceptAIConfirm').onclick=()=>finishAIConfirmation(true);$('#cancelAIConfirm').onclick=$('#closeAIConfirm').onclick=()=>finishAIConfirmation(false);$('#aiConfirm').addEventListener('cancel',()=>finishAIConfirmation(false));$('#aiConfirm').addEventListener('close',()=>{if(aiConfirmation)finishAIConfirmation(false)})}
+function initProviderUI(...args){return providersController.initProviderUI(...args)}
 initProviderUI();
 
 function clearPendingInvite(){try{sessionStorage.removeItem('zhiyu-pending-invite-v1')}catch{}try{const url=new URL(location.href),fragment=new URLSearchParams(url.hash.slice(1));if(fragment.has('invite')||url.searchParams.has('invite')){fragment.delete('invite');url.searchParams.delete('invite');url.hash=fragment.toString();history.replaceState(null,'',url.pathname+url.search+url.hash)}}catch{}}
