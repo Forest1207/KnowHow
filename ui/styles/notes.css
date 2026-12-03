@@ -686,7 +686,7 @@ body[data-view=notes] #content {
   color: #7aa7f5;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   body[data-view=notes] main>header {
     display: flex;
   }

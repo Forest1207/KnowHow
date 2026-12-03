@@ -190,7 +190,7 @@ body[data-view=web] header {
   font-size: var(--text-xs);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   body[data-view=web] #content {
     width: calc(100% - 16px);
   }

@@ -72,7 +72,7 @@
   display: none!important;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .sidebar {
     transform: translateX(-100%);
     left: var(--rail);
@@ -450,7 +450,7 @@ button[data-ui-disabled=true] {
   cursor: not-allowed;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .settings-section-head {
     flex-wrap: wrap;
     align-items: flex-start;

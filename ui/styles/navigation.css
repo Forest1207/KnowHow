@@ -150,7 +150,7 @@ body[data-mode=discover] #nav {
   display: none;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .rail {
     transform: translateX(-100%);
     transition: transform .18s;

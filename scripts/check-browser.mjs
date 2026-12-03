@@ -34,13 +34,30 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='h
 let browser;const report=[];
 try{
  browser=await chromium.launch({executablePath:process.env.KNOWHOW_CHROMIUM||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
- for(const [name,viewport] of [['desktop',{width:1365,height:900}],['mobile',{width:390,height:844}]]){
+ for(const [name,viewport] of [['desktop',{width:1365,height:900}],['tablet',{width:820,height:1000}],['mobile',{width:390,height:844}]]){
   const context=await browser.newContext({viewport,reducedMotion:'reduce'}),page=await context.newPage(),errors=[],requests=[];
   page.on('pageerror',error=>errors.push(error.message));page.on('request',request=>requests.push(request.url()));
   await page.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
   await page.goto(origin+'/app');await page.locator('#cloudBadge').filter({hasText:'已连接'}).waitFor({state:'attached'});await page.locator('.library-toolbar').waitFor();
   assert.equal(requests.some(url=>/\/runtime-[^/]+\.js/.test(url)),false,'note runtime must not load with the library');
   await page.locator('#libraryRow-0').click();await page.locator('#libraryField-title').waitFor();assert.equal(await page.locator('#libraryField-title').inputValue(),state.items[0].title);
+  if(name==='desktop'){
+   await page.setViewportSize({width:900,height:900});
+   await page.waitForFunction(()=>document.querySelector('.sidebar').inert&&document.querySelector('.sidebar').getBoundingClientRect().right<=1);
+   assert.equal(await page.locator('#menuToggle').getAttribute('aria-expanded'),'false');
+   await page.locator('#menuToggle').click();await page.waitForFunction(()=>document.body.classList.contains('sidebar-open'));
+   await page.setViewportSize({width:901,height:900});
+   await page.waitForFunction(()=>!document.querySelector('.sidebar').inert&&!document.body.classList.contains('sidebar-open'));
+   assert.equal(await page.locator('#menuToggle').getAttribute('aria-expanded'),'true');
+   await page.setViewportSize(viewport);
+  }
+  if(viewport.width<=900){
+   await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().right<=1);
+   assert.equal(await page.locator('#quickSearch').evaluate(node=>node.getBoundingClientRect().right<=1),true,'closed sidebar controls must leave the viewport');
+   await page.locator('#menuToggle').click();await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().left>=0);
+   assert.equal(await page.locator('#closeSidebar').evaluate(node=>node.getBoundingClientRect().right<=document.querySelector('.sidebar').getBoundingClientRect().right),true,'sidebar controls must fit their panel');
+   await page.locator('#closeSidebar').click();await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().right<=1);
+  }
   console.log('Checking '+name);
   for(const route of ['library','notes','topics','subscriptions','bulletin','journals','wechat','web','map']){
    await page.evaluate(route=>{location.hash='#'+route},route);
@@ -50,7 +67,7 @@ try{
     await page.locator('#notePage h1').waitFor();assert.equal(await page.locator('#notePage h1').textContent(),'测试笔记');
     await page.getByRole('button',{name:'源代码模式',exact:true}).click();await page.locator('.note-source').waitFor();assert.equal(await page.locator('.note-source').inputValue(),state.notes[0].body);
     await page.getByRole('button',{name:'返回实时预览',exact:true}).click();await page.locator('#notePage h1').waitFor();
-    if(name==='mobile'){await page.locator('#menuToggle').click({timeout:5000});await page.waitForFunction(()=>document.body.classList.contains('sidebar-open'));await page.locator('#closeSidebar').click();assert.equal(await page.locator('#menuToggle').getAttribute('aria-expanded'),'false');await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().right<=1&&document.querySelector('.rail').getBoundingClientRect().right<=1)}
+    if(viewport.width<=900){await page.locator('#menuToggle').click({timeout:5000});await page.waitForFunction(()=>document.body.classList.contains('sidebar-open'));await page.locator('#closeSidebar').click();assert.equal(await page.locator('#menuToggle').getAttribute('aria-expanded'),'false');await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().right<=1&&document.querySelector('.rail').getBoundingClientRect().right<=1)}
    }
    if(route==='topics'){
     const create=page.getByRole('button',{name:'新建研究项目',exact:true});await create.click();
@@ -64,7 +81,7 @@ try{
     await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
    }
    if(route==='subscriptions'){
-    if(name==='mobile'){
+    if(viewport.width<=900){
      await page.getByRole('button',{name:'展开对话记录',exact:true}).click();
      await page.waitForFunction(()=>document.body.classList.contains('sidebar-open')&&document.querySelector('.sidebar').getBoundingClientRect().left>=0);
      assert.equal(await page.evaluate(()=>Boolean(document.elementFromPoint(150,innerHeight-24)?.closest('.sidebar'))),true,'navigation must remain above the composer');

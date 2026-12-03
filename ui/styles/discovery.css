@@ -229,7 +229,7 @@ body[data-view=bulletin] main {
   font-size: var(--text-sm);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   body[data-view=bulletin] #content {
     width: calc(100% - 32px);
   }
@@ -365,7 +365,7 @@ body[data-view=library] main {
   padding-bottom: calc(220px + env(safe-area-inset-bottom, 0px));
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   body[data-view=library] main {
     padding-bottom: calc(200px + env(safe-area-inset-bottom, 0px));
   }

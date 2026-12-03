@@ -451,7 +451,7 @@
   margin: auto;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .research-dock {
     left: 0;
     padding: 15px 12px 16px;

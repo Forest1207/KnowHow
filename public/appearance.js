@@ -1,5 +1,5 @@
 (() => {
- const $=s=>document.querySelector(s), key='zhiyu-chat-appearance-v1', media=matchMedia('(prefers-color-scheme: dark)'), mobile=matchMedia('(max-width: 760px)');
+ const $=s=>document.querySelector(s), key='zhiyu-chat-appearance-v1', media=matchMedia('(prefers-color-scheme: dark)'), mobile=matchMedia('(max-width: 900px)');
  let theme='system';try{const saved=localStorage.getItem(key);if(['system','light','dark'].includes(saved))theme=saved}catch{}
  function apply(){document.documentElement.dataset.theme=theme==='system'?(media.matches?'dark':'light'):theme;$('#themeSelect').value=theme}
  $('#themeSelect').onchange=e=>{theme=e.target.value;apply();try{localStorage.setItem(key,theme);$('#appearanceStorage').hidden=true}catch{$('#appearanceStorage').textContent='当前浏览器无法记住外观设置';$('#appearanceStorage').hidden=false}};
