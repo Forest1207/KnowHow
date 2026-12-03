@@ -64,7 +64,7 @@ export function createListController(runtime) {
     const inspectorKey=JSON.stringify([item?.id,item?null:Boolean(items.length),runtime.selectedAttachment,item?.attachments,item?.ai,item?.versions,item?.links,runtime.workspace.data.collections,runtime.libraryDrafts.get(item?.id)?.review]);
     const keep=scope.inspector?.isConnected&&scope.inspectorKey===inspectorKey&&(scope.inspectorRevision===revision||preserveInspector);
     if(!keep) {
-      runtime.disposeAttachmentInfo();
+      runtime.disposeLibraryInspector?.();runtime.disposeAttachmentInfo();
       for(const child of [...w.children])if(child!==list)child.remove();
       const d=runtime.el('section','detail library-inspector');d.id='libraryDetail';d.tabIndex=-1;d.setAttribute('aria-label','条目详情');
       if(item){

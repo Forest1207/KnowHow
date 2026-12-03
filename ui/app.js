@@ -293,6 +293,7 @@ get workspaceResponseCanAdvance(){return workspaceResponseCanAdvance},
 import {researchState} from './features/research/state.ts';
 import {createListController} from './features/library/list.js';
 const listController=createListController({
+disposeLibraryInspector:()=>inspectorController.disposeLibraryInspector(),
 get $(){return $},
 get TRASH(){return TRASH},
 get append(){return append},
@@ -333,6 +334,7 @@ get workspace(){return workspace},
 import {libraryDrafts,libraryState} from './features/library/state.ts';
 import {createInspectorController} from './features/library/inspector.js';
 const inspectorController=createInspectorController({
+get session(){return session},
 get append(){return append},
 get btn(){return btn},
 get clone(){return clone},
@@ -1104,7 +1106,7 @@ function render(allowMotion=false){
  if(pageAnimator)return pageAnimator(update,{animate,kind});
  return update();
 }
-function renderNow(){featureViews.invalidate();canvasNoteTrackNavigation();if(canvasRuntime&&!canvasRuntime.matches?.())canvasDispose?.();canvasSyncMemory();if(route.view!==lastRenderedView){previewGeneration++;previewModule?.showLibrary()}disposeAttachmentInfo();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(route.view);modeViews[mode]=route.view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[route.view];document.body.dataset.view=route.view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');if(workspace.data&&route.view==='map'&&canvasRuntime?.reconcile?.(p)){rememberReading();lastRenderedView=route.view;return}canvasDispose?.();p.replaceChildren();p.classList.remove('research-page','project-page');if(!workspace.data)return;if(route.view==='library')library(p);if(route.view==='topics')showProjects(p);if(route.view==='map')map(p);if(route.view==='subscriptions')subscriptions(p);if(route.view==='bulletin')bulletin(p);if(route.view==='journals')legacySubscriptions(p);if(route.view==='wechat')renderWechat(p);if(route.view==='notes')notes(p);if(route.view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==route.view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=route.view}
+function renderNow(){inspectorController.disposeLibraryInspector();featureViews.invalidate();canvasNoteTrackNavigation();if(canvasRuntime&&!canvasRuntime.matches?.())canvasDispose?.();canvasSyncMemory();if(route.view!==lastRenderedView){previewGeneration++;previewModule?.showLibrary()}disposeAttachmentInfo();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(route.view);modeViews[mode]=route.view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[route.view];document.body.dataset.view=route.view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');if(workspace.data&&route.view==='map'&&canvasRuntime?.reconcile?.(p)){rememberReading();lastRenderedView=route.view;return}canvasDispose?.();p.replaceChildren();p.classList.remove('research-page','project-page');if(!workspace.data)return;if(route.view==='library')library(p);if(route.view==='topics')showProjects(p);if(route.view==='map')map(p);if(route.view==='subscriptions')subscriptions(p);if(route.view==='bulletin')bulletin(p);if(route.view==='journals')legacySubscriptions(p);if(route.view==='wechat')renderWechat(p);if(route.view==='notes')notes(p);if(route.view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==route.view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=route.view}
 const WEB_HISTORY_LIMIT=100,WEB_WINDOW_NAME='_blank',WEB_FRAME_SANDBOX='allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads';
 let webHistory={entries:[],index:-1},webWindow=null,webProbe=0;
 function webTarget(){return webHistory.index<0?null:webHistory.entries[webHistory.index]}
