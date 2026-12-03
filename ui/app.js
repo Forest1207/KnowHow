@@ -1167,6 +1167,8 @@ function render(allowMotion=false){
  return update();
 }
 function renderNow(){noteContextController.close(false);noteChromeController.dispose();readingContentController.disposeViews();attachmentInspectorController.dispose();originalAccessController.disposeViews();itemAIController.disposeViews();referencesController.dispose();inspectorRailController.dispose();inspectorController.disposeLibraryInspector();featureViews.invalidate();canvasNoteTrackNavigation();if(canvasRuntime&&!canvasRuntime.matches?.())canvasDispose?.();canvasSyncMemory();if(route.view!==lastRenderedView){previewGeneration++;previewModule?.showLibrary()}disposeAttachmentInfo();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(route.view);modeViews[mode]=route.view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[route.view];document.body.dataset.view=route.view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');if(workspace.data&&route.view==='map'&&canvasRuntime?.reconcile?.(p)){rememberReading();lastRenderedView=route.view;return}canvasDispose?.();p.replaceChildren();p.classList.remove('research-page','project-page');if(!workspace.data)return;if(route.view==='library')library(p);if(route.view==='topics')showProjects(p);if(route.view==='map')map(p);if(route.view==='subscriptions')subscriptions(p);if(route.view==='bulletin')bulletin(p);if(route.view==='journals')legacySubscriptions(p);if(route.view==='wechat')renderWechat(p);if(route.view==='notes')notes(p);if(route.view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==route.view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=route.view}
+import {createWebProbeController} from './features/web/navigation.js';
+const webProbeController=createWebProbeController({get session(){return session},get route(){return route},get webProbe(){return webProbe},set webProbe(value){webProbe=value},get webTarget(){return webTarget},get api(){return api},get render(){return render},get showWebPage(){return showWebPage}});
 const WEB_HISTORY_LIMIT=100,WEB_WINDOW_NAME='_blank',WEB_FRAME_SANDBOX='allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads';
 let webHistory={entries:[],index:-1},webWindow=null,webProbe=0;
 function webTarget(){return webHistory.index<0?null:webHistory.entries[webHistory.index]}
@@ -1180,10 +1182,7 @@ function showWebPage(url,quiet=false){
  try{webWindow.focus?.()}catch{}return true
 }
 function webNavigate(url,mode){const entries=webHistory.entries.slice(0,webHistory.index+1).concat({url,mode});if(entries.length>WEB_HISTORY_LIMIT)entries.splice(0,entries.length-WEB_HISTORY_LIMIT);webHistory={entries,index:entries.length-1}}
-function webShow(entry){
- const request=++webProbe;entry.mode='checking';render();
- api('/api/web/frame?url='+encodeURIComponent(entry.url)).then(r=>r?.embed===true,()=>false).then(embed=>{if(request!==webProbe||webTarget()!==entry)return;entry.mode=embed?'frame':'window';if(!embed)showWebPage(entry.url,true);if(route.view==='web')render()});
-}
+function webShow(...args){return webProbeController.webShow(...args)}
 function webReaderURL(value){
  const raw=String(value||'').trim();if(!raw||raw.startsWith('/')||raw.length>4096||/[\u0000-\u0020\u007f\\]/.test(raw))throw Error('请输入完整的 HTTPS 网页地址');
  const address=/^[a-z][a-z0-9+.-]*:/i.test(raw)?raw:'https://'+raw;
@@ -1195,7 +1194,7 @@ function webReaderURL(value){
 }
 function clearWebReader(){const previous=webWindow;webWindow=null;webProbe++;webHistory={entries:[],index:-1};try{previous?.close()}catch{}const input=$('#webAddress');if(input)input.value=''}
 function openWebAddress(value,popup=false){
- if(session.expired||workspace.busy)return;let url;try{url=webReaderURL(value)}catch(error){notify(error.message,true);return}
+ if(session.expired)return;let url;try{url=webReaderURL(value)}catch(error){notify(error.message,true);return}
  if(popup){if(!showWebPage(url))return;webProbe++;if(webTarget()?.url===url)webTarget().mode='window';else webNavigate(url,'window');route.view='web';render();return}
  if(webTarget()?.url!==url)webNavigate(url,'checking');
  route.view='web';webShow(webTarget());
@@ -2639,7 +2638,7 @@ function dismissDiscovery(...args){return discoveryActions.dismissDiscovery(...a
 
 window.addEventListener?.('beforeunload',e=>{if(noteState.noteDraft?.dirty||noteState.noteDraft?.error){e.preventDefault();e.returnValue=''}});
 window.addEventListener?.('pagehide',()=>{canvasDispose?.();clearAccountLinkPasswords();clearWebReader();closeMacFilePicker()});
-window.addEventListener?.('focus',()=>{if(workspace.data&&route.view==='web'){const status=$('#webPopupStatus');if(status)status.textContent=webWindowStatus()}});
+
 if(window.addEventListener)window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 
 window.addEventListener?.('beforeunload',event=>{if([...libraryDrafts.values()].some(d=>d.dirty)||canvasHasUnsavedDrafts()){event.preventDefault();event.returnValue=''}});
