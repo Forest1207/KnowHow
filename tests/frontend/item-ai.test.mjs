@@ -2,8 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
 import * as dom from '../../ui/core/dom.js';
-import {createItemAIController} from '../../ui/features/library/item-ai.js';
-const window=new Window();globalThis.document=window.document;
+import {build} from 'esbuild';import {mkdtemp,rm} from 'node:fs/promises';import {pathToFileURL} from 'node:url';
+const window=new Window();globalThis.document=window.document;globalThis.window=window;
+const temp=await mkdtemp(new URL('../../.frontend-item-ai-',import.meta.url).pathname);await build({entryPoints:['ui/features/library/item-ai.js'],outdir:temp,bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});const {createItemAIController}=await import(pathToFileURL(temp+'/item-ai.js'));
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve}};
 const tick=()=>new Promise(r=>setImmediate(r));
 function fixture(){
@@ -17,6 +18,7 @@ function fixture(){
  confirmAIAction:async()=>true,providerConsentDetails:()=>document.createElement('div'),appendFixedAIRules:()=>{},providerSnapshot:p=>({providerId:p.id})};
  return {host,item,provider,prepared,calls,notices,locks,controller:createItemAIController(host),answer:value=>{answer=value}};
 }
+try{
 await test('item analysis preserves confirmed request fingerprints and saves verified result',async()=>{
  const f=fixture();await f.controller.runItemAI('paper');assert.equal(f.host.workspace.revision,2);
  const request=f.calls.find(([path])=>path==='/api/ai')[1];assert.equal(request.expectedInputFingerprint,'input-hash');assert.equal(request.expectedTemplateHash,'template-hash');assert.equal(request.expectedRequestTemplateHash,'request-hash');assert.deepEqual(request.expectedAttachmentIds,[]);assert.equal(request.confirmed,true);assert.deepEqual(f.locks,[true,false,true,false]);
@@ -51,4 +53,8 @@ await test('successful analysis clears the earlier unsaved-result reminder',asyn
  const f=fixture();f.answer({state:f.host.workspace.data,revision:1,unsavedAI:{result:'Old unsaved answer'}});await f.controller.runItemAI('paper');document.querySelector('dialog').close();
  f.answer({state:{items:[{...f.item,ai:{result:'Saved'}}]},revision:2});await f.controller.runItemAI('paper');f.controller.showUnsavedAI('paper');assert.equal(document.querySelector('dialog').open,false);
 });
-window.happyDOM.abort();
+await test('analysis consent renders the exact prepared data safely and releases its root',async()=>{
+ const f=fixture();let content;f.prepared.metadata.title='<img src=x>';f.prepared.promptPreview='<script>unsafe()</script>';f.prepared.fixedRules.system='Fixed rule';f.prepared.requestLimits.model='request-model';f.prepared.abstractTruncated=true;const attachment={id:'image',name:'Figure',mime:'image/png',size:200,mode:'image',extractionVersion:'1',sha256:'hash'};f.item.attachments=[{id:'image'}];f.prepared.attachments=[attachment];f.host.confirmAIAction=async(title,nodes)=>{content=nodes[0];assert.equal(content.querySelector('img'),null);assert.equal(content.querySelector('script'),null);assert.match(content.textContent,/<img src=x>/);assert.match(content.textContent,/Fixed rule/);assert.match(content.textContent,/request-model/);assert.match(content.textContent,/含 1 张图片/);assert.match(content.textContent,/原始图片内容/);assert.match(content.textContent,/20,000/);return false};await f.controller.runItemAI('paper');assert.equal(content.childNodes.length,0);assert.equal(f.calls.some(([path])=>path==='/api/ai'),false);
+});
+
+}finally{await rm(temp,{recursive:true,force:true});window.happyDOM.abort()}

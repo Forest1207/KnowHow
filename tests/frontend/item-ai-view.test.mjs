@@ -4,11 +4,11 @@ import {build} from 'esbuild';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {Window} from 'happy-dom';
-import {createItemAIController} from '../../ui/features/library/item-ai.js';
 const temp=await mkdtemp(new URL('../../.frontend-item-ai-view-',import.meta.url).pathname);
-await build({entryPoints:['ui/features/library/ItemAI.jsx'],outdir:temp,bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
+await build({entryPoints:['ui/features/library/ItemAI.jsx','ui/features/library/item-ai.js'],outdir:temp,bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
 const window=new Window();globalThis.window=window;globalThis.document=window.document;
 const views=await import(pathToFileURL(temp+'/ItemAI.js'));
+const {createItemAIController}=await import(pathToFileURL(temp+'/item-ai.js'));
 const tick=()=>new Promise(resolve=>setTimeout(resolve,30));
 function fixture(){
  document.body.innerHTML='<details open><summary>AI 解析</summary></details>';

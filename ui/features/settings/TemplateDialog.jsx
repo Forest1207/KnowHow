@@ -1,7 +1,7 @@
-import {Fragment} from 'react';
+import {FixedRules} from '../../components/AIRules.jsx';
 import {flushSync} from 'react-dom';
 import {mountReact} from '../../core/react-mount.jsx';
-export function FixedRules({rules}){return <><summary>默认指令与规则</summary>{[['system','默认系统指令'],['schema','默认输出格式'],['transport','传输规则'],['dataScope','资料范围']].map(([key,label])=><Fragment key={key}><h3>{label}</h3><pre className="ai-prompt-text">{rules[key]}</pre></Fragment>)}</>}
+
 function Dialog({config,view}){const {title,labelText,text,maxChars,code,readonly,onClose,onEdit,onReset,onCancel,onSave}=config;return <><div className="modal-head"><h2>{title}</h2><button type="button" className="icon-button" aria-label={readonly?'关闭模板预览':'关闭模板编辑'} onClick={()=>view.invoke(onClose)}>×</button></div><label className="analysis-template-label">{labelText}<textarea ref={node=>{view.input=node}} className={'analysis-template-input'+(code?' request-template-input':'')} defaultValue={text} maxLength={maxChars} spellCheck={false} rows={code?20:18} readOnly={readonly} wrap={code?'off':undefined} aria-label={labelText} onCompositionStart={()=>{view.composing=true}} onCompositionEnd={()=>{view.composing=false}}/></label><div className="modal-actions">{readonly?<><button type="button" onClick={()=>view.invoke(onClose)}>关闭</button><button type="button" className="primary" onClick={()=>view.invoke(onEdit)}>编辑</button></>:<><button type="button" className="text-btn" onClick={()=>view.invoke(onReset)}>恢复默认</button><button type="button" onClick={()=>view.invoke(onCancel)}>取消</button><button type="button" className="primary" onClick={()=>view.invoke(onSave)}>保存</button></>}</div></>}
 export function createTemplateViews(runtime){
  const dialogs=new Map(),rulesViews=new Set();let version=0;

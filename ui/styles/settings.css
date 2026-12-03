@@ -358,7 +358,8 @@
   max-width: 590px;
 }
 
-#aiConfirmContent>p {
+#aiConfirmContent>p,
+.ai-consent-content>p {
   line-height: 1.85;
 }
 

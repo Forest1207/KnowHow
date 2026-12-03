@@ -208,7 +208,6 @@ get libraryDrafts(){return libraryDrafts},
 get lock(){return lock},
 get notify(){return notify},
 get providerConfig(){return providerConfig},set providerConfig(value){providerConfig=value},
-get providerConsentDetails(){return providerConsentDetails},
 get providerSnapshot(){return providerSnapshot},
 get readProviderConfig(){return readProviderConfig},
 get render(){return render},
@@ -541,7 +540,6 @@ get lock(){return lock},
 get mountReact(){return mountReact},
 get notify(){return notify},
 get providerConfig(){return providerConfig},set providerConfig(value){providerConfig=value},
-get providerConsentDetails(){return providerConsentDetails},
 get providerDraft(){return providerDraft},set providerDraft(value){providerDraft=value},
 get providerLoadFailed(){return providerLoadFailed},set providerLoadFailed(value){providerLoadFailed=value},
 get providerLoadSequence(){return providerLoadSequence},set providerLoadSequence(value){providerLoadSequence=value},
@@ -2575,13 +2573,9 @@ function saveProviderConfig(...args){return providersController.saveProviderConf
 function activateProvider(...args){return providersController.activateProvider(...args)}
 function confirmAIAction(title,content,action){if(aiConfirmation)return Promise.resolve(false);const dialog=$('#aiConfirm');if(!dialog){notify('确认对话框暂不可用，请刷新后重试',true);return Promise.resolve(false)}$('#aiConfirmTitle').textContent=title;$('#aiConfirmContent').replaceChildren(...content);$('#acceptAIConfirm').textContent=action;dialog.showModal();$('#cancelAIConfirm').focus();return new Promise(resolve=>{aiConfirmation=resolve})}
 function finishAIConfirmation(confirmed){const resolve=aiConfirmation;aiConfirmation=null;$('#aiConfirm').close();resolve?.(confirmed)}
-function providerConsentDetails(provider){const metadata=el('dl','ai-consent-metadata');[['服务',provider.name],['目标地址',provider.baseUrl],['模型',provider.model]].forEach(([label,value])=>append(metadata,el('dt','',label),el('dd','',value)));return metadata}
 function diagnoseProviderNetwork(...args){return providersController.diagnoseProviderNetwork(...args)}
 function testProvider(...args){return providersController.testProvider(...args)}
 
-function appendAIMetadata(...args){return itemAIController.appendAIMetadata(...args)}
-function aiAttachmentScope(...args){return itemAIController.aiAttachmentScope(...args)}
-function appendAIAttachments(...args){return itemAIController.appendAIAttachments(...args)}
 function validateAIPreparation(...args){return itemAIController.validateAIPreparation(...args)}
 function renderItemAI(...args){return itemAIController.renderItemAI(...args)}
 function formatAITime(...args){return itemAIController.formatAITime(...args)}
