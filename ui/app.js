@@ -402,6 +402,13 @@ get session(){return session},
 get switchNote(){return switchNote},
 get workspace(){return workspace},
 });
+import {createProjectExcerptEditor} from './features/projects/excerpt-editor.js';
+const projectExcerptEditor=createProjectExcerptEditor({
+ get workspace(){return workspace},get session(){return session},liveItems:()=>liveItems(),projectTopics:()=>projectTopics(),projectData:t=>projectData(t),
+ notify:(...args)=>notify(...args),openEditor:(...args)=>openEditor(...args),projectEditor:(...args)=>projectEditor(...args),
+ field:(...args)=>field(...args),quoteField:(...args)=>editorShell.quoteField(...args),projectSelectField:(...args)=>projectSelectField(...args),
+ editorGuard:()=>editorShell.guard(),uid:()=>uid(),
+});
 import {createProjectEditorController} from './features/projects/editor-controller.js';
 const projectEditorController=createProjectEditorController({
 get promptDialog(){return promptDialog},
@@ -1431,18 +1438,6 @@ function projectRequest(){const binding=researchState.researchConversation?resea
 function saveProjectAnswer(...args){return projectRecordController.saveProjectAnswer(...args)}
 
 function projectOutputEditor(...args){return projectRecordController.projectOutputEditor(...args)}
-
-function projectExcerptEditor(attachment,excerpt){
- if(workspace.busy||session.expired)return;
- const item=liveItems().find(i=>i.attachments?.some(a=>a.id===attachment.id)),choices=projectTopics().flatMap(t=>projectData(t).questions.filter(q=>q.kind==='question').map(q=>({t,q})));
- if(!item)return notify('请先将原文件保存到文献库',true);
- if(!choices.length)return notify('请先创建包含研究问题的项目',true);
- if(!excerpt?.text?.trim()||excerpt.text.length>2000)return notify('请选择不超过 2000 字的摘录',true);
- openEditor('选择摘录所属研究问题',async form=>{const choice=choices[Number(form.get('target'))];if(!choice)throw Error('请选择研究问题');const {t,q}=choice,id=uid();
-  projectEditor('保存 PDF 摘录为证据',t.id,t.id+':excerpt:'+id,f=>({type:'record.save',record:{id,questionId:q.id,kind:'evidence',text:f.get('text').trim(),links:[]},source:{kind:'attachment',sourceId:item.id,attachmentId:attachment.id,page:excerpt.page,quote:excerpt.text}}),()=>{field('text','这条证据支持什么具体论述？','','textarea',true).required=true;$('#fields').append(el('p','wide hint',item.title+' · 第 '+excerpt.page+' 页 · 用户选取的摘录'),el('blockquote','wide',excerpt.text))});
- });
- projectSelectField('target','研究项目与问题',choices.map(({t,q},i)=>[String(i),t.title+' · '+q.text]),'0');
-}
 
 // Browser-only React island. The host retains authentication and private originals.
 let whiteboardPendingSource=null,whiteboardForceHome=false,whiteboardTarget=null;

@@ -55,4 +55,7 @@ await test('updating select options retains focus, handlers and rejects disposed
 await test('nested evidence selects remain inside their fieldset and are cleaned on close',()=>{
  const f=fixture();f.controller.openEditor('Evidence',()=>{});const area=document.createElement('fieldset');document.querySelector('#fields').append(area);const select=f.controller.selectField('stance:claim','论述',[['支持','支持'],['反对','反对']], '反对',area);assert.equal(select.closest('fieldset'),area);assert.equal(select.value,'反对');f.dialog.close();f.dialog.dispatchEvent(new window.Event('close'));assert.equal(select.isConnected,false);
 });
+await test('source quotes render as text and are released when the editor is replaced',()=>{
+ const f=fixture();f.controller.openEditor('Excerpt',()=>{});const quote=f.controller.quoteField('<img> · 第 2 页','<script>alert(1)</script>');assert.equal(quote.querySelector('img,script'),null);assert.equal(quote.querySelector('blockquote').textContent,'<script>alert(1)</script>');assert.equal(quote.className,'wide');f.controller.openEditor('Next',()=>{});assert.equal(quote.isConnected,false);assert.equal(quote.childElementCount,0);f.dialog.close();
+});
 }finally{await rm(temp,{recursive:true,force:true});window.happyDOM.abort()}
