@@ -64,6 +64,13 @@ try{
     await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
    }
    if(route==='subscriptions'){
+    if(name==='mobile'){
+     await page.getByRole('button',{name:'展开对话记录',exact:true}).click();
+     await page.waitForFunction(()=>document.body.classList.contains('sidebar-open')&&document.querySelector('.sidebar').getBoundingClientRect().left>=0);
+     assert.equal(await page.evaluate(()=>Boolean(document.elementFromPoint(150,innerHeight-24)?.closest('.sidebar'))),true,'navigation must remain above the composer');
+     await page.locator('#closeSidebar').click();
+     await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().right<=1);
+    }
     const input=page.getByRole('textbox',{name:'研究问题',exact:true});await input.fill('比较两种研究方法');
     await input.press('Shift+Enter');await input.pressSequentially('并说明适用条件');
     assert.equal(await input.inputValue(),'比较两种研究方法\n并说明适用条件');

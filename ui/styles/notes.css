@@ -205,7 +205,7 @@ body[data-mode=notes] .sidebar-scroll {
 /* Right-click menu for notes, macOS-style. */
 .note-context-menu {
   position: fixed;
-  z-index: 60;
+  z-index: var(--z-popover);
   display: grid;
   min-width: 210px;
   padding: 5px;
@@ -331,7 +331,7 @@ body[data-view=notes] #content {
 .note-toolbar {
   position: sticky;
   top: 0;
-  z-index: 5;
+  z-index: var(--z-sticky);
   display: flex;
   justify-content: center;
   padding: 10px 24px;
@@ -370,7 +370,7 @@ body[data-view=notes] #content {
 .note-footer {
   position: sticky;
   bottom: 0;
-  z-index: 5;
+  z-index: var(--z-sticky);
   display: flex;
   align-items: center;
   gap: 8px;

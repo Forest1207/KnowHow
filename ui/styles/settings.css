@@ -167,7 +167,7 @@
   #sidebarShade {
     position: fixed;
     inset: 0;
-    z-index: 19;
+    z-index: calc(var(--z-dock) - 1);
     background: #0005;
   }
 
@@ -1003,7 +1003,7 @@ button[data-ui-disabled=true] {
   position: fixed;
   inset: auto 20px 24px auto;
   margin: 0;
-  z-index: 10000;
+  z-index: var(--z-toast);
   width: max-content;
   max-width: min(520px, calc(100vw - 40px));
   max-height: 50dvh;

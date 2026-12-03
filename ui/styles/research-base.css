@@ -439,7 +439,7 @@
   right: 0;
   padding: 18px 32px 24px;
   background: linear-gradient(transparent, var(--bg) 18%);
-  z-index: 6;
+  z-index: calc(var(--z-sticky) + 1);
 }
 
 .sidebar-collapsed .research-dock {
@@ -501,7 +501,7 @@
   position: absolute;
   bottom: calc(100% + 8px);
   left: 0;
-  z-index: 20;
+  z-index: var(--z-popover);
   min-width: 240px;
   max-width: 340px;
   padding: 6px;

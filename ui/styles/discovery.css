@@ -109,7 +109,7 @@ body[data-view=bulletin] main {
 .bulletin-contents {
   position: sticky;
   top: 64px;
-  z-index: 3;
+  z-index: var(--z-sticky);
   background: var(--bg);
   display: flex;
   flex-wrap: wrap;

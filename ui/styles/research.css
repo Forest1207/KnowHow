@@ -139,7 +139,7 @@ body[data-view=subscriptions] .sidebar-scroll{min-height:0;overflow-y:auto;flex:
 .research-process-list{padding-left:20px;border-left:1px solid var(--line);margin-left:4px}
 .research-answer-sources{padding-top:10px}
 .research-followups .research-example{font-size:0.875rem;padding:7px 11px;border-color:var(--line);background:transparent}
-.research-page .research-dock,.sidebar-collapsed .research-page .research-dock{position:relative;inset:auto;min-width:0;padding:12px 32px 18px;z-index:6;background:var(--bg)}
+.research-page .research-dock,.sidebar-collapsed .research-page .research-dock{position:relative;inset:auto;min-width:0;padding:12px 32px 18px;z-index:calc(var(--z-sticky) + 1);background:var(--bg)}
 .research-dock .research-composer{width:100%;max-width:800px;margin:auto;border-radius:24px;padding:11px 13px 8px;background:var(--soft);border:1px solid transparent;box-shadow:none}
 .research-dock .research-composer:focus-within{border-color:var(--line)}
 .research-query{min-height:42px;max-height:min(180px,25dvh);font-size:15px;line-height:1.75}
@@ -154,7 +154,7 @@ body[data-view=subscriptions] .sidebar-scroll{min-height:0;overflow-y:auto;flex:
 .research-status{font-size:14px;padding:0 4px;color:var(--muted);display:flex;align-items:center;gap:10px}
 .research-status::before{content:'';width:8px;height:8px;background:currentColor;border-radius:50%;flex:none;animation:research-pulse 1.5s ease-in-out infinite}
 .research-page .research-papers{display:block;flex:0 0 min(390px,43%);max-width:43%;min-height:0;height:100%;max-height:100%;align-self:stretch;border:0;border-left:1px solid var(--line);border-radius:0;margin:0;padding:0 18px 24px;overflow-y:auto;background:var(--bg);outline:none}
-.research-papers-head{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:var(--bg);z-index:2;min-height:54px;border-bottom:1px solid var(--line);margin-bottom:14px;font-size:14px}
+.research-papers-head{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:var(--bg);z-index:var(--z-sticky);min-height:54px;border-bottom:1px solid var(--line);margin-bottom:14px;font-size:14px}
 .research-papers-head .icon-button{font-size:23px}
 .research-papers .research-result-list{display:flex;flex-direction:column;max-height:none;gap:14px}
 .research-papers .research-candidate{padding:14px;border:1px solid var(--line);border-radius:12px}
@@ -169,7 +169,7 @@ body[data-view=subscriptions] .sidebar-scroll{min-height:0;overflow-y:auto;flex:
 .research-history-head{padding-top:24px}
 .research-history-retention{margin-top:auto;padding-top:28px}
 @keyframes research-pulse{50%{opacity:.35}}
-@media(max-width:1000px){.research-page .research-papers{position:absolute;inset:0 0 0 auto;width:min(460px,90%);max-width:90%;z-index:8;box-shadow:-12px 0 36px #0001}.research-workspace .research-thread{width:calc(100% - 40px)}.research-page .research-dock{padding-left:20px;padding-right:20px}}
+@media(max-width:1000px){.research-page .research-papers{position:absolute;inset:0 0 0 auto;width:min(460px,90%);max-width:90%;z-index:calc(var(--z-sticky) + 2);box-shadow:-12px 0 36px #0001}.research-workspace .research-thread{width:calc(100% - 40px)}.research-page .research-dock{padding-left:20px;padding-right:20px}}
 @media(max-width:760px){body[data-view=subscriptions]{--sidebar:min(280px,calc(100vw - 52px))}.research-page .research-toolbar{padding:10px 12px;min-height:56px;gap:8px}.research-sidebar-toggle{display:grid}.research-toolbar h2{font-size:14px;max-width:none}.research-workspace .research-thread{width:calc(100% - 28px);padding-top:20px;gap:26px}.research-page .research-dock,.sidebar-collapsed .research-page .research-dock{padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}.research-reply{padding:16px;border-radius:18px}.research-bubble{max-width:92%;font-size:14px}.research-answer-text{font-size:14px}.research-hero h2{font-size:24px}.research-hero .research-examples{display:flex;max-width:360px}.research-hero .research-example{text-align:center}.research-page .research-papers{width:100%;max-width:100%;padding-left:14px;padding-right:14px}.research-bar{gap:5px}.research-mode{max-width:90px}.research-model{font-size:0.875rem}.research-query{font-size:14px}.research-disclosure{font-size:0.875rem}}
 @media(prefers-reduced-motion:reduce){.research-status::before{animation:none}}
 

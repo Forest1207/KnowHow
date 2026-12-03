@@ -4,7 +4,7 @@ body[data-view=map]{height:100dvh;overflow:hidden}
 body[data-view=map] main{position:relative;height:100dvh;min-height:0;padding:0;overflow:hidden}
 body[data-view=map] main>header{display:none}
 body[data-view=map] #content{position:relative;isolation:isolate;display:block;width:100%;max-width:none;height:100dvh;min-height:0;margin:0;padding:0;overflow:hidden}
-body[data-view=map] #sessionNotice:not([hidden]){position:absolute;z-index:40;top:max(68px,calc(env(safe-area-inset-top,0px) + 56px));left:12px;right:72px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+body[data-view=map] #sessionNotice:not([hidden]){position:absolute;z-index:var(--z-popover);top:max(68px,calc(env(safe-area-inset-top,0px) + 56px));left:12px;right:72px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 .note-toolbar .canvas-note-return{position:absolute;left:16px;top:7px;font-size:0.875rem}
 .note-toolbar:has(.canvas-note-return) .note-window-title{max-width:calc(100% - 220px)}
 @media(max-width:560px){.note-toolbar:has(.canvas-note-return){justify-content:flex-end;padding-left:112px}.note-toolbar:has(.canvas-note-return) .note-window-title{max-width:100%}}
@@ -45,7 +45,7 @@ body[data-view=map] #sessionNotice:not([hidden]){position:absolute;z-index:40;to
 .library-toolbar :is(.library-type-menu,.library-operation-options,.library-filter-options) {
   position: fixed;
   inset: auto;
-  z-index: 60;
+  z-index: var(--z-popover);
   box-sizing: border-box;
   width: max-content;
   min-width: min(190px,calc(100vw - 16px));
