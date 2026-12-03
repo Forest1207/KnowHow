@@ -17,3 +17,5 @@
 .project-page :is(h2,h3){min-width:0;overflow-wrap:anywhere}.project-page .panel{min-width:0}.project-warning{background:var(--soft);color:var(--ink)}
 .project-editor-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .project-editor-status pre{max-width:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.project-source-meta,.project-source-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;width:100%}
+.project-source-actions:empty{display:none}

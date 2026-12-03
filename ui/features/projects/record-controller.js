@@ -1,14 +1,8 @@
+import {createProjectSourceCards} from './SourceCard.jsx';
 // Explicit runtime ports keep this component independently testable.
 export function createProjectRecordController(runtime){
 function openProjectSource(r){if(r.kind==='note'){if(!runtime.workspace.data.notes?.some(n=>n.id===r.sourceId)){runtime.notify('原笔记已移除');return}runtime.route.view='notes';void runtime.switchNote(r.sourceId).then(()=>runtime.render());return}if(!runtime.liveItems().some(i=>i.id===r.sourceId)){runtime.notify('原资料已移除');return}runtime.route.view='library';runtime.route.collection='all';runtime.route.query='';runtime.route.tag='';runtime.route.selected=r.sourceId;runtime.route.detailTab='reading';runtime.render()}
-function projectSourceView(parent,source){
- const box=runtime.el('div','project-source');box.append(runtime.el('span','pill',runtime.projectLevelLabels[source.level]||runtime.projectLevelLabels.legacy),runtime.el('span','hint',runtime.projectModel.sourceStatus(runtime.workspace.data,source)));
- if(source.quote)box.append(runtime.el('blockquote','',source.quote));if(source.locator)box.append(runtime.el('p','hint',source.locator));
- const url=runtime.safeURL(source.url);if(url){const a=runtime.el('a','text-btn',source.title);a.href=url;a.target='_blank';a.rel='noopener noreferrer';box.append(a)}else box.append(runtime.el('span','',source.title));
- if(source.kind==='citation'&&source.attachmentId&&source.page)box.append(runtime.btn('返回原文 · 第 '+source.page+' 页',()=>void runtime.openResearchPdf(source,{page:source.page,excerpt:source.quote}),'text-btn'));
- if(source.kind==='attachment')box.append(runtime.btn('返回原文 · 第 '+source.page+' 页',()=>{const a=runtime.workspace.data.items.find(i=>i.id===source.sourceId&&!i.deletedAt)?.attachments?.find(a=>a.id===source.attachmentId);if(a)void runtime.previewAttachment(a,{page:source.page});else runtime.notify('原附件已移除，摘录仍保留',true)},'text-btn'));
- if(['item','note'].includes(source.kind)&&source.sourceId)box.append(runtime.btn('查看原资料',()=>openProjectSource({kind:source.kind,sourceId:source.sourceId}),'text-btn'));parent.append(box);
-}
+const {projectSourceView}=createProjectSourceCards(runtime,openProjectSource);
 function projectRecordEditor(t,q,kind,existing=null,ai=null){
  const data=runtime.projectData(t),id=existing?.id||runtime.projectDraftId(t.id+':record:'+(ai?.turn.id||q.id+':'+kind)),claims=data.records.filter(r=>r.kind==='claim'&&r.questionId===q.id);
  const sources=ai?(ai.citations||[]).map(c=>({key:'citation:'+c.number,label:c.title,selection:{kind:'citation',conversationId:ai.conversationId,turnId:ai.turn.id,number:c.number},text:[c.abstract,c.webExcerpt,c.quote,...(c.passages||[]).map(p=>p.excerpt)].filter(Boolean).join('\n\n')})):[...runtime.liveItems().map(i=>({key:'item:'+i.id,label:i.title,selection:{kind:'item',sourceId:i.id},text:i.abstract||''})),...(runtime.workspace.data.notes||[]).map(n=>({key:'note:'+n.id,label:runtime.noteTitle(n.body),selection:{kind:'note',sourceId:n.id},text:n.body}))];
