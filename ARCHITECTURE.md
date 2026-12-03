@@ -59,7 +59,7 @@
 
 ## 前端
 
-- `ui/app.js` 是单个经典脚本，持有全局 `state`、`revision`、`busy`、当前视图和选中项。视图名写入 URL hash。
+- `ui/app.js` 是单个经典脚本，持有全局 `state`、`revision`、`busy`、当前视图和选中项。视图名写入 URL hash。前端模块化与构建演进方案见 [docs/frontend-architecture-design.md](docs/frontend-architecture-design.md)。
 - `scripts/sync-ui.mjs` 把 `ui/` 复制到 `public/`，为 `app.js` 生成带内容哈希的文件名，并把 HTML 写进 `lib/ui.ts` 等模块。新增浏览器文件需要加入复制列表。
 - 主题等外观偏好存 localStorage。
 - 样式：`ui/style.css` 开头的 `:root` 是设计变量（颜色、字体、字号、字重、圆角、阴影、布局宽度），深色主题只覆盖颜色变量；其后按页面分段。改整体风格先改变量。`ui/login.css` 有自己的一组变量。
