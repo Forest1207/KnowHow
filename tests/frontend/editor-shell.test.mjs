@@ -12,7 +12,7 @@ const {createEditorShell}=await import(pathToFileURL(temp+'/editor-controller.js
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};
 function fixture(){
  document.body.innerHTML='<dialog id="editor"><form id="editForm"><h2 id="modalTitle"></h2><button id="closeEditor" type="button">×</button><div id="fields"></div><div class="modal-actions"><button id="cancelEditor" type="button">取消</button><button id="saveEditor">保存</button></div></form></dialog>';
- const host={...dom,workspace:{busy:false},session:{user:{id:'user'},epoch:1,expired:false},editing:null,editorReturn:null,canvasImportDismiss(){}};
+ const host={...dom,workspace:{busy:false},session:{user:{id:'user'},epoch:1,expired:false},editing:null,editorReturn:null};
  const controller=createEditorShell(host);controller.bind();
  return {host,controller,dialog:document.querySelector('dialog'),submit:()=>document.querySelector('form').onsubmit({preventDefault(){}})};
 }

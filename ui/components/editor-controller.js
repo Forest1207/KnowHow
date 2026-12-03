@@ -8,7 +8,7 @@ export function createEditorShell(host) {
     && scope.owner === host.session.user?.id && scope.epoch === host.session.epoch && host.$('#editor').open;
   function guard() {const scope = context; return () => Boolean(current(scope))}
   function openEditor(name, handler) {
-    host.canvasImportDismiss(); host.editorReturn = null;
+    host.editorReturn = null;
     fields.dispose(); composing = false;
     const dialog = host.$('#editor'), submit = host.$('#saveEditor');
     dialog.dataset.surface = ''; dialog.dataset.mode = 'edit'; dialog.scrollTop = 0;

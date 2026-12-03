@@ -50,6 +50,12 @@ await test('React navigation retains button identity and supports keyboard selec
 await test('prompt cancels when account changes',async()=>{
  const {promptDialog}=await import(pathToFileURL(temp+'/components/PromptDialog.js'));const pending=promptDialog({title:'重命名',value:'研究'});await tick();assert.ok(document.querySelector('dialog'));store.session.epoch++;await tick();assert.equal(await pending,null);await tick();assert.equal(document.querySelector('dialog'),null);
 });
+await test('prompt opened before an account change cancels even before its first commit',async()=>{
+ const {promptDialog}=await import(pathToFileURL(temp+'/components/PromptDialog.js'));const pending=promptDialog({title:'Before commit'});store.session.epoch++;await tick();assert.equal(await pending,null);await tick();assert.equal(document.querySelector('dialog.workbench-dialog'),null);
+});
+await test('prompt rejects same-tick submit after session changes before notification',async()=>{
+ const {promptDialog}=await import(pathToFileURL(temp+'/components/PromptDialog.js'));const pending=promptDialog({title:'Submit'});await tick();const dialog=document.querySelector('dialog.workbench-dialog');assert.equal(dialog.open,true);store.session.epoch++;dialog.querySelector('form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));assert.equal(await pending,null);await tick();
+});
 await test('prompt leaves the modal layer before resolving its result',async()=>{
  const {promptDialog}=await import(pathToFileURL(temp+'/components/PromptDialog.js'));
  const pending=promptDialog({title:'继续操作',confirmLabel:'继续'});await tick();

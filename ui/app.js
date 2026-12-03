@@ -189,7 +189,7 @@ get session(){return session},
 get workspace(){return workspace},
 });
 import {createEditorShell} from './components/editor-controller.js';
-const editorShell=createEditorShell({get $(){return $},get el(){return el},get canvasImportDismiss(){return canvasImportDismiss},get editorReturn(){return editorReturn},set editorReturn(value){editorReturn=value},get editing(){return editing},set editing(value){editing=value},get session(){return session},get workspace(){return workspace}});
+const editorShell=createEditorShell({get $(){return $},get el(){return el},get editorReturn(){return editorReturn},set editorReturn(value){editorReturn=value},get editing(){return editing},set editing(value){editing=value},get session(){return session},get workspace(){return workspace}});
 import {renderItemAIView,disposeItemAIView} from './features/library/ItemAI.jsx';
 import {createAIConfirmation} from './components/AIWindows.jsx';
 const aiConfirmationController=createAIConfirmation({get session(){return session},get aiConfirmation(){return aiConfirmation},set aiConfirmation(value){aiConfirmation=value},get $(){return $},get notify(){return notify}});
@@ -215,25 +215,6 @@ get readProviderConfig(){return readProviderConfig},
 get render(){return render},
 get session(){return session},
 get workspace(){return workspace},
-});
-import {createCanvasImportActions} from './features/canvas/import-actions.js';
-const canvasImportActions=createCanvasImportActions({
-get promptDialog(){return promptDialog},
-get canvasImportAttempt(){return canvasImportAttempt},set canvasImportAttempt(value){canvasImportAttempt=value},
-get canvasImportAttemptCurrent(){return canvasImportAttemptCurrent},
-get canvasImportDismiss(){return canvasImportDismiss},
-get canvasImportPaint(){return canvasImportPaint},
-get canvasImportPaintAttempt(){return canvasImportPaintAttempt},
-get canvasImportPlanCurrent(){return canvasImportPlanCurrent},
-get canvasImportPreview(){return canvasImportPreview},
-get canvasImportReady(){return canvasImportReady},
-get canvasImportSubmit(){return canvasImportSubmit},
-get canvasImportSupported(){return canvasImportSupported},
-get canvasImportVisible(){return canvasImportVisible},
-get canvasOpen(){return canvasOpen},
-get canvasParent(){return canvasParent},set canvasParent(value){canvasParent=value},
-get canvasRuntime(){return canvasRuntime},set canvasRuntime(value){canvasRuntime=value},
-get notify(){return notify},
 });
 import {createSignOutController} from './features/settings/sign-out.js';
 import {createLibraryFileActions} from './features/library/file-actions.js';
@@ -710,7 +691,6 @@ import {noteFence,noteListLine,noteFenceStart,noteFenceEnd,noteLineType,noteBloc
 import {$,uid,clone,el,btn,append,safeURL,link} from './core/dom.js';
 import {createApiClient} from './core/api.js';
 const apiHost={get canvasGeometryCapability(){return canvasGeometryCapability},set canvasGeometryCapability(value){canvasGeometryCapability=value},
-get canvasImportRememberCapabilities(){return canvasImportRememberCapabilities},
 get canvasRememberTextCapability(){return canvasRememberTextCapability},
 get canvasShapeModel(){return canvasShapeModel},set canvasShapeModel(value){canvasShapeModel=value},
 get canvasShapeRememberCapabilities(){return canvasShapeRememberCapabilities},
@@ -981,7 +961,7 @@ document.addEventListener('click',event=>{const button=event.target.closest?.('b
 document.addEventListener('submit',event=>{if(workspace.busy&&!event.target.closest?.('#providerEditor,#aiConfirm,.workbench-dialog')){event.preventDefault();event.stopImmediatePropagation()}},true);
 function libraryNavigationKey(){return JSON.stringify([route.view,route.collection,route.selected,selectedAttachment,route.query,route.tag,route.detailTab])}
 
-function expireSession(){libraryUndoStack=[];libraryRedoStack=[];libraryUndoBusy=false;closeIdentifyDialog();originalAccessController.reset();canvasShapeCapability=null;canvasDispose?.();canvasCloseNoteDialog();session.epoch++;clearTimeout(autoBulletinSaveTimer);pendingBulletinSave=null;bulletinDirty=false;autoBulletin=null;clearWebReader();globalThis.clearTimeout?.(noteState.noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();session.expired=true;aiConfirmationController.dispose();itemAIController.reset();providersController.resetProviders();accountController.resetAccount();invitationsController.resetInvitations();canvasImportSyncMemory();const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
+function expireSession(){libraryUndoStack=[];libraryRedoStack=[];libraryUndoBusy=false;closeIdentifyDialog();originalAccessController.reset();canvasShapeCapability=null;canvasDispose?.();canvasCloseNoteDialog();session.epoch++;clearTimeout(autoBulletinSaveTimer);pendingBulletinSave=null;bulletinDirty=false;autoBulletin=null;clearWebReader();globalThis.clearTimeout?.(noteState.noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();session.expired=true;aiConfirmationController.dispose();itemAIController.reset();providersController.resetProviders();accountController.resetAccount();invitationsController.resetInvitations();const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
 async function checkSession(){const d=await api('/api/session',{},true);if(!d.user?.id)throw Error('无法确认登录状态');if(session.user&&session.user.id!==d.user.id){expireSession();throw Error('登录账号已变化，请重新打开页面后继续')}session.user=d.user;session.expired=false;const banner=$('#sessionNotice');if(banner)banner.hidden=true;for(const [id,value] of [['accountName',d.user.displayName],['accountLabel',d.user.displayName],['accountEmail',d.user.email],['settingsAccountName',d.user.displayName],['settingsAccountEmail',d.user.email],['accountMethod',d.user.method==='password'?'邮箱和密码':'ChatGPT'],['accountRole',d.user.role==='owner'?'所有者':'成员']]){const node=$('#'+id);if(node)node.textContent=value||'—'}for(const id of ['openInvitations','ownerInvitationRow']){const node=$('#'+id);if(node)node.hidden=d.user.role!=='owner'}clearPendingInvite();return d.user}
 function sessionRequestCurrent(epoch,owner){return epoch===session.epoch&&(!owner||owner===session.user?.id)}
 const {api}=createApiClient(apiHost);
@@ -1451,180 +1431,11 @@ function selectNetworkTopic(id,remember=true){if(id&&!workspace.data.topics.some
 let canvasEditing='',canvasKeyFocus=false,canvasForward=[],canvasParent='',canvasSelected='',canvasViewport={x:40,y:20,zoom:.9},canvasConnect=null,canvasSelection=new Set(),canvasDragEndedAt=0,canvasMinimapVisible=false;
 let canvasDispose=null,canvasRuntime=null,canvasMemoryOwner=null,canvasViewParent='',canvasInputFocus=null,canvasTouchSelect=false;
 const canvasViews=new Map(),canvasDrafts=new Map();
-import {createKnowHowCanvasImportPlanner} from './features/canvas/import-planner.mjs';
-
-// Session-only import state. No receipt is persisted across reloads.
-let canvasImportModal=null,canvasImportAttempt=null,canvasImportOwner=null,canvasImportEpoch=-1,canvasImportCapability=null;
-const canvasImportMaxBytes=6*1024*1024;
-function canvasImportContext(value){return Boolean(value)&&!session.expired&&value.owner===session.user?.id&&value.epoch===session.epoch}
-function canvasImportRememberCapabilities(result,epoch,owner){if(sessionRequestCurrent(epoch,owner)&&owner===session.user?.id)canvasImportCapability={owner,epoch,supported:result?.capabilities?.canvasSource==='json-canvas-source-v3'}}
-function canvasImportSupported(){return canvasImportContext(canvasImportCapability)&&canvasImportCapability.supported}
-function canvasImportVisible(modal){return canvasImportModal===modal&&canvasImportContext(modal)&&modal.dialog.open&&modal.dialog.dataset.surface==='canvas-import'&&route.view==='map'&&canvasParent===modal.parentId}
-function canvasImportAttemptCurrent(attempt){return canvasImportAttempt===attempt&&canvasImportContext(attempt)}
-function canvasImportPaintAttempt(attempt){if(canvasImportAttemptCurrent(attempt)&&canvasImportVisible(canvasImportModal))canvasImportPaint(canvasImportModal)}
-function canvasImportReady(modal=null){return Boolean(workspace.data)&&route.view==='map'&&!workspace.busy&&!session.expired&&!canvasEditing&&![...canvasDrafts.values()].some(draft=>draft.saving)&&Boolean(canvasRuntime?.importReady?.(modal?.dialog||null))}
 function canvasImportSame(left,right){
  const work=[[left,right]];
  while(work.length){const [a,b]=work.pop();if(a===b)continue;if(a===null||b===null||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;const keys=Object.keys(a);if(keys.length!==Object.keys(b).length)return false;for(const key of keys){if(!Object.hasOwn(b,key))return false;work.push([a[key],b[key]])}}
  return true
 }
-function canvasImportStopRead(modal){const reader=modal?.reader;if(!reader)return;modal.reader=null;reader.onload=reader.onerror=reader.onabort=null;if(reader.readyState===1)reader.abort()}
-function canvasImportDismiss(closeDialog=true){
- const modal=canvasImportModal;if(!modal)return;
- canvasImportModal=null;canvasImportStopRead(modal);if(modal.source&&modal.source!==canvasImportAttempt?.source)modal.source.text=null;modal.source=null;modal.preview=null;modal.base=null;modal.sourceToken=null;modal.destination='';modal.input.onchange=null;modal.input.value='';modal.body.replaceChildren();modal.actions.replaceChildren();
- modal.dialog.removeEventListener('close',modal.onclose);
- if(closeDialog&&modal.dialog.open&&modal.dialog.dataset.surface==='canvas-import')modal.dialog.close();
- if(canvasImportAttempt?.status==='present')canvasImportAttempt=null;
-}
-function canvasImportSyncMemory(){
- const owner=session.user?.id||'',epoch=session.epoch;
- if(!canvasImportContext(canvasImportCapability))canvasImportCapability=null;
- if(canvasImportOwner!==owner||canvasImportEpoch!==epoch||session.expired){const attempt=canvasImportAttempt;canvasImportDismiss();if(attempt){if(attempt.source)attempt.source.text=null;attempt.source=null;attempt.sourceToken=null;attempt.base=null;attempt.plan=null;attempt.summary=null;attempt.filename='';attempt.destination='';attempt.ids=[];attempt.checkToken=null}canvasImportAttempt=null;canvasImportOwner=owner;canvasImportEpoch=epoch;return}
- const modal=canvasImportModal;if(!modal)return;
- if(!canvasImportVisible(modal)){canvasImportDismiss();return}
- if(canvasImportAttempt?.status==='retry'&&(workspace.revision!==canvasImportAttempt.expectedRevision||!canvasImportSame(workspace.data,canvasImportAttempt.base))){canvasImportAttempt.status='uncertain';canvasImportAttempt.error='资料已变化，请再次只读核实。'}
- if(modal.preview&&modal.preview.expectedRevision!==workspace.revision){modal.status='stale';modal.error='资料版本已变化，请重新预览。'}
- if(modal.reader&&modal.readRevision!==workspace.revision){canvasImportStopRead(modal);modal.sourceToken=null;modal.status='error';modal.error='读取期间资料已变化，请重新选择文件。'}
- canvasImportPaint(modal)
-}
-function canvasImportButton(text,action,disabled=false,primary=false){const button=btn(text,action,primary?'primary':'outline');button.disabled=disabled||workspace.busy;button.dataset.uiDisabled=String(disabled);return button}
-function canvasImportBlocker(diagnostic){
- const names={
-  input_size:'文件须为 UTF-8 JSON，且不超过 6 MiB。',invalid_json:'JSON 无效，请修复后重新导出。',numeric_precision:'数字无法精确保留，请改为支持范围内的整数。',duplicate_property:'存在重复属性，请修复 JSON。',json_depth:'JSON 层级超过 64 层，请简化文件。',root_object:'顶层须为 JSON 对象。',source_record_limit:'nodes 和 edges 须为数组，各不超过 10,000 条。',
-  node_object:'节点须为对象。',edge_object:'连线须为对象。',node_id:'节点 ID 须非空且不超过 200 字符。',edge_id:'连线 ID 须非空且不超过 200 字符。',duplicate_node_id:'节点 ID 重复，请修复后重试。',duplicate_edge_id:'连线 ID 重复，请修复后重试。',node_type:'仅支持 text、file、link 和 group 节点。',text_value:'文本须为字符串且不超过 100,000 字符。',
-  unsupported_property:'此属性无法保留，请先在副本中明确处理。',unresolved_file_node:'暂不支持文件节点，请另存受支持的副本。',unsupported_link_node:'暂不支持链接节点，请另存受支持的副本。',integer_geometry:'位置和尺寸须为整数，不会自动取整。',coordinate_limit:'坐标须在 ±1,000,000 像素内。',dimension_limit:'文本、文件及链接宽 180–640、高 80–8,000；分组宽 120–8,000、高 100–8,000 像素。',
-  preset_color:'预设色无法精确保留，请移除或改为受支持的十六进制色。',unsupported_color:'颜色不在本应用的五色调色板中，请在副本中处理。',group_background:'暂不支持分组背景，请在副本中处理。',stacking_order:'堆叠顺序无法保留，请先整理源文件的分组顺序。',label_value:'标签须为单行文本；分组最多 300、连线最多 80 字符。',edge_color:'暂不支持连线颜色，请在副本中处理。',edge_port:'连线端口须为 top、right、bottom 或 left。',edge_end:'连线端点须为 none 或 arrow。',missing_endpoint:'连线端点不存在，请修复源文件。',nontext_endpoint:'连线两端须为文本、文件或链接节点；暂不支持分组端点。',self_edge:'暂不支持自连接，请在副本中处理。',
-  reference_value:'文件路径或链接地址必须非空、不含控制字符且不超过 8192 字符。',subpath_value:'文件子路径必须以 # 开头。',missing_parent:'目标画布已不存在，请返回后重新预览。',result_capacity:'导入后节点或连线将超过 10,000 条，请缩小文件。',group_capacity:'目标分组数量已达上限，请缩小文件。',result_size:'合并后的资料超过 6 MiB，请缩小文件。',envelope_size:'保存请求超过 7 MiB，请缩小文件。',allocation_exhausted:'无法安全分配 ID，请关闭后重新预览。',additional_reservations:'草稿 ID 无法安全预留，请检查草稿后重试。'
- };
- return names[diagnostic.code]||(diagnostic.code.startsWith('state_')?'当前资料结构不符合导入要求，请先核查云端资料。':'无法安全生成导入计划，请检查文件或重新预览。')
-}
-function canvasImportSummary(modal,plan){
- const counts=plan?.counts?.source;if(!counts)return;
- const remapped=plan.idMap?[...plan.idMap.nodes,...plan.idMap.edges].filter(row=>row.sourceId!==row.targetId).length:0;
- modal.body.append(el('p','canvas-import-counts',`文本 ${counts.text} · 文件 ${counts.file} · 链接 ${counts.link} · 分组 ${counts.group} · 连线 ${counts.edges}`));
- if(counts.file)modal.body.append(el('p','hint','文件节点仅保存路径引用，不会读取或上传本地文件。'));
- if(counts.link)modal.body.append(el('p','hint','链接按原文保存，不自动加载网页；仅 HTTP/HTTPS 地址提供打开入口。'));
- if(plan.ok)modal.body.append(el('p','hint',`ID 重映射 ${remapped} 项`));
- if(plan.blockerCount){modal.body.append(el('p','canvas-import-error',`整份文件未导入：${plan.blockerCount} 项需要处理`));const list=el('ul','canvas-import-blockers');for(const diagnostic of plan.blockers.slice(0,12))list.append(el('li','',diagnostic.path+'：'+canvasImportBlocker(diagnostic)));if(plan.blockerCount>12)list.append(el('li','',`另有 ${plan.blockerCount-12} 项，请修正后重新预览。`));modal.body.append(list)}
-}
-function canvasImportPaint(modal){
- if(!canvasImportVisible(modal))return;
- const attempt=canvasImportAttempt,plan=attempt?.plan||modal.preview,working=attempt&&['saving','checking'].includes(attempt.status),ready=canvasImportReady(modal),supported=canvasImportSupported();
- modal.body.replaceChildren();modal.actions.replaceChildren();modal.input.disabled=Boolean(attempt)||working||workspace.busy||!supported;modal.input.dataset.uiDisabled=String(Boolean(attempt)||working||!supported);
- const destination=attempt?.destination||modal.destination;
- modal.body.append(el('p','canvas-import-destination','目标：'+destination));
- if(attempt?.filename||modal.source?.name)modal.body.append(el('p','canvas-import-filename',attempt?.filename||modal.source.name));
- canvasImportSummary(modal,plan||attempt?.summary);
- const add=(text,fn,disabled=false,primary=false)=>modal.actions.append(canvasImportButton(text,fn,disabled,primary));
- if(attempt){
-  const messages={saving:'正在保存并核实…',checking:'正在只读核实…',uncertain:'保存结果未确认。请先读取云端，勿重复导入。',retry:'当前未见本批记录，版本仍未变化。可重新确认同一计划。',advanced:'当前未见本批记录，但版本已变化。请核查后决定是否重新预览。',review:'发现部分记录或内容冲突。请核查画布，不会再次提交此计划。',present:'已确认导入。'};
-  modal.body.append(el('p',attempt.status==='present'?'canvas-import-status':'canvas-import-error',attempt.error||messages[attempt.status]));
-  if(attempt.status==='present'){
-   add('定位导入内容',()=>canvasImportLocate(modal,attempt),!ready);add('选择其他文件',()=>canvasImportReset(modal,attempt),!ready||!supported);
-  }else if(!working){
-   add('只读核实',()=>void canvasImportRecover(modal,attempt),!ready,true);
-   if(attempt.status==='retry')add('确认同一计划',()=>canvasImportReconsider(modal,attempt),!ready||!supported||canvasParent!==attempt.parentId);
-   if(attempt.status==='advanced')add('核查后重新预览',()=>canvasImportReview(modal,attempt,true),!ready||!supported||canvasParent!==attempt.parentId);
-   if(attempt.status==='review'||attempt.status==='uncertain'&&attempt.checked)add('人工核查后结束',()=>canvasImportReview(modal,attempt,false),!ready);
-   if(canvasParent!==attempt.parentId&&(!attempt.parentId||workspace.data.topics.some(topic=>topic.id===attempt.parentId)))add('返回目标画布',()=>{if(!canvasImportVisible(modal)||!canvasImportAttemptCurrent(attempt)||!canvasImportReady(modal))return;canvasImportDismiss();canvasOpen(attempt.parentId);canvasOpenImport()});
-  }
-  if(attempt.status!=='present')modal.body.append(el('p','hint','刷新会清除本批核实记录。'));
- }else{
-  if(modal.status==='reading')modal.body.append(el('p','canvas-import-status','正在读取文件…'));
-  else if(modal.error)modal.body.append(el('p','canvas-import-error',modal.error));
-  else if(plan?.ok&&!plan.hasAdditions)modal.body.append(el('p','hint','文件为空，无需保存。'));
-  else if(!plan)modal.body.append(el('p','hint','文本、分组与普通连线 · 最多 6 MiB'));
-  if(modal.status==='stale'&&modal.source)add('重新预览',()=>canvasImportPreview(modal,modal.source),!ready||!supported,true);
-  else if(plan?.ok&&plan.hasAdditions)add('导入当前画布',()=>void canvasImportApply(modal),!ready||!supported||modal.status!=='preview',true);
- }
- if(!supported)modal.body.append(el('p','canvas-import-error','云端未确认支持导入；请重新连接后再试。'));
- if(!ready&&!workspace.busy)modal.body.append(el('p','hint','请先结束画布手势、连接或编辑，再继续。'));
-}
-function canvasOpenImport(){
- canvasImportSyncMemory();if(canvasImportModal){canvasImportModal.dialog.focus();return}
- if(!canvasImportAttempt&&!canvasImportSupported()){notify('云端未确认支持 Canvas 导入，请重新连接后再试',true);return}
- if(!canvasImportReady()){notify('请先结束画布手势、连接或编辑，并关闭其他窗口',true);return}
- const dialog=$('#editor'),modal={dialog,owner:session.user.id,epoch:session.epoch,parentId:canvasParent,destination:canvasAncestors(canvasParent).map(topic=>topic.title).join(' / ')||'根画布',source:null,sourceToken:null,preview:null,status:'choose',reader:null,error:''};
- openEditor('导入 Canvas',null);dialog.dataset.surface='canvas-import';$('#saveEditor').hidden=true;$('#cancelEditor').textContent='关闭';
- modal.input=el('input');modal.input.type='file';modal.input.accept='.canvas';modal.input.setAttribute('aria-label','选择 Canvas 文件');
- const label=el('label','wide canvas-import-picker','文件');label.append(modal.input);modal.body=el('div','wide canvas-import-body');modal.body.setAttribute('aria-live','polite');modal.actions=el('div','wide canvas-import-actions');$('#fields').append(label,modal.body,modal.actions);
- modal.input.onchange=()=>{const file=modal.input.files?.[0];modal.input.value='';if(file)canvasImportRead(modal,file)};
- modal.onclose=()=>{if(canvasImportModal===modal&&!dialog.open)canvasImportDismiss(false)};dialog.addEventListener('close',modal.onclose);canvasImportModal=modal;canvasImportPaint(modal);modal.input.focus()
-}
-function canvasImportRead(modal,file){
- if(!canvasImportVisible(modal)||canvasImportAttempt||!canvasImportReady(modal)||!canvasImportSupported())return;
- canvasImportStopRead(modal);if(modal.source)modal.source.text=null;modal.source=null;modal.preview=null;modal.base=null;modal.error='';
- if(!/\.canvas$/i.test(file.name)||file.size>canvasImportMaxBytes){modal.status='error';modal.error='请选择不超过 6 MiB 的 .canvas 文件。';canvasImportPaint(modal);return}
- const token={},source={name:file.name,size:file.size,lastModified:file.lastModified,text:null,token},reader=new FileReader();modal.sourceToken=token;modal.readRevision=workspace.revision;modal.reader=reader;modal.status='reading';canvasImportPaint(modal);
- const current=()=>canvasImportVisible(modal)&&modal.reader===reader&&modal.sourceToken===token&&!canvasImportAttempt;
- reader.onload=()=>{if(!current())return;modal.reader=null;if(workspace.revision!==modal.readRevision){modal.status='error';modal.error='资料已变化，请重新选择文件。';canvasImportPaint(modal);return}try{if(!(reader.result instanceof ArrayBuffer)||reader.result.byteLength>canvasImportMaxBytes)throw Error();source.text=new TextDecoder('utf-8',{fatal:true}).decode(reader.result);modal.source=source;canvasImportPreview(modal,source)}catch{modal.status='error';modal.error='无法读取 UTF-8 JSON，请检查文件后重新选择。';canvasImportPaint(modal)}};
- reader.onerror=()=>{if(!current())return;modal.reader=null;modal.status='error';modal.error='文件读取失败，请重新选择。';canvasImportPaint(modal)};
- reader.onabort=()=>{if(!current())return;modal.reader=null;modal.status='choose';canvasImportPaint(modal)};
- try{reader.readAsArrayBuffer(file)}catch{if(current()){modal.reader=null;modal.status='error';modal.error='无法读取文件，请重新选择。';canvasImportPaint(modal)}}
-}
-function canvasImportPreview(modal,source){
- if(!canvasImportVisible(modal)||canvasImportAttempt||modal.source!==source||modal.sourceToken!==source.token)return;
- if(!canvasImportReady(modal)||!canvasImportSupported()){modal.status='stale';modal.error='画布或服务状态正在变化，请稍后重新预览。';canvasImportPaint(modal);return}
- modal.preview=null;modal.error='';
- try{
-  const base=clone(workspace.data),expectedRevision=workspace.revision,plan=createKnowHowCanvasImportPlanner().planImport(source.text,base,modal.parentId,{allocationPrefix:'canvas-import',allocationSeed:uid(),expectedRevision,additionalReservedIds:[...canvasDrafts.keys()]});
-  if(!canvasImportVisible(modal)||modal.source!==source||workspace.revision!==expectedRevision)return;
-  modal.base=base;modal.preview=plan;modal.status=plan.ok?'preview':'blocked';canvasImportPaint(modal)
- }catch{modal.status='error';modal.error='无法生成安全的导入计划，请检查文件后重新选择。';canvasImportPaint(modal)}
-}
-function canvasImportPlanCurrent(modal,plan,base){
- if(!canvasImportVisible(modal)||!canvasImportReady(modal)||!canvasImportSupported()||!plan?.ok||!plan.hasAdditions||canvasParent!==plan.parentId||workspace.revision!==plan.expectedRevision||!canvasImportSame(workspace.data,base))return false;
- return !canvasImportDraftCollision(plan)
-}
-function canvasImportDraftCollision(plan){const ids=new Set([...plan.allocatedIds.topics,...plan.allocatedIds.groups,...plan.allocatedIds.edges]);return [...canvasDrafts.keys()].some(id=>ids.has(id))}
-async function canvasImportApply(modal){
- if(canvasImportAttempt||!modal.source||modal.sourceToken!==modal.source.token||modal.status!=='preview')return;
- const plan=modal.preview;if(!canvasImportPlanCurrent(modal,plan,modal.base)){if(canvasImportVisible(modal)){modal.status='stale';modal.error='画布、版本或草稿已变化，请重新预览。';canvasImportPaint(modal)}return}
- const attempt={owner:modal.owner,epoch:modal.epoch,parentId:modal.parentId,destination:modal.destination,expectedRevision:plan.expectedRevision,source:modal.source,sourceToken:modal.source.token,filename:modal.source.name,plan,base:modal.base,status:'saving',error:'',ids:[...plan.allocatedIds.topics,...plan.allocatedIds.groups],summary:{ok:true,counts:plan.counts,idMap:plan.idMap}};
- canvasImportAttempt=attempt;await canvasImportSubmit(modal,attempt)
-}
-async function canvasImportSubmit(modal,attempt){
- if(!canvasImportAttemptCurrent(attempt))return;
- if(!canvasImportPlanCurrent(modal,attempt.plan,attempt.base)||attempt.sourceToken!==attempt.source?.token){attempt.status='uncertain';attempt.error='上下文已变化，请先只读核实。';canvasImportPaintAttempt(attempt);return}
- attempt.status='saving';attempt.error='';canvasImportPaint(modal);
- // Exactly one CAS/Undo operation per explicit confirmation. false may mean
- // the PUT committed but its readback failed; never remap or retry here.
- let ok=false;try{ok=await mutate(attempt.plan.candidate,'Canvas 已导入')}catch{/* The outcome remains uncertain, including unexpected save/readback errors. */}
- if(!canvasImportAttemptCurrent(attempt))return;
- if(ok)canvasImportPresent(attempt);else{attempt.status='uncertain';attempt.error='';}
- canvasImportPaintAttempt(attempt)
-}
-function canvasImportPresent(attempt){attempt.status='present';attempt.error='';attempt.source=null;attempt.sourceToken=null;attempt.base=null;attempt.plan=null;const modal=canvasImportModal;if(modal){modal.source=null;modal.sourceToken=null;modal.preview=null;modal.base=null}}
-function canvasImportPresence(attempt,workspace){
- const byId=new Map();for(const key of ['topics','canvasGroups','edges'])for(const record of workspace[key]||[]){if(!byId.has(record.id))byId.set(record.id,[]);byId.get(record.id).push({key,record})}
- let matching=0,present=0,total=0;
- for(const key of ['topics','canvasGroups','edges'])for(const record of attempt.plan.added[key]){total++;const found=byId.get(record.id)||[];if(found.length)present++;if(found.length===1&&found[0].key===key&&canvasImportSame(record,found[0].record))matching++}
- return {total,matching,present}
-}
-async function canvasImportRecover(modal,attempt){
- if(!canvasImportVisible(modal)||!canvasImportAttemptCurrent(attempt)||!attempt.plan||!canvasImportReady(modal)||['saving','checking'].includes(attempt.status))return;
- const token={},runtime=canvasRuntime,navigation=canvasNoteNavigation;attempt.checkToken=token;attempt.checked=true;attempt.status='checking';attempt.error='';canvasImportPaint(modal);
- const current=()=>canvasImportVisible(modal)&&canvasImportAttemptCurrent(attempt)&&attempt.checkToken===token&&canvasRuntime===runtime&&canvasNoteNavigation===navigation;
- try{
-  const latest=await api('/api/state',{method:'GET',cache:'no-store'});if(!current()){if(canvasImportAttemptCurrent(attempt)&&attempt.checkToken===token)attempt.status='uncertain';return}
-  if(!canvasImportReady(modal))throw Error('画布正在变化，请稍后再次只读核实。');
-  if(!workspaceResponseCanAdvance(latest))throw Error('资料已再次变化，请重新读取核实。');
-  const presence=canvasImportPresence(attempt,latest.state);
-  // Install only this fresh GET; never install the attempted candidate here.
-  workspace.data=latest.state;workspace.revision=latest.revision;
-  if(presence.matching===presence.total)canvasImportPresent(attempt);
-  else if(presence.present){attempt.status='review';attempt.error=`发现 ${presence.present}/${presence.total} 项记录，部分缺失或内容不符。请核查画布。`}
-  else if(latest.revision===attempt.expectedRevision&&canvasImportSame(latest.state,attempt.base)){attempt.status=canvasImportDraftCollision(attempt.plan)?'review':'retry';attempt.error=attempt.status==='review'?'本批 ID 已被本地草稿占用。请核查草稿后结束此批核实。':''}
-  else if(latest.revision>attempt.expectedRevision){attempt.status='advanced';attempt.error=''}
-  else{attempt.status='review';attempt.error='云端版本与原计划不一致，请人工核查。'}
-  render()
- }catch(error){if(current()){attempt.status='uncertain';attempt.error=error.message||'核实失败，请稍后再次读取。'}}
- finally{if(canvasImportAttemptCurrent(attempt)&&attempt.checkToken===token){attempt.checkToken=null;if(attempt.status==='checking')attempt.status='uncertain';canvasImportPaintAttempt(attempt)}}
-}
-function canvasImportReconsider(...args){return canvasImportActions.canvasImportReconsider(...args)}
-function canvasImportReview(...args){return canvasImportActions.canvasImportReview(...args)}
-function canvasImportReset(...args){return canvasImportActions.canvasImportReset(...args)}
-function canvasImportLocate(...args){return canvasImportActions.canvasImportLocate(...args)}
 
 // Standalone Markdown remains in state.notes. Canvas records contain only its ID.
 const canvasNoteLinkAttempts=new Map();
@@ -1680,7 +1491,6 @@ function canvasSyncMemory(){
  const owner=session.user?.id||'';
  if(canvasMemoryOwner!==owner){canvasViews.clear();canvasDrafts.clear();canvasMemoryOwner=owner;canvasParent=route.view==='map'?canvasKnownFileScope(canvasFromHash(globalThis.location?.hash)):'';canvasViewParent='';canvasForward=[];canvasEditing='';canvasSelected='';canvasSelection=new Set();canvasConnect=null;canvasViewport={x:40,y:20,zoom:.9};canvasKeyFocus=false;canvasMinimapVisible=false;canvasInputFocus=null;canvasTouchSelect=false}
  if(canvasViewParent!==canvasParent){canvasViewParent=canvasParent;canvasViewport={...(canvasViews.get(canvasParent)||{x:40,y:20,zoom:.9})}}
- canvasImportSyncMemory();
  canvasGeometryRecover();
 }
 // Pending coordinates are an overlay, never restored into the canonical workspace until the server confirms them.
