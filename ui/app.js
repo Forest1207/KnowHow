@@ -1,3 +1,32 @@
+import {createBulletinSourcesController} from './features/bulletin/sources-controller.js';
+const bulletinSourcesController=createBulletinSourcesController({
+get TRASH(){return TRASH},
+get api(){return api},
+get autoBulletinBusy(){return autoBulletinBusy},set autoBulletinBusy(value){autoBulletinBusy=value},
+get autoBulletinConfig(){return autoBulletinConfig},
+get btn(){return btn},
+get clone(){return clone},
+get el(){return el},
+get link(){return link},
+get mutate(){return mutate},
+get notify(){return notify},
+get oaControl(){return oaControl},
+get queueImportedOriginals(){return queueImportedOriginals},
+get render(){return render},
+get route(){return route},
+get saveAutoBulletin(){return saveAutoBulletin},
+get selectedAttachment(){return selectedAttachment},set selectedAttachment(value){selectedAttachment=value},
+get session(){return session},
+get topJournalDays(){return topJournalDays},set topJournalDays(value){topJournalDays=value},
+get topJournalError(){return topJournalError},set topJournalError(value){topJournalError=value},
+get topJournalField(){return topJournalField},set topJournalField(value){topJournalField=value},
+get topJournalFields(){return topJournalFields},
+get topJournalLoading(){return topJournalLoading},set topJournalLoading(value){topJournalLoading=value},
+get topJournalResult(){return topJournalResult},set topJournalResult(value){topJournalResult=value},
+get uid(){return uid},
+get workspace(){return workspace},
+get workspaceResponseCanAdvance(){return workspaceResponseCanAdvance},
+});
 import {bulletinEditorial,bulletinTopicOf,bulletinJournalOf,bulletinDateCutoff,itemDisplayType,bulletinIsLiterature,bulletinItems} from './features/bulletin/model.mjs';
 
 import {createBulletinSettingsController} from './features/bulletin/settings-controller.js';
@@ -2629,61 +2658,11 @@ function subscriptions(container){featureViews.render('research','subscriptions'
 
 const topJournalFields={cns:'CNS',bioinformatics:'生物信息学','medical-ai':'医学人工智能','computer-science':'计算机科学'};
 let topJournalField='bioinformatics',topJournalDays=30,topJournalLoading=false,topJournalResult=null,topJournalError='';
-function topJournalCandidateMeta(item){return [item.journal,item.date,item.authors].filter(Boolean).join(' · ')}
-function topJournalItem(candidate,fieldLabel){return {id:uid(),title:candidate.title||'未命名文献',authors:String(candidate.authors||''),date:String(candidate.date||''),type:'journal-article',doi:String(candidate.doi||''),url:String(candidate.url||''),abstract:String(candidate.abstract||''),journal:String(candidate.journal||''),note:'',tags:fieldLabel?[fieldLabel]:[],collectionIds:route.collection!=='all'&&route.collection!==TRASH?[route.collection]:[],links:[],attachments:[],versions:[],provenance:{source:'top-journal',retrievedAt:new Date().toISOString()},ai:{status:'not_connected'}}}
-function importTopJournalCandidate(candidate){
- if(workspace.busy||session.expired||!workspace.data)return;
- const doi=String(candidate.doi||'').toLowerCase(),duplicate=workspace.data.items.find(item=>doi&&String(item.doi||'').toLowerCase()===doi);
- if(duplicate){route.selected=duplicate.id;selectedAttachment=null;render();notify('该文献已在资料库中');return}
- const fieldLabel=topJournalFields[topJournalField]||topJournalField,item=topJournalItem(candidate,fieldLabel);
- const next=clone(workspace.data);next.items.unshift(item);route.selected=item.id;selectedAttachment=null;void mutate(next,'已加入资料库').then(saved=>{if(saved)queueImportedOriginals([candidate])});
-}
-async function syncAutoBulletin({force=false}={}){
- if(!workspace.data||workspace.busy||session.expired||autoBulletinBusy)return false;
- const config=autoBulletinConfig();if(!config.enabled&&!force)return false;
- const today=new Date().toISOString().slice(0,10);if(!force&&config.lastRun===today)return false;
- autoBulletinBusy=true;let added=0;
- try{
-  const label=topJournalFields[config.field]||config.field;
-  const result=await api('/api/top-journals/latest',{method:'POST',body:JSON.stringify({field:config.field,days:config.days,rows:5})});
-  const next=clone(workspace.data),seen=new Set(next.items.map(item=>String(item.doi||'').toLowerCase()).filter(Boolean));let topAdded=0;
-  for(const candidate of (result.items||[]).slice(0,30)){const doi=String(candidate.doi||'').toLowerCase();if(!doi||seen.has(doi))continue;next.items.unshift(topJournalItem(candidate,label));seen.add(doi);topAdded++}
-  if(topAdded&&await mutate(next,`前沿简报自动更新 ${topAdded} 条`)){added+=topAdded;queueImportedOriginals(next.items.slice(0,topAdded))}
-  for(const source of (workspace.data.wechatTracking?.sources||config.feeds)){
-   if(!force&&source.lastAttempt?.slice(0,10)===today)continue;
-   const response=await api('/api/wechat/sync',{method:'POST',body:JSON.stringify({url:source.url})});
-   if(workspaceResponseCanAdvance(response)){workspace.data=response.state;workspace.revision=response.revision}
-  }
-  if(added)render();
-  config.lastRun=today;saveAutoBulletin();notify(added?`前沿简报自动更新 ${added} 条`:'前沿简报已是最新');return true;
- }catch(error){if(!force)notify('前沿简报自动更新失败：'+error.message,true);return false}finally{autoBulletinBusy=false}
-}
-function topJournalPanel(){
- const section=el('section','panel top-journal-panel');section.append(el('h2','','领域顶刊最新'));
- const toolbar=el('div','top-journal-toolbar'),field=el('select'),days=el('select'),refresh=btn('获取最新',()=>void loadTopJournals(),'primary');
- field.setAttribute('aria-label','领域');for(const [key,label] of Object.entries(topJournalFields))field.add(new Option(label,key));field.value=topJournalField;
- days.setAttribute('aria-label','时间范围');[7,30,90].forEach(value=>days.add(new Option(`最近 ${value} 天`,String(value))));days.value=String(topJournalDays);
- refresh.disabled=topJournalLoading;field.disabled=topJournalLoading;days.disabled=topJournalLoading;
- field.onchange=()=>{topJournalField=field.value;topJournalResult=null;topJournalError='';paint()};
- days.onchange=()=>{topJournalDays=Number(days.value);topJournalResult=null;topJournalError='';paint()};
- toolbar.append(field,days,refresh);section.append(toolbar);
- const status=el('p','hint top-journal-status'),list=el('div','top-journal-list');section.append(status,list);
- const paint=()=>{
-  refresh.disabled=topJournalLoading;field.disabled=topJournalLoading;days.disabled=topJournalLoading;list.replaceChildren();
-  if(topJournalLoading){status.textContent='正在获取领域顶刊最新文章…';return}
-  if(topJournalError){status.textContent=topJournalError;return}
-  if(!topJournalResult){status.textContent='选择领域和时间范围后获取最新文章';return}
-  status.textContent=`${topJournalResult.label||topJournalFields[topJournalField]} · ${topJournalResult.count||0} 条`+(topJournalResult.warnings?.length?` · ${topJournalResult.warnings.length} 个来源暂不可用`:'');
-  if(!topJournalResult.items?.length){list.append(el('p','hint','该时间范围内没有获取到文章'));return}
-  for(const candidate of topJournalResult.items){const card=el('article','top-journal-card');const title=el('strong','top-journal-title',candidate.title||'未命名');card.append(title,el('p','hint',topJournalCandidateMeta(candidate)));if(candidate.doi)card.append(link('DOI '+candidate.doi,candidate.url));const actions=el('div','top-journal-actions');const exists=workspace.data.items.some(item=>candidate.doi&&String(item.doi||'').toLowerCase()===String(candidate.doi).toLowerCase());actions.append(btn(exists?'已在资料库':'加入资料库',()=>exists?null:importTopJournalCandidate(candidate),exists?'text-btn':'outline'));actions.append(oaControl(candidate));card.append(actions);list.append(card)}
- };
- const loadTopJournals=async()=>{
-  if(topJournalLoading||workspace.busy||session.expired)return;topJournalLoading=true;topJournalError='';paint();
-  try{const result=await api('/api/top-journals/latest',{method:'POST',body:JSON.stringify({field:topJournalField,days:topJournalDays,rows:5})});if(session.expired)return;topJournalResult=result}
-  catch(error){topJournalError=error.message||'获取失败'}finally{topJournalLoading=false;paint()}
- };
- paint();return section
-}
+function topJournalCandidateMeta(...args){return bulletinSourcesController.topJournalCandidateMeta(...args)}
+function topJournalItem(...args){return bulletinSourcesController.topJournalItem(...args)}
+function importTopJournalCandidate(...args){return bulletinSourcesController.importTopJournalCandidate(...args)}
+function syncAutoBulletin(...args){return bulletinSourcesController.syncAutoBulletin(...args)}
+function topJournalPanel(...args){return bulletinSourcesController.topJournalPanel(...args)}
 async function wechatAction(action,input){
  const owner=session.user?.id,epoch=session.epoch;
  try{
