@@ -1,38 +1,5 @@
-/* Workspace styles.
-   Design tokens live in :root below; change colors, type sizes, radii and shadows there.
-   Sections follow the page: base, layout, library, composer, dialogs, settings, then one section per view. */
-
-@font-face {
-  font-family: Inter;
-  src: url('/fonts/inter-regular.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: Inter;
-  src: url('/fonts/inter-medium.woff2') format('woff2');
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: Inter;
-  src: url('/fonts/inter-semibold.woff2') format('woff2');
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: Inter;
-  src: url('/fonts/inter-bold.woff2') format('woff2');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
+/* Shared workbench and authentication design tokens. */
+@import "./fonts.css";
 
 :root {
   /* Color */
@@ -129,4 +96,33 @@
   --win-border: rgb(255 255 255 / .18);
   --win-ring: inset 0 1px 0 rgb(255 255 255 / .08);
   --win-shadow: 0 24px 80px rgb(0 0 0 / .55), 0 4px 16px rgb(0 0 0 / .2);
+}
+
+/* Follow the OS before theme initialization; explicit light always wins. */
+@media (prefers-color-scheme: dark) {
+:root:not([data-theme]) {
+  color-scheme: dark;
+  --bg: #212121;
+  --side: #171717;
+  --soft: #2f2f2f;
+  --ink: #ececec;
+  --muted: #c9c9c9;
+  --line: #424242;
+  --selected: #303030;
+  --button: #ececec;
+  --button-text: #171717;
+  --danger: #ffb4ab;
+  --danger-border: #ffb4ab;
+  --accent: #8abfff;
+  --accent-soft: #24354b;
+  --success: #8ad4a6;
+  --warning: #f0cc78;
+  --win-backdrop: rgb(0 0 0 / .5);
+  --win-bg: #262626;
+  --win-glass: rgb(38 38 38 / .95);
+  --win-titlebar: linear-gradient(#ffffff0d, #00000012);
+  --win-border: rgb(255 255 255 / .18);
+  --win-ring: inset 0 1px 0 rgb(255 255 255 / .08);
+  --win-shadow: 0 24px 80px rgb(0 0 0 / .55), 0 4px 16px rgb(0 0 0 / .2);
+}
 }

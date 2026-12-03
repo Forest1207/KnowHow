@@ -50,16 +50,17 @@ await writeFile('public/canvas-shapes.mjs',shapes);
 await writeFile('public/'+geometryAsset,geometry);
 await writeFile('public/canvas-geometry.mjs',geometry);
 await build({entryPoints:['ui/style.css'],outfile:'public/style.css',bundle:true,minify:true,external:['/fonts/*']});
+await build({entryPoints:['ui/login.css'],outfile:'public/login.css',bundle:true,minify:true,external:['/fonts/*']});
 const template=await readFile(source+'index.html','utf8');
 if(!template.includes('<script type="module" src="main.js"></script>'))throw new Error('Missing main.js template reference');
-const version=async file=>'?v='+createHash('sha256').update(await readFile(file==='style.css'?'public/style.css':source+file)).digest('hex').slice(0,8);
+const version=async file=>'?v='+createHash('sha256').update(await readFile(['style.css','login.css'].includes(file)?'public/'+file:source+file)).digest('hex').slice(0,8);
 let html=template.replace('<script type="module" src="main.js"></script>','<script type="module" src="'+appAsset+'"></script>');
 for(const file of ['style.css','attachment-reader.css','appearance.css']){const suffix=await version(file);if(!html.includes('href="'+file+'"'))throw new Error('Missing '+file+' template reference');html=html.replace('href="'+file+'"','href="'+file+suffix+'"')}
 let loginHtml=await readFile(source+'login.html','utf8');
 loginHtml=loginHtml.replace(/href="(\/?login\.css)"/,'href="$1'+await version('login.css')+'"');
 await writeFile('lib/ui.ts','export const html = '+JSON.stringify(html)+';\n');
 await writeFile('lib/login-ui.ts','export const loginHtml = '+JSON.stringify(loginHtml)+';\n');
-for(const file of ['appearance.js','appearance.css','login.js','login.css']) await copyFile(source+file,'public/'+file);
+for(const file of ['appearance.js','appearance.css','login.js']) await copyFile(source+file,'public/'+file);
 
 await writeFile('public/attachment-preview.mjs',readerPreview);
 await writeFile('public/'+quoteAsset,quoteSource);
