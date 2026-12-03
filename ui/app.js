@@ -1,4 +1,52 @@
-
+import {createDiscoveryView} from './features/discovery/view.js';
+const discoveryView=createDiscoveryView({
+get session(){return session},
+get $(){return $},
+get api(){return api},
+get append(){return append},
+get btn(){return btn},
+get candidateDetailDialog(){return candidateDetailDialog},set candidateDetailDialog(value){candidateDetailDialog=value},
+get confirmCandidateType(){return confirmCandidateType},
+get discoveryData(){return discoveryData},set discoveryData(value){discoveryData=value},
+get discoveryFrom(){return discoveryFrom},set discoveryFrom(value){discoveryFrom=value},
+get discoveryJournal(){return discoveryJournal},set discoveryJournal(value){discoveryJournal=value},
+get discoveryLoad(){return discoveryLoad},set discoveryLoad(value){discoveryLoad=value},
+get discoveryQuery(){return discoveryQuery},set discoveryQuery(value){discoveryQuery=value},
+get discoverySelection(){return discoverySelection},set discoverySelection(value){discoverySelection=value},
+get discoverySource(){return discoverySource},set discoverySource(value){discoverySource=value},
+get discoveryType(){return discoveryType},set discoveryType(value){discoveryType=value},
+get discoveryUntil(){return discoveryUntil},set discoveryUntil(value){discoveryUntil=value},
+get dismissDiscovery(){return dismissDiscovery},
+get doiKey(){return doiKey},
+get el(){return el},
+get enrichDiscovery(){return enrichDiscovery},
+get evidenceSearchTerms(){return evidenceSearchTerms},
+get hiddenSearchTerms(){return hiddenSearchTerms},
+get hitEl(){return hitEl},
+get importDiscovery(){return importDiscovery},
+get link(){return link},
+get notify(){return notify},
+get oneSearchPhrase(){return oneSearchPhrase},
+get searchHitSnippet(){return searchHitSnippet},
+get setReviewDisabled(){return setReviewDisabled},
+get workspace(){return workspace},
+});
+import {createDiscoveryActions} from './features/discovery/actions.js';
+const discoveryActions=createDiscoveryActions({
+get session(){return session},get route(){return route},get promptDialog(){return promptDialog},get workspaceResponseCanAdvance(){return workspaceResponseCanAdvance},
+get api(){return api},
+get candidateDetailDialog(){return candidateDetailDialog},set candidateDetailDialog(value){candidateDetailDialog=value},
+get candidateImportable(){return candidateImportable},
+get discoveryData(){return discoveryData},set discoveryData(value){discoveryData=value},
+get discoveryMatches(){return discoveryMatches},
+get discoverySelection(){return discoverySelection},set discoverySelection(value){discoverySelection=value},
+get loadDiscovery(){return loadDiscovery},
+get lock(){return lock},
+get notify(){return notify},
+get queueImportedOriginals(){return queueImportedOriginals},
+get render(){return render},
+get workspace(){return workspace},
+});
 
 import {createWechatActions} from './features/wechat/actions.js';
 const wechatActions=createWechatActions({
@@ -2818,34 +2866,21 @@ function initAccountLinking(...args){return accountController.initAccountLinking
 initAccountLinking();
 
 let discoveryData=null,discoverySelection=new Set(),discoveryQuery='',discoverySource='',discoveryType='',discoveryJournal='',discoveryFrom='',discoveryUntil='',discoveryLoad=0;
-function selectDiscoverySource(id){discoverySource=id;discoverySelection.clear();discoveryQuery='';discoveryType='';discoveryJournal='';discoveryFrom='';discoveryUntil=''}
-function discoveryDuplicate(candidate){return Boolean(candidate.doi&&workspace.data.items.some(item=>doiKey(item.doi)===doiKey(candidate.doi)))}
-function candidateImportable(candidate){const policy=candidate.typePolicy;return !discoveryDuplicate(candidate)&&(policy!=='article_review'||(candidate.typeConfirmation?.source==='user'&&['article','review'].includes(candidate.typeConfirmation.type)))}
-function discoveryHighlightTerms(candidate){const sub=workspace.data?.subscriptions.find(x=>x.id===candidate.subscriptionId);return discoveryQuery.trim()?oneSearchPhrase(discoveryQuery):evidenceSearchTerms(sub?.query)}
-function discoveryMatches(candidate){return (!discoverySource||candidate.subscriptionId===discoverySource)&&(!discoveryType||candidate.type===discoveryType)&&(!discoveryJournal||candidate.journal===discoveryJournal)&&(!discoveryFrom||(candidate.date&&candidate.date>=discoveryFrom))&&(!discoveryUntil||(candidate.date&&candidate.date<=discoveryUntil))&&(!discoveryQuery||[candidate.title,candidate.authors,candidate.abstract,candidate.doi,candidate.journal].join(' ').toLowerCase().includes(discoveryQuery.toLowerCase()))}
+function selectDiscoverySource(...args){return discoveryView.selectDiscoverySource(...args)}
+function discoveryDuplicate(...args){return discoveryView.discoveryDuplicate(...args)}
+function candidateImportable(...args){return discoveryView.candidateImportable(...args)}
+function discoveryHighlightTerms(...args){return discoveryView.discoveryHighlightTerms(...args)}
+function discoveryMatches(...args){return discoveryView.discoveryMatches(...args)}
 function setReviewDisabled(button,disabled){button.dataset.uiDisabled=String(disabled);button.disabled=workspace.busy||disabled}
-function mountDiscovery(parent){const panel=el('section','panel discovery-panel');panel.id='discoveryPanel';panel.setAttribute('aria-label','检索结果待审核');parent.append(panel);panel.append(el('h2','','待审核'),el('p','','正在读取候选文献…'));loadDiscovery(panel)}
-async function loadDiscovery(panel=$('#discoveryPanel')){if(!panel)return;const request=++discoveryLoad;discoverySelection.clear();try{const data=await api('/api/discovery',{cache:'no-store'});if(request!==discoveryLoad||panel!==$('#discoveryPanel'))return;if(!Array.isArray(data.candidates)||data.revision===undefined)throw Error('待审核数据不完整，请重试');discoveryData=data;renderDiscovery(panel)}catch(error){if(request!==discoveryLoad||panel!==$('#discoveryPanel'))return;panel.replaceChildren(el('h2','','待审核'),el('p','','读取失败'),btn('重试',()=>loadDiscovery(panel)));notify(error.message,true)}}
-function renderDiscovery(panel=$('#discoveryPanel')){
- if(!panel||!discoveryData)return;panel.replaceChildren();const candidates=discoveryData.candidates,header=el('div','review-heading');append(header,el('h2','','待审核'),btn('刷新',()=>loadDiscovery(panel),'text-btn'));panel.append(header);
- const filters=el('div','toolbar review-filters'),search=el('input');search.type='search';search.placeholder='标题、作者、摘要或 DOI';search.setAttribute('aria-label','筛选待审核文献');search.value=discoveryQuery;
- const source=el('select');source.setAttribute('aria-label','筛选检索配置');source.add(new Option('全部检索配置',''));for(const sub of workspace.data.subscriptions)source.add(new Option(sub.name,sub.id));source.value=discoverySource;
- const type=el('select');type.setAttribute('aria-label','筛选文献类型');type.add(new Option('全部类型',''));[...new Set(candidates.map(c=>c.type).filter(Boolean))].sort().forEach(value=>type.add(new Option(value,value)));type.value=discoveryType;
- const journal=el('select');journal.setAttribute('aria-label','筛选期刊');journal.add(new Option('全部期刊',''));[...new Set(candidates.map(c=>c.journal).filter(Boolean))].sort().forEach(value=>journal.add(new Option(value,value)));journal.value=discoveryJournal;
- const from=el('input'),until=el('input');from.type=until.type='date';from.setAttribute('aria-label','筛选起始日期');until.setAttribute('aria-label','筛选结束日期');from.value=discoveryFrom;until.value=discoveryUntil;
- const results=el('div','review-results'),actions=el('div','review-actions'),count=el('span'),importButton=btn('导入所选',()=>importDiscovery(),'primary');importButton.id='importDiscovery';const dismissButton=btn('移除所选候选',dismissDiscovery,'outline');dismissButton.id='dismissDiscovery';const enrichButton=btn('核实所选',enrichDiscovery);enrichButton.id='enrichDiscovery';enrichButton.title='一次最多核实 5 条';
- const updateSelection=()=>{const needsType=candidates.some(c=>discoverySelection.has(c.id)&&!candidateImportable(c));count.textContent=`已选 ${discoverySelection.size} 条${needsType?' · 请在详情中确认文献类型':''}`;setReviewDisabled(importButton,!discoverySelection.size||candidates.some(c=>discoverySelection.has(c.id)&&!candidateImportable(c)));setReviewDisabled(dismissButton,!discoverySelection.size);setReviewDisabled(enrichButton,!discoverySelection.size||discoverySelection.size>5)};
- function draw(){results.replaceChildren();const visible=candidates.filter(discoveryMatches);results.append(el('p','',`${visible.length} 条候选文献`));if(!visible.length)results.append(el('p','','暂无匹配结果'));visible.forEach(candidate=>{const terms=discoveryHighlightTerms(candidate);const row=el('article','review-candidate'),heading=el('label','review-choice'),check=el('input');check.type='checkbox';check.checked=discoverySelection.has(candidate.id);check.disabled=discoveryDuplicate(candidate);check.setAttribute('aria-label','选择 '+candidate.title);check.onchange=()=>{if(check.checked){if(discoverySelection.size>=100){check.checked=false;notify('一次最多导入 100 条，请分批审核',true);return}discoverySelection.add(candidate.id)}else discoverySelection.delete(candidate.id);updateSelection()};append(heading,check,hitEl('strong','',candidate.title,terms));row.append(heading,hitEl('p','review-metadata',[candidate.journal||'期刊未提供',candidate.date||'日期未提供',candidate.type||'类型未提供'].join(' · '),terms),hitEl('p','review-authors',candidate.authors||'作者未提供',terms));const remaining=hiddenSearchTerms(terms,candidate.title,candidate.authors,candidate.journal),hit=searchHitSnippet(remaining,candidate.title,candidate.abstract,candidate.doi);if(hit)row.append(hitEl('p','search-hit-context',hit,remaining));const foot=el('div','review-card-footer');append(foot,discoveryDuplicate(candidate)?el('span','pill','已在资料库'):null,btn('查看',()=>openCandidateDetail(candidate),'text-btn'));row.append(foot);results.append(row)});updateSelection()}
- const change=(node,apply,event='onchange')=>{node[event]=()=>{apply(node.value);discoverySelection.clear();draw()}};change(search,value=>discoveryQuery=value,'oninput');change(source,value=>discoverySource=value);change(type,value=>discoveryType=value);change(journal,value=>discoveryJournal=value);change(from,value=>discoveryFrom=value);change(until,value=>discoveryUntil=value);append(filters,search,source,journal,type,from,until);append(actions,count,enrichButton,dismissButton,importButton);append(panel,filters,actions,results);draw();
-}
+function mountDiscovery(...args){return discoveryView.mountDiscovery(...args)}
+function loadDiscovery(...args){return discoveryView.loadDiscovery(...args)}
+function renderDiscovery(...args){return discoveryView.renderDiscovery(...args)}
 let candidateDetailDialog=null;
-function openCandidateDetail(candidate){
- if(candidateDetailDialog)candidateDetailDialog.remove();const dialog=el('dialog','candidate-detail-dialog');candidateDetailDialog=dialog;dialog.id='candidateDetail';dialog.setAttribute('aria-label','文献详情');const head=el('div','modal-head');append(head,el('h2','','文献详情'),btn('×',()=>dialog.close(),'icon-button'));const terms=discoveryHighlightTerms(candidate);dialog.append(head,hitEl('h2','candidate-title',candidate.title,terms));const block=(title,text)=>{dialog.append(el('h3','',title),hitEl('p','',text||'未提供',terms))};block('作者',candidate.authors);block('期刊与日期',[candidate.journal,candidate.date,candidate.type].filter(Boolean).join(' · '));block('摘要',candidate.abstract);const typeActions=el('div','panel-actions');typeActions.hidden=candidate.typePolicy!=='article_review'||candidate.typeConfirmation?.source==='user';append(typeActions,btn('依据原文确认为研究论文',()=>confirmCandidateType(candidate,'article')),btn('依据原文确认为综述',()=>confirmCandidateType(candidate,'review')));dialog.append(typeActions);if(candidate.doi)dialog.append(link('原文 ↗','https://doi.org/'+candidate.doi));else if(candidate.url)dialog.append(link('原文 ↗',candidate.url));document.body.append(dialog);dialog.showModal();
-}
-async function confirmCandidateType(candidate,type){if(workspace.busy||!discoveryData)return;const name=type==='review'?'综述':'研究论文',warning=['excluded','conflict'].includes(candidate.evidence?.status)?'索引记录存在排除或冲突信息。':'';if(!confirm(`${warning}确认「${candidate.title}」属于${name}？`))return;lock(true);try{const result=await api('/api/discovery/confirm-type',{method:'POST',body:JSON.stringify({revision:discoveryData.revision,candidateIds:[candidate.id],type,confirmed:true})});if(!result.state||result.revision===undefined)throw Error('确认响应不完整，请刷新核实');workspace.data=result.state;workspace.revision=result.revision;candidateDetailDialog?.close();discoverySelection.clear();render();notify('已记录人工确认')}catch(error){notify(error.message,true);await loadDiscovery()}finally{lock(false)}}
-async function enrichDiscovery(){if(workspace.busy||!discoveryData)return;const candidateIds=discoveryData.candidates.filter(c=>discoverySelection.has(c.id)&&discoveryMatches(c)).map(c=>c.id);if(!candidateIds.length)return;if(candidateIds.length>5){notify('一次最多核实 5 条',true);return}lock(true);try{const result=await api('/api/discovery/enrich',{method:'POST',body:JSON.stringify({revision:discoveryData.revision,candidateIds})});if(!result.state||result.revision===undefined)throw Error('核实响应不完整，请刷新核实');workspace.data=result.state;workspace.revision=result.revision;discoverySelection.clear();render();notify('核实记录已更新')}catch(error){notify(error.message,true);await loadDiscovery()}finally{lock(false)}}
-async function importDiscovery(){if(workspace.busy||!discoveryData||!discoverySelection.size)return;const chosen=discoveryData.candidates.filter(c=>discoverySelection.has(c.id)&&discoveryMatches(c));if(chosen.some(c=>!candidateImportable(c))){notify('请先依据原文确认所选文献类型',true);return}const candidateIds=chosen.map(c=>c.id);if(!candidateIds.length)return;const previewRevision=discoveryData.revision;lock(true);try{const result=await api('/api/discovery/import',{method:'POST',body:JSON.stringify({revision:previewRevision,candidateIds})});if(!result.state||result.revision===undefined)throw Error('导入响应不完整，请刷新核实');workspace.data=result.state;workspace.revision=result.revision;queueImportedOriginals(chosen);discoverySelection.clear();render();notify(`已导入 ${result.result?.added??candidateIds.length} 条所选文献${result.result?.skipped?'，跳过 '+result.result.skipped+' 条重复记录':''}`)}catch(error){notify(error.message,true);await loadDiscovery()}finally{lock(false)}}
-async function dismissDiscovery(){if(workspace.busy||!discoveryData||!discoverySelection.size)return;const candidateIds=discoveryData.candidates.filter(c=>discoverySelection.has(c.id)&&discoveryMatches(c)).map(c=>c.id);if(!candidateIds.length||!confirm(`确认从待审核中永久移除这 ${candidateIds.length} 条候选文献？`))return;const previewRevision=discoveryData.revision;lock(true);try{const result=await api('/api/discovery/dismiss',{method:'POST',body:JSON.stringify({revision:previewRevision,candidateIds})});if(!result.state||result.revision===undefined)throw Error('移除响应不完整，请刷新核实');workspace.data=result.state;workspace.revision=result.revision;discoverySelection.clear();render();notify(`已移除 ${result.result?.dismissed??candidateIds.length} 条候选文献`)}catch(error){notify(error.message,true);await loadDiscovery()}finally{lock(false)}}
+function openCandidateDetail(...args){return discoveryView.openCandidateDetail(...args)}
+function confirmCandidateType(...args){return discoveryActions.confirmCandidateType(...args)}
+function enrichDiscovery(...args){return discoveryActions.enrichDiscovery(...args)}
+function importDiscovery(...args){return discoveryActions.importDiscovery(...args)}
+function dismissDiscovery(...args){return discoveryActions.dismissDiscovery(...args)}
 
 window.addEventListener?.('beforeunload',e=>{if(noteState.noteDraft?.dirty||noteState.noteDraft?.error){e.preventDefault();e.returnValue=''}});
 window.addEventListener?.('pagehide',()=>{canvasDispose?.();clearAccountLinkPasswords();clearWebReader();closeMacFilePicker()});
