@@ -9,8 +9,8 @@ await test('built workbench boots and lazy routes render with fixture API',async
  for(const name of ['window','document','location','localStorage','sessionStorage','HTMLElement','HTMLDialogElement','Event','CustomEvent','KeyboardEvent','MouseEvent','Option','File','DOMParser','MutationObserver','ResizeObserver'])Object.defineProperty(globalThis,name,{value:name==='window'?window:window[name],configurable:true,writable:true});
  // Happy DOM lacks the browser Option convenience constructor.
  globalThis.Option=function(text='',value=''){const option=document.createElement('option');option.text=text;option.value=value;return option};
- globalThis.requestAnimationFrame=window.requestAnimationFrame.bind(window);globalThis.cancelAnimationFrame=window.cancelAnimationFrame.bind(window);
- const state=emptyState();state.notes=[{id:'fixture-note',body:'# 测试笔记\n\n保存的正文',createdAt:'2026-01-01',updatedAt:'2026-01-01'}];state.autoBulletin={enabled:false};const errors=[];window.addEventListener('error',event=>errors.push(event.message));
+ globalThis.matchMedia=window.matchMedia.bind(window);globalThis.requestAnimationFrame=window.requestAnimationFrame.bind(window);globalThis.cancelAnimationFrame=window.cancelAnimationFrame.bind(window);
+ const state=emptyState();state.items=[{id:'fixture-paper',title:'测试文献',type:'journal-article',authors:'Test Author',date:'2026',doi:'',url:'',abstract:'测试摘要',note:'',tags:[],collectionIds:[],links:[],attachments:[],versions:[],provenance:{source:'manual'},ai:{status:'not_connected'}}];state.notes=[{id:'fixture-note',body:'# 测试笔记\n\n保存的正文',createdAt:'2026-01-01',updatedAt:'2026-01-01'}];state.autoBulletin={enabled:false};const errors=[];window.addEventListener('error',event=>errors.push(event.message));
  globalThis.fetch=async path=>{
   const url=String(path);let body;
   if(url==='/api/session')body={user:{id:'fixture-user',displayName:'Test',email:'test@example.test',role:'member'}};
@@ -27,7 +27,7 @@ await test('built workbench boots and lazy routes render with fixture API',async
   const entry=(await readdir('public/workbench')).find(name=>/^app-.*\.js$/.test(name));assert.ok(entry);
   await import(pathToFileURL(process.cwd()+'/public/workbench/'+entry));
   const settle=()=>new Promise(resolve=>setTimeout(resolve,180));await settle();
-  assert.equal(document.querySelector('#cloudBadge').textContent,'已连接');assert.ok(document.querySelector('.library-toolbar'));
+  assert.equal(document.querySelector('#cloudBadge').textContent,'已连接');assert.ok(document.querySelector('.library-toolbar'));document.querySelector('#libraryRow-0').click();await settle();assert.equal(document.querySelector('#libraryField-title')?.value,'测试文献');assert.equal(document.querySelector('#libraryField-abstract')?.value,'测试摘要');
   for(const route of ['notes','topics','subscriptions','web','library']){
    window.location.hash='#'+route;window.dispatchEvent(new window.HashChangeEvent('hashchange'));await settle();
    if(route==='notes'){assert.equal(document.querySelector('#notePage h1')?.textContent,'测试笔记');document.querySelector('[aria-label="源代码模式"]').click();await settle();assert.equal(document.querySelector('.note-source')?.value,state.notes[0].body);document.querySelector('[aria-label="返回实时预览"]').click();await settle();assert.equal(document.querySelector('#notePage h1')?.textContent,'测试笔记');assert.ok(document.querySelector('#noteStatus [role="status"]'));}

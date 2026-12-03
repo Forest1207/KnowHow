@@ -5,7 +5,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {Window} from 'happy-dom';
 const temp=await mkdtemp(new URL('../../.frontend-test-',import.meta.url).pathname);
-await build({entryPoints:['ui/core/store.ts','ui/core/feature-loader.ts','ui/components/ModeNavigation.tsx','ui/components/PromptDialog.tsx','ui/features/settings/AccountPanels.tsx','ui/features/settings/ProviderForm.tsx','ui/features/settings/TemplatePanel.tsx'],outdir:temp,bundle:true,splitting:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
+await build({entryPoints:['ui/core/store.ts','ui/core/feature-loader.ts','ui/components/ModeNavigation.tsx','ui/components/PromptDialog.tsx','ui/features/settings/AccountPanels.tsx','ui/features/settings/ProviderForm.tsx','ui/features/settings/TemplatePanel.tsx','ui/features/research/HistoryPanel.tsx'],outdir:temp,bundle:true,splitting:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
 const store=await import(pathToFileURL(temp+'/core/store.js'));
 const {createFeatureLoader}=await import(pathToFileURL(temp+'/core/feature-loader.js'));
 const window=new Window({url:'https://knowhow.test'});
@@ -52,5 +52,9 @@ await test('provider form mounts once and preserves native input state',async()=
 });
 await test('template panel renders fixed rules as text and updates loading state',async()=>{
  const {mountTemplatePanel}=await import(pathToFileURL(temp+'/features/settings/TemplatePanel.js'));const host=document.createElement('section');document.body.appendChild(host);let viewed=false;const props={title:'提示词',loading:true,available:true,rules:{system:'<script>untrusted</script>',schema:'schema',transport:'transport',dataScope:'scope'},onView:()=>{viewed=true},onReload:()=>{}};mountTemplatePanel(host,props);await tick();assert.ok(host.querySelector('[role=status]'));mountTemplatePanel(host,{...props,loading:false});await tick();assert.equal(host.querySelector('script'),null);assert.ok(host.querySelector('pre').textContent.includes('<script>'));host.querySelector('button').click();assert.equal(viewed,true);host.remove();
+});
+await test('research history updates retain search focus and row identity',async()=>{
+ const {mountHistoryPanel}=await import(pathToFileURL(temp+'/features/research/HistoryPanel.js'));const host=document.createElement('section');document.body.appendChild(host);let opened='';const props={rows:[{id:'chat-1',title:'Research'}],selectedId:'chat-1',query:'retained query',project:'',topics:[],navigationBlocked:false,loading:false,pending:false,hasMore:false,icon:'',onNew(){},onRefresh(){},onQuery(){},onProject(){},onOpen:id=>{opened=id},onHit(){},onMore(){}};
+ mountHistoryPanel(host,props);await tick();const input=host.querySelector('input'),row=host.querySelector('.research-history-item');input.focus();input.setSelectionRange(2,5);mountHistoryPanel(host,{...props,rows:[...props.rows,{id:'chat-2',title:'New result'}]});await tick();assert.equal(host.querySelector('input'),input);assert.equal(document.activeElement,input);assert.equal(input.selectionStart,2);assert.equal(host.querySelector('.research-history-item'),row);row.click();assert.equal(opened,'chat-1');host.remove();
 });
 }finally{await window.happyDOM.close();await rm(temp,{recursive:true,force:true})}

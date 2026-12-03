@@ -1,5 +1,9 @@
+import {mountHistoryPanel} from './HistoryPanel.tsx';
+import {researchSourceText} from './citation-model.mjs';
+import {createCitationView} from './citations.js';
 // Feature lifecycle and shared state are supplied explicitly by the workbench.
 export function createFeature(host){
+const {researchOpenCitation,researchAnswerBody,researchCitation}=createCitationView(host);
 function researchProcessState(value,live=false){
  if(['complete','completed','ok','success','empty'].includes(value))return 'done';
  if(['error','failed','fail','unavailable'].includes(value))return 'failed';
@@ -204,75 +208,25 @@ async function researchSelectBranch(leafId){if(host.researchPending||!host.resea
 async function researchReviseTurn(turn,edit){if(host.researchPending)return;const conversationId=host.researchConversation?.id,epoch=host.researchEpoch;const text=edit?await host.promptDialog({title:'编辑问题',value:turn.question,confirmLabel:'重新生成'}):turn.question;if(!text?.trim()||host.researchEpoch!==epoch||host.researchConversation?.id!==conversationId)return;try{const parent=host.researchConversation.branches?.find(b=>b.id===turn.id)?.parentId||null;await researchSelectBranch(parent);host.researchQuestion=text;host.researchRetry=null;host.researchRefresh();await aiResearchSearch()}catch(e){host.notify(e.message,true)}}
 function researchBranchActions(turn){const row=host.el('div','research-turn-actions');const siblings=(host.researchConversation?.branches||[]).filter(b=>b.parentId===(host.researchConversation.branches.find(x=>x.id===turn.id)?.parentId||null));if(siblings.length>1){const select=host.el('select');select.setAttribute('aria-label','回答分支');siblings.forEach((b,i)=>select.add(new Option((i+1)+' / '+siblings.length+' · '+b.question.slice(0,25),b.id)));select.value=turn.id;select.disabled=host.researchPending;select.onchange=()=>{let id=select.value;const seen=new Set();while(!seen.has(id)){seen.add(id);const child=host.researchConversation.branches.filter(b=>b.parentId===id).at(-1);if(!child)break;id=child.id}void researchSelectBranch(id).catch(e=>host.notify(e.message,true))};row.append(select)}for(const [label,edit] of [['编辑问题',true],[turn.status==='error'?'重试':'重新生成',false]]){const b=host.btn(label,()=>void researchReviseTurn(turn,edit),'text-btn');b.disabled=host.researchPending;row.append(b)}return row}
 async function researchHistorySearch(append=false){const epoch=host.researchEpoch,owner=host.session.user?.id,query=host.researchHistoryQuery,project=host.researchHistoryProject;const result=await host.api('/api/research/conversations?q='+encodeURIComponent(query)+'&project='+encodeURIComponent(project)+'&offset='+(append?host.researchHistoryNext||0:0));if(!researchCurrent(epoch,owner)||query!==host.researchHistoryQuery||project!==host.researchHistoryProject)return;host.researchHistory=append?[...host.researchHistory,...result.conversations]:result.conversations;host.researchHistoryNext=result.nextOffset;const focused=document.activeElement?.id==='researchHistoryQuery',caret=document.activeElement?.selectionStart;renderResearchSidebar();if(focused){const input=host.$('#researchHistoryQuery');input?.focus();if(typeof caret==='number')input?.setSelectionRange(caret,caret)}}
-function researchHistoryControls(panel){const wrap=host.el('div','research-history-search'),search=host.el('input');search.id='researchHistoryQuery';search.type='search';search.placeholder='搜索全部对话';search.setAttribute('aria-label','搜索全部对话');search.value=host.researchHistoryQuery;search.oninput=()=>{host.researchHistoryQuery=search.value;clearTimeout(host.researchSearchTimer);host.researchSearchTimer=setTimeout(()=>void researchHistorySearch().catch(e=>host.notify(e.message,true)),300)};const select=host.el('select');select.setAttribute('aria-label','按研究项目筛选对话');select.add(new Option('全部项目',''));for(const topic of host.workspace.data.topics)select.add(new Option(topic.title,topic.id));select.value=host.researchHistoryProject;select.onchange=()=>{host.researchHistoryProject=select.value;void researchHistorySearch().catch(e=>host.notify(e.message,true))};wrap.append(search,select);panel.append(wrap)}
+
 function researchConversationMenu(){const menu=host.el('details','research-conversation-menu');menu.append(host.el('summary','','更多'));menu.append(host.btn('重命名',async()=>{const conversation=host.researchConversation,epoch=host.researchEpoch;const title=await host.promptDialog({title:'对话名称',value:host.researchConversation.title,confirmLabel:'保存'});if(!title||host.researchEpoch!==epoch||host.researchConversation?.id!==conversation.id)return;try{const result=await host.api('/api/research/conversations/'+host.researchConversation.id,{method:'PATCH',body:JSON.stringify({title,revision:host.researchConversation.revision})});host.researchConversation=result.conversation;host.researchRefresh()}catch(e){host.notify(e.message,true)}},'text-btn'));for(const [format,label] of [['markdown','导出当前分支 Markdown'],['json','导出完整会话 JSON']]){const a=host.el('a','text-btn',label);a.href='/api/research/conversations/'+host.researchConversation.id+'/export?format='+format;a.download='conversation.'+(format==='json'?'json':'md');menu.append(a)}menu.append(host.btn('删除对话',async()=>{const conversationId=host.researchConversation.id,epoch=host.researchEpoch;if(!await host.promptDialog({title:'删除对话',message:'删除这段对话及其专属附件？已保存的项目证据会保留。',confirmLabel:'删除',destructive:true})||host.researchEpoch!==epoch||host.researchConversation?.id!==conversationId)return;const id=conversationId;try{await host.api('/api/research/conversations/'+id,{method:'DELETE'});host.newResearchConversation();host.researchHistory=host.researchHistory.filter(c=>c.id!==id);host.researchRefresh()}catch(e){host.notify(e.message,true)}},'text-btn'));return menu}
 function subscriptions(p){renderResearch(p)}
 function researchField(parent,label,tag,value,id){const wrapper=host.el('label','research-field',label),input=host.el(tag);input.value=value??'';input.id=id;input.setAttribute('aria-label',label);wrapper.append(input);parent.append(wrapper);return input}
 function researchBubble(text,file=''){const row=host.el('div','research-user');if(file)row.append(host.el('div','research-file research-file-sent',file));row.append(host.el('div','research-bubble',text));return row}
 function renderResearchSidebar(){
- let panel=host.$('#researchHistoryPanel');if(!panel){panel=host.el('section','research-history-panel');panel.id='researchHistoryPanel';panel.setAttribute('aria-label','对话记录');host.$('.sidebar-scroll')?.prepend(panel)}panel.replaceChildren();
- const fresh=host.iconRow(host.icons.notes,'新对话',host.newResearchConversation,'research-new-chat');fresh.disabled=host.researchNavigationBlocked();panel.append(fresh);researchHistoryControls(panel);
- const head=host.el('div','research-history-head');head.append(host.el('span','','最近对话'));const refresh=host.btn('↻',()=>void loadResearchHistory(false),'icon-button');refresh.setAttribute('aria-label','刷新对话记录');refresh.disabled=host.researchPending||host.researchLoading;head.append(refresh);panel.append(head);
- const list=host.el('div','research-history-list');list.setAttribute('role','list');const rows=host.researchHistory.slice();if(host.researchConversation?.id&&!rows.some(c=>c.id===host.researchConversation.id))rows.unshift(host.researchConversation);
- for(const c of rows){const row=host.el('div','research-history-row');row.setAttribute('role','listitem');const open=host.btn(c.title||'新对话',()=>void restoreResearchConversation(c.id),'research-history-item'+(c.id===host.researchConversation?.id?' active':''));open.title=c.title||'新对话';open.setAttribute('aria-current',c.id===host.researchConversation?.id?'page':'false');open.disabled=host.researchNavigationBlocked();row.append(open);list.append(row)}
- if(!rows.length)list.append(host.el('p','research-history-empty',host.researchLoading?'正在读取…':'还没有对话'));panel.append(list);for(const row of host.researchHistory)for(const hit of row.hits||[]){list.append(host.btn(hit.snippet,async()=>{await restoreResearchConversation(row.id);await researchSelectBranch(hit.id)},'research-history-hit'))}if(host.researchHistoryNext!==null)panel.append(host.btn('更多对话',()=>void researchHistorySearch(true),'text-btn'));
+ let panel=host.$('#researchHistoryPanel');if(!panel){panel=host.el('section','research-history-panel');panel.id='researchHistoryPanel';panel.setAttribute('aria-label','对话记录');host.$('.sidebar-scroll')?.prepend(panel)}
+ const rows=host.researchHistory.slice();if(host.researchConversation?.id&&!rows.some(row=>row.id===host.researchConversation.id))rows.unshift(host.researchConversation);
+ const run=action=>void Promise.resolve().then(action).catch(error=>host.notify(error.message,true));
+ mountHistoryPanel(panel,{rows,selectedId:host.researchConversation?.id,query:host.researchHistoryQuery,project:host.researchHistoryProject,topics:host.workspace.data.topics,navigationBlocked:host.researchNavigationBlocked(),pending:host.researchPending,loading:host.researchLoading,hasMore:host.researchHistoryNext!==null,icon:host.icons.notes,onNew:host.newResearchConversation,onRefresh:()=>run(()=>loadResearchHistory(false)),onQuery:value=>{host.researchHistoryQuery=value;clearTimeout(host.researchSearchTimer);host.researchSearchTimer=setTimeout(()=>run(()=>researchHistorySearch()),300)},onProject:value=>{host.researchHistoryProject=value;run(()=>researchHistorySearch())},onOpen:id=>run(()=>restoreResearchConversation(id)),onHit:(conversationId,turnId)=>run(async()=>{const owner=host.session.user?.id;await restoreResearchConversation(conversationId);if(!host.session.expired&&host.session.user?.id===owner&&host.researchConversation?.id===conversationId)await researchSelectBranch(turnId)}),onMore:()=>run(()=>researchHistorySearch(true))});
 }
-function researchSourceText(value){return String(value||'').replace(/<\/?[a-z][^>]*>/gi,' ').replace(/&(?:amp|lt|gt|quot|apos|nbsp);/g,entity=>({'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&apos;':"'",'&nbsp;':' '})[entity]).replace(/\s+/g,' ').trim()}
-function researchCitationTargets(source,mention){
- if(!source||!mention||!Array.isArray(mention.contextIds)||!mention.contextIds.length)return [];
- const targets=[...new Set(mention.contextIds)].map(id=>source.researchPassages?.get(id));
- return targets.every(Boolean)?targets:[];
-}
-function researchCitationMentions(text,mentions){
- const numbers=[...String(text||'').matchAll(/\[(\d+)\]/g)].map(match=>Number(match[1]));
- if(!Array.isArray(mentions)||mentions.length!==numbers.length||mentions.some((mention,i)=>!mention||mention.number!==numbers[i]||!Array.isArray(mention.contextIds)||!mention.contextIds.length||mention.contextIds.some(id=>typeof id!=='string'||!/^pqac-[A-Za-z0-9_-]{1,120}$/.test(id))))return [];
- return mentions;
-}
-function researchOpenCitation(source,mention,origin){
- const scope=source.closest('.research-turn')||source;
- scope.querySelectorAll('.research-evidence-passage.is-current').forEach(node=>node.classList.remove('is-current'));
- scope.querySelectorAll('.research-evidence').forEach(node=>{if(node.researchMappingNote)node.researchMappingNote.textContent=node.researchDefaultMappingNote;if(node.researchReturnButton)node.researchReturnButton.hidden=true});
- source.open=true;source.closest('.research-answer-sources')?.setAttribute('open','');
- const targets=researchCitationTargets(source,mention);
- targets.forEach(target=>{target.open=true;target.classList.add('is-current')});
- source.researchMappingNote.textContent=targets.length?'引用原文':'文献来源';
- source.researchCitationOrigin=origin;source.researchReturnButton.hidden=false;
- const target=targets[0]||source,behavior=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
- target.scrollIntoView({behavior,block:'center'});target.querySelector('summary')?.focus({preventScroll:true});
-}
-function researchAnswerBody(text,evidence,citationMentions=[]){
- const body=host.el('div','research-answer-text'),mentions=researchCitationMentions(text,citationMentions);let occurrence=0;
- for(const source of evidence.values()){source.researchDefaultMappingNote='';source.researchMappingNote.textContent=source.researchDefaultMappingNote}
- const inline=(container,value)=>String(value).split(/(\[\d+\]|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/g).forEach(part=>{
-  const match=part.match(/^\[(\d+)\]$/),mention=match?mentions[occurrence++]:null,source=match&&evidence.get(match[1]);
-  if(source){const mapped=researchCitationTargets(source,mention).length>0,button=host.btn(part,()=>researchOpenCitation(source,mention,button),'research-citation');button.setAttribute('aria-label',(mapped?'定位引用 ':'查看引用 ')+match[1]+(mapped?' 的原文':''));button.title=mapped?'查看引用原文':'查看文献来源';container.append(button)}
-  else if(part.startsWith('**')&&part.endsWith('**')){const node=host.el('strong');inline(node,part.slice(2,-2));container.append(node)}
-  else if(part.startsWith('*')&&part.endsWith('*')){const node=host.el('em');inline(node,part.slice(1,-1));container.append(node)}
-  else if(part.startsWith('`')&&part.endsWith('`')){occurrence+=[...part.matchAll(/\[\d+\]/g)].length;container.append(host.el('code','',part.slice(1,-1)))}
-  else container.append(document.createTextNode(part));
- });
- for(const line of String(text||'本轮未生成回答。').split('\n')){if(!line.trim())continue;const heading=line.match(/^#{1,6}\s+(.+)$/),bullet=line.match(/^[-*]\s+(.+)$/);const node=host.el(heading?'h3':'p',bullet?'research-answer-bullet':'');inline(node,heading?heading[1]:bullet?bullet[1]:line);body.append(node)}return body;
-}
+
+
+
+
+
 function researchStep(label,open=false){const step=host.el('details','research-step');step.open=open;step.append(host.el('summary','',label));return step}
 function researchProcessView(turn){return researchProcessPanel(turn.process,{citations:turn.answer?.citations||[],key:'turn:'+turn.id})}
-function researchCitation(citation,terms=[]){const detail=host.el('details','research-evidence'),label=host.el('summary','research-evidence-head');label.append(host.el('span','research-evidence-number',String(citation.number)),host.hitEl('span','research-evidence-title',citation.title||'文献来源',terms));detail.append(label);detail.researchPassages=new Map();
- const body=host.el('div','research-evidence-body'),authors=String(citation.authors||'').split('; ').filter(Boolean),meta=[authors.length>3?authors.slice(0,3).join(', ')+' 等':authors.join(', '),citation.journal,String(citation.year||'').slice(0,4)].filter(Boolean);if(meta.length)body.append(host.el('p','research-evidence-meta',meta.join(' · ')));
- const tags=host.el('div','research-tags'),level={fulltext_passages:'原文',abstract:'摘要',metadata:'书目信息',web_page:'网页原文摘录',web_headline:'新闻标题',web_metadata:'项目资料',web_snippet:'搜索摘要'}[citation.evidenceLevel];if(citation.source)tags.append(host.el('span','research-tag',host.researchSourceNames[String(citation.source).toLowerCase()]||citation.source));if(level)tags.append(host.el('span','research-tag'+(citation.evidenceLevel==='metadata'?'':' is-good'),level));if(tags.childNodes.length)body.append(tags);
- const mapping=host.el('p','research-evidence-mapping-note');mapping.setAttribute('aria-live','polite');detail.researchMappingNote=mapping;body.append(mapping);
- const passages=Array.isArray(citation.passages)?citation.passages:[];
- for(const passage of passages){if(!passage||typeof passage.excerpt!=='string'||!passage.excerpt.trim())continue;
-  const fragment=host.el('details','research-evidence-passage'),head=host.el('summary','research-evidence-passage-head'),kind=passage.evidenceLevel==='abstract'?'摘要':'原文';
-  head.append(host.el('span','research-evidence-passage-kind',kind),host.el('span','research-evidence-passage-section',passage.section||''),host.el('span','research-evidence-passage-current','当前引用'));fragment.append(head);
-  if(passage.extractionNote==='PDF text extraction; equations, tables and reading order may be incomplete.')fragment.append(host.el('p','research-evidence-extraction-note','PDF 文字提取，公式、表格和阅读顺序可能不完整。'));
-  fragment.append(host.hitEl('p','research-evidence-passage-text',passage.excerpt,terms));if((citation.attachmentId||passage.attachmentId)&&Number.isInteger(passage.page))fragment.append(host.btn('打开 PDF 第 '+passage.page+' 页',()=>void host.openResearchPdf(citation,passage),'text-btn'));
-  if(typeof passage.contextId==='string'&&/^pqac-[A-Za-z0-9_-]{1,120}$/.test(passage.contextId)){fragment.dataset.contextId=passage.contextId;detail.researchPassages.set(passage.contextId,detail.researchPassages.has(passage.contextId)?null:fragment)}
-  body.append(fragment);
- }
- if(citation.webDate)body.append(host.el('p','research-evidence-meta',citation.webDate));
- if(citation.webExcerpt)body.append(host.hitEl('p','research-evidence-passage-text',citation.webExcerpt,terms));
- if(citation.quote){const quote=host.el('blockquote','research-evidence-quote');quote.append(host.el('span','research-evidence-quote-label','引用原文'),host.hitEl('p','',citation.quote,terms));body.append(quote)}
- if(citation.abstract){const abstract=host.el('details','research-evidence-abstract');abstract.append(host.el('summary','','摘要'),host.hitEl('p','',researchSourceText(citation.abstract),terms));body.append(abstract)}
- const links=host.el('div','research-evidence-links');if(citation.doi)links.append(host.el('span','research-evidence-doi','DOI '+citation.doi));if(citation.url||citation.doi)links.append(host.webLink('查看来源 ↗',citation.url||'https://doi.org/'+citation.doi));const back=host.btn('返回正文引用',()=>{const origin=detail.researchCitationOrigin;if(!origin?.isConnected)return;origin.scrollIntoView({behavior:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});origin.focus({preventScroll:true})},'research-evidence-return');back.hidden=true;detail.researchReturnButton=back;links.append(back);body.append(links);detail.append(body);return detail}
+
 function selectResearchFollowup(turnId,text,context){
  if(host.workspace.busy||host.session.expired||host.researchPending||host.researchLoading||host.researchUncertainId||host.researchConversation?.pending||!researchCurrent(context.epoch,context.owner)||host.researchConversation?.id!==context.conversationId)return false;
  const turn=host.researchConversation?.turns?.at(-1);if(turn?.id!==turnId||turn.status!=='complete'||!turn.answer?.followUps?.some(value=>typeof value==='string'&&value.trim()===text))return false;
