@@ -46,7 +46,7 @@ function readerTools({ work, stage, textLayer, marks, resource, attachment, opti
     if (waiting() || graphUI || graphButton.disabled) return;
     graphButton.disabled = true;
     try {
-      const { attachPapergraph } = await import("/papergraph/reader.mjs");
+      const { attachPapergraph } = await import("/papergraph/reader.mjs?v=735e1822ce0d5d78");
       if (waiting()) return;
       graphUI = attachPapergraph({ work, resource, attachment, owner: options.userId, openModel: options.papergraph, locate });
       graphButton.replaceWith(graphUI.trigger);

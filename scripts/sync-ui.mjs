@@ -8,6 +8,7 @@ import {createHash} from 'node:crypto';
 import path from 'node:path';
 const whiteboard=await buildWhiteboard();
 const source='ui/';
+await build({entryPoints:['ui/features/papergraph/index.mjs'],outfile:'public/papergraph/reader.mjs',bundle:true,format:'esm',target:['es2022']});
 // Hash the shared dependency first so any geometry change also versions app.js.
 const shapes=await readFile('lib/canvas-shapes.mjs');
 const shapesAsset='canvas-shapes.'+createHash('sha256').update(shapes).digest('hex').slice(0,16)+'.mjs';
@@ -17,7 +18,8 @@ const projectModel=await readFile('lib/research-projects.mjs');
 const projectAsset='research-projects.'+createHash('sha256').update(projectModel).digest('hex').slice(0,16)+'.mjs';
 const quoteSource=await readFile(source+'pdf-quote.mjs');
 const quoteAsset='pdf-quote.'+createHash('sha256').update(quoteSource).digest('hex').slice(0,16)+'.mjs';
-const readerBundle=await build({entryPoints:[source+'attachment-preview.mjs'],bundle:true,format:'esm',target:['es2022'],write:false,external:['/pdfjs/*','/papergraph/*']});
+const graphVersion=createHash('sha256').update(await readFile('public/papergraph/reader.mjs')).digest('hex').slice(0,16);
+const readerBundle=await build({plugins:[{name:'reader-assets',setup(builder){builder.onResolve({filter:/^\/papergraph\/reader\.mjs$/},()=>({path:'/papergraph/reader.mjs?v='+graphVersion,external:true}))}}],entryPoints:[source+'attachment-preview.mjs'],bundle:true,format:'esm',target:['es2022'],write:false,external:['/pdfjs/*','/papergraph/*']});
 const readerPreview=readerBundle.outputFiles[0].text;
 const readerVersion=createHash('sha256').update(readerPreview).digest('hex').slice(0,16);
 const motionVersion=createHash('sha256').update(await readFile('public/page-motion.mjs')).digest('hex').slice(0,16);
