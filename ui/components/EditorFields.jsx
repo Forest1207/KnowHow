@@ -7,7 +7,7 @@ function EditorField({label,name,value,type,onReady}){
 }
 function EditorSelect({label,name,options,value,onReady}){
  const ref=useRef(null);useLayoutEffect(()=>{onReady(ref.current)},[onReady]);
- return <>{label}<select ref={ref} name={name} defaultValue={String(value??options[0]?.[0]??'')}>{options.map(([key,text],index)=><option key={String(key)+':'+index} value={String(key)}>{text}</option>)}</select></>;
+ return <>{label}<select ref={ref} name={name} aria-label={label} defaultValue={String(value??options[0]?.[0]??'')}>{options.map(([key,text],index)=><option key={String(key)+':'+index} value={String(key)}>{text}</option>)}</select></>;
 }
 function EditorError({message}){const ref=useRef(null);useLayoutEffect(()=>{ref.current?.focus()},[]);return <p ref={ref} id="editorError" className="notice-box form-error" role="alert" tabIndex={-1}>{message}</p>}
 export function createEditorFields(host){

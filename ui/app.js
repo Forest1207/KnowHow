@@ -124,7 +124,11 @@ get collapsed(){return libraryInspectorCollapsed},set collapsed(value){libraryIn
 import {createItemLinkFields} from './features/library/ItemLinks.jsx';
 import {renderDraftStatus} from './features/library/DraftStatus.jsx';
 import {createCollectionController} from './features/library/collections.js';
+import {createAttachmentParentEditor} from './features/library/attachment-parent.js';
+const attachmentParentEditor=createAttachmentParentEditor({session,workspace,liveItems,openLibraryEditor,selectField,moveLibraryAttachment,$,editorGuard:()=>editorShell.guard()});
 const collectionController=createCollectionController({
+selectField:(...args)=>editorShell.selectField(...args),
+messageField:(...args)=>editorShell.messageField(...args),
 get $(){return $},
 get session(){return session},
 get workspace(){return workspace},
@@ -1010,12 +1014,7 @@ function openTrashContext(event){
  if(pendingAttachmentCleanup)entries.push(null,{label:'重试清理附件',icon:'restore',action:()=>purgeLibraryItems([])});
  return showLibraryContext(event,'回收站操作',entries)
 }
-function chooseAttachmentParent(item,attachment){
- const owner=session.user?.id,expectedRevision=workspace.revision,targets=liveItems().filter(x=>x.id!==item.id);
- if(!targets.length)return;
- openLibraryEditor('更改所属条目',async form=>{if(session.user?.id!==owner||workspace.revision!==expectedRevision)throw Error('资料或账号已变化，请关闭后重新选择');if(await moveLibraryAttachment(attachment.id,item.id,form.get('itemId')))$('#editor').close()});
- const label=el('label','wide','所属条目'),select=el('select');select.name='itemId';targets.forEach(x=>select.add(new Option(x.title||'未命名条目',x.id)));label.append(select);$('#fields').append(label)
-}
+function chooseAttachmentParent(...args){return attachmentParentEditor(...args)}
 function libraryItemCollections(item){return collectionTreeRows(true).map(c=>({label:c.name,icon:'folder',disabled:(item.collectionIds||[]).includes(c.id),action:()=>updateLibraryItem(item.id,x=>{if(!x.collectionIds.includes(c.id))x.collectionIds.push(c.id)},'已添加到“'+c.name+'”')}))}
 function openLibraryItemContext(event,id,attachmentId=null){
  event?.preventDefault?.();event?.stopPropagation?.();const item=workspace.data.items.find(x=>x.id===id);if(!item)return;

@@ -61,6 +61,12 @@ try{
    await page.locator('#closeSidebar').click();await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().right<=1);
   }
   if(viewport.width<=900){await page.locator('#menuToggle').click();await page.waitForFunction(()=>document.body.classList.contains('sidebar-open'))}
+  await page.locator('#addCollection').click();
+  const collectionEditor=page.locator('#editor');await collectionEditor.waitFor();
+  await collectionEditor.getByLabel('分类名称',{exact:true}).fill('浏览器验收分类');
+  assert.equal(await collectionEditor.getByLabel('位置',{exact:true}).inputValue(),'');
+  assert.equal(await collectionEditor.getByLabel('位置',{exact:true}).locator('option').first().textContent(),'我的文库');
+  await page.locator('#cancelEditor').click();await collectionEditor.waitFor({state:'hidden'});
   await page.locator('#railSettings').click();const settings=page.getByRole('dialog',{name:'设置',exact:true});await settings.waitFor();
   await page.getByLabel('外观',{exact:true}).selectOption('dark');
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');

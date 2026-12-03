@@ -26,11 +26,12 @@ await test('built workbench boots and lazy routes render with fixture API',async
  try{
   const entry=(await readdir('public/workbench')).find(name=>/^app-.*\.js$/.test(name));assert.ok(entry);
   await import(pathToFileURL(process.cwd()+'/public/workbench/'+entry));
-  const settle=()=>new Promise(resolve=>setTimeout(resolve,180));await settle();
+  const settle=()=>new Promise(resolve=>setTimeout(resolve,180));
+  const waitFor=async ready=>{const deadline=Date.now()+3000;while(!ready()){assert.ok(Date.now()<deadline,'Workbench did not reach the expected render state');await new Promise(resolve=>setTimeout(resolve,10))}};await settle();
   assert.equal(document.querySelector('#cloudBadge').textContent,'已连接');assert.ok(document.querySelector('.library-toolbar'));document.querySelector('#libraryRow-0').click();await settle();assert.equal(document.querySelector('#libraryField-title')?.value,'测试文献');assert.equal(document.querySelector('#libraryField-abstract')?.value,'测试摘要');const row=document.querySelector('#libraryRow-0');assert.equal(row.getAttribute('draggable'),'true');row.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));await settle();assert.equal(document.querySelector('#libraryField-title')?.value,'第二篇文献');assert.equal(document.activeElement.id,'libraryRow-1');
   for(const route of ['notes','topics','subscriptions','bulletin','journals','wechat','web','library']){
    window.location.hash='#'+route;window.dispatchEvent(new window.HashChangeEvent('hashchange'));await settle();
-   if(route==='notes'){assert.equal(document.querySelector('#notePage h1')?.textContent,'测试笔记');document.querySelector('[aria-label="源代码模式"]').click();await settle();assert.equal(document.querySelector('.note-source')?.value,state.notes[0].body);document.querySelector('[aria-label="返回实时预览"]').click();await settle();assert.equal(document.querySelector('#notePage h1')?.textContent,'测试笔记');assert.ok(document.querySelector('#noteStatus [role="status"]'));}
+   if(route==='notes'){await waitFor(()=>document.querySelector('#notePage h1')&&document.querySelector('[aria-label="源代码模式"]'));assert.equal(document.querySelector('#notePage h1')?.textContent,'测试笔记');document.querySelector('[aria-label="源代码模式"]').click();await settle();assert.equal(document.querySelector('.note-source')?.value,state.notes[0].body);await waitFor(()=>document.querySelector('[aria-label="返回实时预览"]'));document.querySelector('[aria-label="返回实时预览"]').click();await settle();assert.equal(document.querySelector('#notePage h1')?.textContent,'测试笔记');assert.ok(document.querySelector('#noteStatus [role="status"]'));}
    assert.equal(document.body.dataset.view,route);assert.ok(document.querySelector('#content').children.length);assert.equal(document.querySelector('#content').textContent.includes('页面暂时无法加载'),false,route);
   }
   assert.deepEqual(errors,[]);

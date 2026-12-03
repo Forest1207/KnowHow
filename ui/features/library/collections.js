@@ -43,13 +43,10 @@ export function createCollectionController(host) {
     });
     if (command !== 'move') host.field('name','分类名称',command === 'rename' ? item?.name : command === 'copy' ? (item?.name || '')+' 副本' : '', 'text', true).required = true;
     if (command !== 'rename') {
-      const label = host.el('label','wide','位置'), select = host.el('select');select.name = 'parentId';
-      const option = (name,value) => {const node = host.el('option','',name);node.value = value;select.append(node)};
-      option('我的文库','');
       const forbidden = id && command === 'move' ? host.collectionSubtreeIds(id) : new Set();
-      for (const row of host.collectionTreeRows(true)) if (!forbidden.has(row.id)) option('　'.repeat(row.depth)+row.name,row.id);
-      select.value = command === 'create' ? id || '' : item?.parentId || '';
-      label.append(select);host.$('#fields').append(label);
+      const options = [['','我的文库'],...host.collectionTreeRows(true).filter(row=>!forbidden.has(row.id)).map(row=>[row.id,'　'.repeat(row.depth)+row.name])];
+      const select = host.selectField('parentId','位置',options,command === 'create' ? id || '' : item?.parentId || '');
+      select.parentElement.classList.add('wide');
     }
   }
   function confirmCollectionDelete(id, withItems) {
@@ -63,9 +60,9 @@ export function createCollectionController(host) {
         if (current()) host.$('#editor').close();
       }
     });
-    host.$('#fields').append(host.el('p','wide',withItems
+    host.messageField(withItems
       ? `将删除 ${ids.size} 个分类及仅在这些分类中的 ${affected.length-shared} 条资料。另有 ${shared} 条资料也属于其他分类，将保留。`
-      : `将删除 ${ids.size} 个分类，保留其中全部 ${affected.length} 条资料。`));
+      : `将删除 ${ids.size} 个分类，保留其中全部 ${affected.length} 条资料。`);
     host.$('#saveEditor').textContent = '确认删除';
   }
   return {collectionCommand,collectionEdit,confirmCollectionDelete};

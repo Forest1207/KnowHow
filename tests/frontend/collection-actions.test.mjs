@@ -2,19 +2,26 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
 import {createCollectionController} from '../../ui/features/library/collections.js';
-const window=new Window(),document=window.document;
+import {build} from 'esbuild';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+const temp=await mkdtemp(new URL('../../.frontend-collection-actions-',import.meta.url).pathname);
+await build({entryPoints:['ui/components/EditorFields.jsx'],outdir:temp,bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
+const window=new Window(),document=window.document;globalThis.window=window;globalThis.document=document;
+const {createEditorFields}=await import(pathToFileURL(temp+'/EditorFields.js'));let previousFields=null;
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no});return {promise,resolve,reject}};
 function fixture() {
- document.body.innerHTML='<dialog id="editor"><div id="fields"></div><button id="saveEditor"></button></dialog>';
+ previousFields?.dispose();document.body.innerHTML='<dialog id="editor"><div id="fields"></div><button id="saveEditor"></button></dialog>';
  const calls=[],notices=[],locks=[];let generation=0,handler;
  const host={session:{user:{id:'u'},epoch:1,expired:false},workspace:{busy:false,revision:3,data:{collections:[{id:'p',name:'Parent'},{id:'c',name:'Child',parentId:'p'},{id:'o',name:'Other'}],items:[{collectionIds:['p']},{collectionIds:['c','o']}]}},route:{collection:'p'},
  $:selector=>document.querySelector(selector),el:(tag,cls='',text='')=>{const node=document.createElement(tag);node.className=cls;node.textContent=text;return node},
  api:async(url,options)=>{calls.push(JSON.parse(options.body));return {state:{collections:[],items:[]},revision:4}},verifyLibraryMutation:async result=>result,
  lock:value=>{locks.push(value);host.workspace.busy=value},notify:(...args)=>notices.push(args),knownCollection:id=>id==='all'||host.workspace.data.collections.some(row=>row.id===id),render:()=>calls.push('render'),closeCollectionMenu:()=>{},
- openEditor:(name,callback)=>{generation++;handler=callback;host.$('#fields').replaceChildren();host.$('#editor').showModal()},
+ openEditor:(name,callback)=>{fields.dispose();generation++;handler=callback;host.$('#fields').replaceChildren();host.$('#editor').showModal()},
  editorGuard:()=>{const own=generation;return ()=>own===generation&&host.$('#editor').open},
  field:(name,label,value)=>{const node=document.createElement('input');node.name=name;node.value=value;host.$('#fields').append(node);return node},
  collectionSubtreeIds:()=>new Set(['p','c']),collectionTreeRows:()=>[{id:'p',name:'Parent',depth:0},{id:'c',name:'Child',depth:1},{id:'o',name:'Other',depth:0}]};
+ const fields=createEditorFields(host);previousFields=fields;host.field=fields.field;host.selectField=fields.selectField;host.messageField=fields.messageField;
  host.openLibraryEditor=host.openEditor;
  return {host,calls,notices,locks,controller:createCollectionController(host),submit:()=>handler(new Map([['name',' Renamed '],['parentId','o']]))};
 }
@@ -52,7 +59,7 @@ await test('edit and delete confirmation reject changes since their preview',asy
  }
 });
 await test('move choices exclude subtree and delete preview distinguishes shared items',()=>{
- const f=fixture();f.controller.collectionEdit('move','p');assert.deepEqual([...f.host.$('select').children].map(node=>node.value),['','o']);
+ const f=fixture();f.controller.collectionEdit('move','p');assert.equal(f.host.$('select').getAttribute('aria-label'),'位置');assert.deepEqual([...f.host.$('select').children].map(node=>node.value),['','o']);
  f.controller.confirmCollectionDelete('p',true);assert.match(f.host.$('#fields').textContent,/2 个分类/);assert.match(f.host.$('#fields').textContent,/中的 1 条资料/);assert.match(f.host.$('#fields').textContent,/另有 1 条资料/);
 });
-} finally {window.happyDOM.abort()}
+} finally {previousFields?.dispose();await rm(temp,{recursive:true,force:true});window.happyDOM.abort()}
