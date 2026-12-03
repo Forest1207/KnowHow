@@ -2,23 +2,24 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
 import * as dom from '../../ui/core/dom.js';
-import {createProjectCanvas} from '../../ui/features/projects/canvas.js';
+
 import {build} from 'esbuild';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 const temp=await mkdtemp(new URL('../../.frontend-project-records-',import.meta.url).pathname);
-await build({entryPoints:['ui/features/projects/records.js','ui/features/projects/analysis.js'],outdir:temp,bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
+await build({entryPoints:['ui/features/projects/records.js','ui/features/projects/analysis.js','ui/features/projects/canvas.js'],outdir:temp,bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
 import {createProjectEditors} from '../../ui/features/projects/editors.js';
 
 const window=new Window();globalThis.window=window;globalThis.document=window.document;globalThis.MutationObserver=window.MutationObserver;
 const {createProjectRecords}=await import(pathToFileURL(temp+'/records.js'));
 const {createProjectAnalysis}=await import(pathToFileURL(temp+'/analysis.js'));
+const {createProjectCanvas}=await import(pathToFileURL(temp+'/canvas.js'));
 const tick=()=>new Promise(resolve=>setTimeout(resolve,20));
 async function waitFor(predicate){for(let i=0;i<100;i++){if(predicate())return;await tick()}assert.ok(predicate(),'React view did not settle')}
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {resolve,reject,promise}};
-function fixture(){document.body.replaceChildren();const parent=dom.el('main');document.body.append(parent);const host={...dom,session:{user:{id:'user'},epoch:1,expired:false},workspace:{data:{notes:[]}},route:{view:'topics'},projectData:()=>({questions:[{id:'question',text:'Question'}],reading:[]}),block(parent,label){const section=dom.el('section');section.append(dom.el('h2','',label));parent.append(section);return section},canvasOpen(){},notify(){},liveItems:()=>[],projectKinds:{task:'任务',claim:'结论',item:'文献'},projectModel:{assessmentBasis:()=> 'new'},projectRecordEditor(){},projectSourceView(){}};return {host,parent}}
+function fixture(){document.body.replaceChildren();const parent=dom.el('main');document.body.append(parent);const host={...dom,session:{user:{id:'user'},epoch:1,expired:false},workspace:{data:{notes:[]}},route:{view:'topics'},projectTopics:()=>[{id:'project'}],projectData:()=>({questions:[{id:'question',text:'Question'}],reading:[]}),block(parent,label){const section=dom.el('section');section.append(dom.el('h2','',label));parent.append(section);return section},canvasOpen(){},notify(){},liveItems:()=>[],projectKinds:{task:'任务',claim:'结论',item:'文献'},projectModel:{assessmentBasis:()=> 'new'},projectRecordEditor(){},projectSourceView(){}};return {host,parent}}
 try{
-await test('project board links group records by board and navigate to that board',async()=>{const {host,parent}=fixture();host.api=async()=>({links:[{boardId:'board',title:'Board'},{boardId:'board',title:'Board'}]});await createProjectCanvas(host,{}).renderProjectCanvas(parent,{id:'project'});assert.equal(parent.querySelectorAll('.project-record').length,1);assert.match(parent.textContent,/2 条研究记录/);parent.querySelector('.project-record button').click();assert.equal(host.whiteboardTarget,'board');assert.equal(host.route.view,'map')});
+await test('project board links group records by board and navigate to that board',async()=>{const {host,parent}=fixture();host.api=async()=>({links:[{boardId:'board',title:'Board'},{boardId:'board',title:'Board'}]});await createProjectCanvas(host,{}).renderProjectCanvas(parent,{id:'project'});await waitFor(()=>parent.querySelector('.project-record'));assert.equal(parent.querySelectorAll('.project-record').length,1);assert.match(parent.textContent,/2 条研究记录/);parent.querySelector('.project-record button').click();assert.equal(host.whiteboardTarget,'board');assert.equal(host.route.view,'map')});
 await test('project board links ignore success after same-user session epoch changes',async()=>{const {host,parent}=fixture(),wait=deferred();host.api=()=>wait.promise;const done=createProjectCanvas(host,{}).renderProjectCanvas(parent,{id:'project'});host.session.epoch++;wait.resolve({links:[{boardId:'board',title:'Old board'}]});await done;assert.equal(parent.querySelectorAll('.project-record').length,0)});
 await test('project board links ignore errors after account or session changes',async()=>{for(const change of [host=>host.session.user.id='other',host=>host.session.expired=true]){const {host,parent}=fixture(),wait=deferred();host.api=()=>wait.promise;const done=createProjectCanvas(host,{}).renderProjectCanvas(parent,{id:'project'});change(host);wait.reject(Error('old account error'));await done;assert.doesNotMatch(parent.textContent,/old account error|重试/)}});
 await test('detached project board panels do not receive asynchronous results',async()=>{const {host,parent}=fixture(),wait=deferred();host.api=()=>wait.promise;const done=createProjectCanvas(host,{}).renderProjectCanvas(parent,{id:'project'});parent.remove();wait.resolve({links:[{boardId:'board',title:'Board'}]});await done;assert.equal(parent.querySelectorAll('.project-record').length,0)});
@@ -84,5 +85,26 @@ await test('analysis actions respect navigation, session changes, busy state and
 });
 await test('analysis empty states and removal cleanup remain usable',async()=>{
  const f=analysisFixture();f.data.records=[];const dispose=f.showAnalysis();await waitFor(()=>f.parent.textContent.includes('暂无结论'));f.data.questions=[];f.showAnalysis();await waitFor(()=>f.parent.textContent.includes('尚无研究问题'));const root=f.parent.firstChild;f.parent.remove();await waitFor(()=>root.childNodes.length===0);dispose();
+});
+
+await test('board links deduplicate concurrent loads and retry invalid results without duplicating cards',async()=>{
+ const {host,parent}=fixture(),wait=deferred();let requests=0;host.api=()=>{requests++;return requests===1?Promise.resolve({links:null}):wait.promise};const controller=createProjectCanvas(host),first=controller.renderProjectCanvas(parent,{id:'project'}),second=controller.renderProjectCanvas(parent,{id:'project'});assert.equal(first,second);await first;await waitFor(()=>parent.textContent.includes('重试'));assert.equal(requests,1);const retry=[...parent.querySelectorAll('button')].find(button=>button.textContent==='重试');retry.click();retry.click();await tick();assert.equal(requests,2);wait.resolve({links:[{boardId:'board',title:'Board'},{boardId:'board',title:'Board'}]});await waitFor(()=>parent.querySelector('.project-record'));assert.equal(parent.querySelectorAll('.project-record').length,1);assert.match(parent.textContent,/2 条研究记录/);assert.doesNotMatch(parent.textContent,/重试|数据无效/);
+});
+await test('board link responses from superseded projects cannot replace the new list',async()=>{
+ const {host,parent}=fixture(),first=deferred(),second=deferred();host.api=path=>path.includes('first')?first.promise:second.promise;const controller=createProjectCanvas(host),old=controller.renderProjectCanvas(parent,{id:'first'}),fresh=controller.renderProjectCanvas(parent,{id:'second'});second.resolve({links:[{boardId:'new',title:'New'}]});await fresh;await waitFor(()=>parent.textContent.includes('New'));first.resolve({links:[{boardId:'old',title:'Old'}]});await old;assert.doesNotMatch(parent.textContent,/Old/);assert.equal(parent.querySelectorAll('.project-canvas-links').length,1);
+});
+await test('old board controls cannot navigate after a tab or session change',async()=>{
+ for(const change of [host=>host.session.epoch++,host=>host.projectTab='questions',host=>host.projectPage='other',host=>host.route.view='library']){
+  const {host,parent}=fixture();let opened=0;host.api=async()=>({links:[{boardId:'board',title:'Board'}]});host.canvasOpen=()=>opened++;await createProjectCanvas(host).renderProjectCanvas(parent,{id:'project'});await waitFor(()=>parent.querySelector('.project-record button'));change(host);parent.querySelector('.project-record button').click();parent.querySelector('.panel button').click();assert.equal(opened,0);
+ }
+});
+await test('pinning from project links checks current question existence and uses its reference',async()=>{
+ const {host,parent}=fixture();let questions=[{id:'question',text:'Question'}],message;host.api=async()=>({links:[]});host.projectData=()=>({questions});host.notify=value=>message=value;await createProjectCanvas(host).renderProjectCanvas(parent,{id:'project'});await waitFor(()=>parent.querySelector('.panel button'));questions=[];parent.querySelector('.panel button').click();assert.equal(message,'研究问题已移除');assert.equal(host.route.view,'topics');questions=[{id:'question',text:'Updated'}];parent.querySelector('.panel button').click();assert.deepEqual(host.whiteboardPendingSource,{kind:'project',projectId:'project',questionId:'question'});
+});
+await test('board link titles are text and empty results finish loading',async()=>{
+ const {host,parent}=fixture();host.api=async()=>({links:[{boardId:'board',title:'<img src=x>'}]});const controller=createProjectCanvas(host);await controller.renderProjectCanvas(parent,{id:'project'});await waitFor(()=>parent.querySelector('.project-record'));assert.equal(parent.querySelector('img'),null);assert.equal(parent.querySelector('[aria-busy]').getAttribute('aria-busy'),'false');host.api=async()=>({links:[]});await controller.renderProjectCanvas(parent,{id:'project'});await waitFor(()=>parent.textContent.includes('尚未关联白板'));assert.equal(parent.querySelectorAll('.project-record').length,0);
+});
+await test('detaching board links releases rendered content after loading',async()=>{
+ const {host,parent}=fixture();host.api=async()=>({links:[]});await createProjectCanvas(host).renderProjectCanvas(parent,{id:'project'});await waitFor(()=>parent.querySelector('[aria-busy]'));const root=parent.firstChild;parent.remove();await waitFor(()=>root.childNodes.length===0);
 });
 }finally{document.body.replaceChildren();await tick();await rm(temp,{recursive:true,force:true});window.happyDOM.abort()}

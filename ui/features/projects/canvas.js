@@ -1,16 +1,38 @@
-export function createProjectCanvas(host,ports){
-function projectPinEditor(t,q,r){
- host.whiteboardTarget=null;host.whiteboardPendingSource={kind:'project',projectId:t.id,...(r?{recordId:r.id}:{questionId:q.id})};host.route.view='map';host.canvasOpen('');
-}
-function openProjectReference(node){const r=host.projectModel.resolveProjectReference(host.workspace.data,node);if(!r||r.missing){host.notify(r?.label||'引用不可用');return}host.openProject(r.topic.id);host.projectTab='questions';host.render();setTimeout(()=>document.getElementById('project-question-'+r.questionId)?.scrollIntoView({block:'start'}),80)}
-function projectCanvasPreview(node){const r=host.projectModel.resolveProjectReference(host.workspace.data,node),box=host.el('div','project-canvas-reference');box.append(host.el('span','pill','研究项目引用'),host.el('p','',r?.label||'引用不可用'));if(r&&!r.missing){box.append(host.el('small','hint',r.topic.title),host.btn('打开原研究记录',event=>{event.stopPropagation();openProjectReference(node)},'text-btn'));if(r.target.status)box.append(host.el('span','pill',r.target.status))}else box.append(host.el('small','hint','保留位置与连接，可删除此引用。'));return box}
-function renderProjectCanvas(parent,t){
- parent.append(host.el('p','hint','将研究问题或记录加入白板，核对后共享摘要。'));
- for(const q of host.projectData(t).questions){const row=host.el('article','panel');row.append(host.el('h3','',q.text),host.btn('添加到白板',()=>projectPinEditor(t,q),'outline'));parent.append(row)}
- const section=host.block(parent,'已关联白板'),message=host.el('p','hint','正在读取关联…');section.append(message);const owner=host.session.user?.id,epoch=host.session.epoch;
- const current=()=>section.isConnected&&!host.session.expired&&host.session.user?.id===owner&&host.session.epoch===epoch;
- const load=async()=>{try{const result=await host.api('/api/canvases/research-links?projectId='+encodeURIComponent(t.id));if(!current())return;message.remove();const grouped=new Map();for(const link of result.links){if(!grouped.has(link.boardId))grouped.set(link.boardId,{...link,count:0});grouped.get(link.boardId).count++}for(const link of grouped.values()){const row=host.el('article','project-record');row.append(host.btn(link.title,()=>{host.whiteboardTarget=link.boardId;host.route.view='map';host.canvasOpen('')},'text-btn'),host.el('span','hint',link.count+' 条研究记录'));section.append(row)}if(!grouped.size)section.append(host.el('p','hint','尚未关联白板。'))}catch(error){if(current()){message.textContent=error.message;section.append(host.btn('重试',()=>{section.querySelectorAll('button').forEach(b=>b.remove());void load()},'text-btn'))}}};return load();
-}
-function projectCanvasSignature(node){const r=host.projectModel?.resolveProjectReference(host.workspace.data,node);return r?[r.label,r.topic?.title,r.target?.status,r.missing]:null}
-return {projectPinEditor,openProjectReference,projectCanvasPreview,renderProjectCanvas,projectCanvasSignature};
+import {renderCanvasLinks,disposeCanvasLinks} from './CanvasLinks.jsx';
+export function createProjectCanvas(host){
+ const views=new Map();
+ const observer=new MutationObserver(()=>{for(const view of views.values()){if(view.root.isConnected)view.connected=true;else if(view.connected)view.dispose()}});
+ function projectPinEditor(t,q,r){
+  host.whiteboardTarget=null;host.whiteboardPendingSource={kind:'project',projectId:t.id,...(r?{recordId:r.id}:{questionId:q.id})};host.route.view='map';host.canvasOpen('');
+ }
+ function renderProjectCanvas(parent,topic){
+  const owner=host.session.user?.id,epoch=host.session.epoch,page=host.projectPage,tab=host.projectTab;
+  let view=views.get(parent);
+  if(view&&(view.id!==topic.id||view.owner!==owner||view.epoch!==epoch||view.page!==page||view.tab!==tab||view.root.parentNode!==parent)){view.dispose();view=null}
+  if(!view){
+   const root=host.el('section','project-canvas-links');parent.append(root);
+   view={root,id:topic.id,owner,epoch,page,tab,connected:root.isConnected,questions:[],boards:[],loading:false,error:'',flight:null};
+   const current=()=>views.get(parent)===view&&root.isConnected&&!host.session.expired&&host.session.user?.id===owner&&host.session.epoch===epoch&&host.route.view==='topics'&&host.projectPage===page&&host.projectTab===tab;
+   view.dispose=()=>{if(views.get(parent)!==view)return;views.delete(parent);disposeCanvasLinks(root);root.remove();if(!views.size)observer.disconnect()};
+   const project=()=>{if(!current())return null;const latest=host.projectTopics().find(project=>project.id===topic.id);if(!latest)host.notify('项目已移除');return latest};
+   const pin=id=>{const latest=project();if(!latest)return;const question=host.projectData(latest).questions.find(question=>question.id===id);if(question)projectPinEditor(latest,question);else host.notify('研究问题已移除')};
+   const open=id=>{if(!project()||!view.boards.some(board=>board.boardId===id))return;host.whiteboardTarget=id;host.route.view='map';host.canvasOpen('')};
+   const paint=()=>renderCanvasLinks(root,{questions:view.questions,boards:view.boards,loading:view.loading,error:view.error,current,pin,open,retry:()=>void view.load()});
+   view.load=()=>{
+    if(view.flight)return view.flight;
+    if(!current())return Promise.resolve();
+    view.loading=true;view.error='';paint();
+    view.flight=Promise.resolve().then(()=>host.api('/api/canvases/research-links?projectId='+encodeURIComponent(topic.id))).then(result=>{
+     if(!current())return;
+     if(!Array.isArray(result?.links)||result.links.some(link=>!link||typeof link.boardId!=='string'||!link.boardId||typeof link.title!=='string'))throw Error('关联白板数据无效，请重试');
+     const grouped=new Map();for(const link of result.links){if(!grouped.has(link.boardId))grouped.set(link.boardId,{boardId:link.boardId,title:link.title,count:0});grouped.get(link.boardId).count++}view.boards=[...grouped.values()];
+    }).catch(error=>{if(current())view.error=error.message||'关联白板读取失败'}).finally(()=>{view.flight=null;if(current()){view.loading=false;paint()}});
+    return view.flight;
+   };
+   if(!views.size)observer.observe(document.body,{childList:true,subtree:true});views.set(parent,view);
+  }
+  view.questions=host.projectData(topic).questions;
+  return view.load();
+ }
+ return {projectPinEditor,renderProjectCanvas};
 }

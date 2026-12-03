@@ -9,7 +9,7 @@ import {createProjectEditors} from './editors.js';
 // Feature lifecycle and shared state are supplied explicitly by the workbench.
 export function createFeature(host){
 const {renderProjectOutputs}=createProjectOutputs(host,{get askProject(){return askProject},get projectDelete(){return projectDelete}});
-const {projectPinEditor,openProjectReference,projectCanvasPreview,renderProjectCanvas,projectCanvasSignature}=createProjectCanvas(host,{});
+const {projectPinEditor,renderProjectCanvas}=createProjectCanvas(host);
 const {askProject,projectAnalysisPrompt,renderProjectAnalysis}=createProjectAnalysis(host,{get renderProjectRecord(){return renderProjectRecord},get projectAssessmentEditor(){return projectAssessmentEditor}});
 const {localProjectDay,recordTitle,renderProjectRecord,disposeRecords}=createProjectRecords(host,{get projectDelete(){return projectDelete},get projectReadingEditor(){return projectReadingEditor},get projectAssessmentEditor(){return projectAssessmentEditor},get projectPinEditor(){return projectPinEditor}});
 const {createProject,projectQuestionEditor,projectDelete,linkProjectSource,projectReadingEditor,projectAssessmentEditor}=createProjectEditors(host,{});
