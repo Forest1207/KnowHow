@@ -8,10 +8,11 @@ export function createFeature(host){
 const {renderProjectOutputs}=createProjectOutputs(host,{get askProject(){return askProject},get projectDelete(){return projectDelete}});
 const {projectPinEditor,openProjectReference,projectCanvasPreview,renderProjectCanvas,projectCanvasSignature}=createProjectCanvas(host,{});
 const {askProject,projectAnalysisPrompt,renderProjectAnalysis}=createProjectAnalysis(host,{get renderProjectRecord(){return renderProjectRecord},get projectAssessmentEditor(){return projectAssessmentEditor}});
-const {localProjectDay,recordTitle,renderProjectRecord}=createProjectRecords(host,{get projectDelete(){return projectDelete},get projectReadingEditor(){return projectReadingEditor},get projectAssessmentEditor(){return projectAssessmentEditor},get projectPinEditor(){return projectPinEditor}});
+const {localProjectDay,recordTitle,renderProjectRecord,disposeRecords}=createProjectRecords(host,{get projectDelete(){return projectDelete},get projectReadingEditor(){return projectReadingEditor},get projectAssessmentEditor(){return projectAssessmentEditor},get projectPinEditor(){return projectPinEditor}});
 const {createProject,projectQuestionEditor,projectDelete,linkProjectSource,projectReadingEditor,projectAssessmentEditor}=createProjectEditors(host,{});
 
 function showProjects(p){
+ disposeRecords();
  if(!host.projectModel){p.append(host.empty('项目组件未加载','请刷新页面后重试'));return}
  p.classList.add('project-page');const t=host.projectTopics().find(t=>t.id===host.projectPage),today=localProjectDay();
  if(!t){p.append(host.title('研究项目','围绕问题组织证据与行动',host.btn('新建研究项目',createProject,'primary')));const cards=host.el('div','cards');p.append(cards);for(const topic of host.projectTopics()){const d=host.projectData(topic),stats=host.projectModel.projectStats(host.workspace.data,topic,today),card=host.el('article','panel');card.append(host.btn(topic.title,()=>host.openProject(topic.id),'topic-title text-btn'),host.el('p','',d.questions.find(q=>q.kind==='question')?.text||'尚无研究问题'),host.el('p','hint',`${d.questions.length} 个问题 · ${stats.tasks} 项待办 · 已读 ${stats.read}/${stats.total}`));cards.append(card)}if(!cards.childNodes.length)cards.append(host.empty('还没有研究项目','从一个想解决的问题开始。'));return}
