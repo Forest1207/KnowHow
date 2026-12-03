@@ -622,8 +622,12 @@ import {createNoteSidebarController} from './features/notes/Sidebar.jsx';
 const noteSidebarController=createNoteSidebarController({
  get session(){return session},get route(){return route},get noteDraft(){return noteState.noteDraft},get icons(){return icons},get noteTitle(){return noteTitle},get notePlain(){return notePlain},get noteFence(){return noteFence},get oneSearchPhrase(){return oneSearchPhrase},get hiddenSearchTerms(){return hiddenSearchTerms},get searchHitSnippet(){return searchHitSnippet},
 });
+import {createNoteContextController} from './features/notes/ContextMenu.jsx';
+const noteContextController=createNoteContextController({get session(){return session},get route(){return route},get noteDraft(){return noteState.noteDraft},get noteMenu(){return noteState.noteMenu},set noteMenu(value){noteState.noteMenu=value},get el(){return el}});
 import {createEditorController} from './features/notes/editor.js';
 const editorController=createEditorController({
+showNoteContext:(...args)=>noteContextController.show(...args),
+closeNoteContext:()=>noteContextController.close(),
 renderNoteSidebar:(...args)=>noteSidebarController.render(...args),
 disposeNoteSidebar:box=>noteSidebarController.dispose(box),
 refreshNoteChrome:()=>noteChromeController.refresh(),
@@ -1162,7 +1166,7 @@ function render(allowMotion=false){
  if(pageAnimator)return pageAnimator(update,{animate,kind});
  return update();
 }
-function renderNow(){noteChromeController.dispose();readingContentController.disposeViews();attachmentInspectorController.dispose();originalAccessController.disposeViews();itemAIController.disposeViews();referencesController.dispose();inspectorRailController.dispose();inspectorController.disposeLibraryInspector();featureViews.invalidate();canvasNoteTrackNavigation();if(canvasRuntime&&!canvasRuntime.matches?.())canvasDispose?.();canvasSyncMemory();if(route.view!==lastRenderedView){previewGeneration++;previewModule?.showLibrary()}disposeAttachmentInfo();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(route.view);modeViews[mode]=route.view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[route.view];document.body.dataset.view=route.view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');if(workspace.data&&route.view==='map'&&canvasRuntime?.reconcile?.(p)){rememberReading();lastRenderedView=route.view;return}canvasDispose?.();p.replaceChildren();p.classList.remove('research-page','project-page');if(!workspace.data)return;if(route.view==='library')library(p);if(route.view==='topics')showProjects(p);if(route.view==='map')map(p);if(route.view==='subscriptions')subscriptions(p);if(route.view==='bulletin')bulletin(p);if(route.view==='journals')legacySubscriptions(p);if(route.view==='wechat')renderWechat(p);if(route.view==='notes')notes(p);if(route.view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==route.view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=route.view}
+function renderNow(){noteContextController.close(false);noteChromeController.dispose();readingContentController.disposeViews();attachmentInspectorController.dispose();originalAccessController.disposeViews();itemAIController.disposeViews();referencesController.dispose();inspectorRailController.dispose();inspectorController.disposeLibraryInspector();featureViews.invalidate();canvasNoteTrackNavigation();if(canvasRuntime&&!canvasRuntime.matches?.())canvasDispose?.();canvasSyncMemory();if(route.view!==lastRenderedView){previewGeneration++;previewModule?.showLibrary()}disposeAttachmentInfo();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(route.view);modeViews[mode]=route.view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[route.view];document.body.dataset.view=route.view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');if(workspace.data&&route.view==='map'&&canvasRuntime?.reconcile?.(p)){rememberReading();lastRenderedView=route.view;return}canvasDispose?.();p.replaceChildren();p.classList.remove('research-page','project-page');if(!workspace.data)return;if(route.view==='library')library(p);if(route.view==='topics')showProjects(p);if(route.view==='map')map(p);if(route.view==='subscriptions')subscriptions(p);if(route.view==='bulletin')bulletin(p);if(route.view==='journals')legacySubscriptions(p);if(route.view==='wechat')renderWechat(p);if(route.view==='notes')notes(p);if(route.view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==route.view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=route.view}
 const WEB_HISTORY_LIMIT=100,WEB_WINDOW_NAME='_blank',WEB_FRAME_SANDBOX='allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads';
 let webHistory={entries:[],index:-1},webWindow=null,webProbe=0;
 function webTarget(){return webHistory.index<0?null:webHistory.entries[webHistory.index]}
@@ -1260,9 +1264,6 @@ function noteBody(...args){return editorController.noteBody(...args)}
 function noteMenuItem(...args){return editorController.noteMenuItem(...args)}
 function noteMenuSep(...args){return editorController.noteMenuSep(...args)}
 function noteSubMenu(...args){return editorController.noteSubMenu(...args)}
-function noteMenuRows(...args){return editorController.noteMenuRows(...args)}
-function openNoteSub(...args){return editorController.openNoteSub(...args)}
-function closeNoteSub(...args){return editorController.closeNoteSub(...args)}
 function showNoteMenu(...args){return editorController.showNoteMenu(...args)}
 function openNoteMenu(...args){return editorController.openNoteMenu(...args)}
 const noteMod=/Mac|iPhone|iPad/.test(globalThis.navigator?.platform||'')?'⌘':'Ctrl+';
