@@ -25,7 +25,7 @@ const publicRoot=resolve('public'),mime={'.js':'text/javascript','.mjs':'text/ja
 const server=createServer(async(req,res)=>{
  try{const path=new URL(req.url,'http://local').pathname;
   if(path==='/api/attachments/fixture-pdf'){res.writeHead(200,{'Content-Type':'application/pdf'});res.end(pdf);return}
-  if(path.startsWith('/api/')){let data={};if(path==='/api/session')data={user:{id:'fixture-user',displayName:'测试用户',email:'test@example.test',role:'member'}};else if(path==='/api/state')data={state,revision:1,capabilities:{}};else if(path.startsWith('/api/providers'))data={providers:[],secureStorage:true};else if(path.startsWith('/api/research/conversations'))data={conversations:[]};else if(path.startsWith('/api/projects'))data={projects:[]};else if(path.startsWith('/api/canvases'))data={canvases:[]};res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(data));return}
+  if(path.startsWith('/api/')){let data={};if(path==='/api/session')data={user:{id:'fixture-user',displayName:'测试用户',email:'test@example.test',role:'member'}};else if(path==='/api/state')data={state,revision:1,capabilities:{}};else if(path==='/api/discovery')data={candidates:[],revision:1};else if(path.startsWith('/api/providers'))data={providers:[],secureStorage:true};else if(path.startsWith('/api/research/conversations'))data={conversations:[]};else if(path.startsWith('/api/projects'))data={projects:[]};else if(path.startsWith('/api/canvases'))data={canvases:[]};res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(data));return}
   if(path==='/app'||path==='/'){res.writeHead(200,{'Content-Type':'text/html'});res.end(html);return}
   const file=resolve(publicRoot,'.'+decodeURIComponent(path));if(!file.startsWith(publicRoot+sep))throw Error('path');const content=await readFile(file);res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream'});res.end(content);
  }catch{if(!res.headersSent)res.writeHead(404);res.end()}
@@ -35,7 +35,7 @@ let browser;const report=[];
 try{
  browser=await chromium.launch({executablePath:process.env.KNOWHOW_CHROMIUM||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
  for(const [name,viewport] of [['desktop',{width:1365,height:900}],['mobile',{width:390,height:844}]]){
-  const context=await browser.newContext({viewport}),page=await context.newPage(),errors=[],requests=[];
+  const context=await browser.newContext({viewport,reducedMotion:'reduce'}),page=await context.newPage(),errors=[],requests=[];
   page.on('pageerror',error=>errors.push(error.message));page.on('request',request=>requests.push(request.url()));
   await page.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
   await page.goto(origin+'/app');await page.locator('#cloudBadge').filter({hasText:'已连接'}).waitFor({state:'attached'});await page.locator('.library-toolbar').waitFor();

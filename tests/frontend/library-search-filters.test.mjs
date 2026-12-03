@@ -9,11 +9,12 @@ await build({entryPoints:['ui/features/library/SearchFilters.jsx'],outdir:temp,b
 const window=new Window();globalThis.window=window;globalThis.document=window.document;globalThis.MutationObserver=window.MutationObserver;
 const {createLibrarySearchFilters}=await import(pathToFileURL(temp+'/SearchFilters.js'));
 const tick=(ms=30)=>new Promise(resolve=>setTimeout(resolve,ms));
+const waitFor=async ready=>{const deadline=Date.now()+2000;while(!ready()){assert.ok(Date.now()<deadline,'React filters did not reach the expected state');await tick(10)}};
 function fixture(){
  document.body.innerHTML='<div id="content"><div class="library-toolbar"></div></div>';const calls=[],items=[{tags:['One','One']},{tags:['Two']}];
  const host={session:{user:{id:'u'},epoch:1},route:{view:'library',query:'',tag:''},sort:'recent',liveItems:()=>items,renderLibraryResults:()=>calls.push('list'),renderLibraryTags:()=>calls.push('tags'),el:(tag,cls='')=>{const node=document.createElement(tag);node.className=cls;return node},libraryGlyph:()=>document.createElement('span')};
  const controller=createLibrarySearchFilters(host);document.querySelector('.library-toolbar').append(controller.search,controller.filters);
- return {host,calls,items,controller,input:()=>controller.search.querySelector('input'),open:async()=>{controller.filters.open=true;await tick()}};
+ return {host,calls,items,controller,input:()=>controller.search.querySelector('input'),open:async()=>{controller.filters.open=true;await waitFor(()=>controller.filters.querySelectorAll('button').length>=2&&items.every(item=>item.tags.every(tag=>[...controller.filters.querySelectorAll('input')].some(input=>input.value===tag))))}};
 }
 try{
 await test('search debounces input and preserves the focused node',async()=>{

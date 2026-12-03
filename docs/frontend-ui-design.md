@@ -62,3 +62,8 @@
 2. **弹窗与确认框统一**：将原生 `confirm()` / `prompt()` 与现有 `<dialog>` 逐步切换为统一的 macOS 风格窗口与 Sheet。
 3. **布局与代码清理**：格式化 `ui/index.html`，清理 `ui/attachment-reader.css` 旧规则，收敛媒体查询断点，并优化 `.composer-dock` 在阅读/白板模式下的空间占用。
 4. **随 React 19 迁移消除 `replaceChildren()`**：结合 [frontend-architecture-design.md](frontend-architecture-design.md) 的模块拆分，逐步把高频重绘视图迁入组件化渲染与独立样式文件。
+
+
+## 样式工程落实：旧画布清理
+
+旧画布专用样式已退出工作台构建，原先夹杂在旧画布文件中的当前菜单、搜索、导航动画与白板框架规则已迁入 `ui/styles/workspace-surfaces.css`。保留原样式级联顺序，现行白板引擎仍使用独立样式。主样式生成资源减少 43029 字节（21.1%）。剩余响应式断点和分层 Token 收敛应按实际组件继续处理，不能把本次清理视为全部样式治理完成。
