@@ -1,3 +1,74 @@
+import {noteState} from './features/notes/state.ts';
+import {mountNoteStatus} from './features/notes/NoteStatus.tsx';
+import {createEditorController} from './features/notes/editor.js';
+const editorController=createEditorController({
+get mountNoteStatus(){return mountNoteStatus},
+get promptDialog(){return promptDialog},
+get $(){return $},
+get activeNoteId(){return noteState.activeNoteId},set activeNoteId(value){noteState.activeNoteId=value},
+get api(){return api},
+get append(){return append},
+get btn(){return btn},
+get clone(){return clone},
+get el(){return el},
+get hiddenSearchTerms(){return hiddenSearchTerms},
+get hitEl(){return hitEl},
+get icons(){return icons},
+get lock(){return lock},
+get modeOf(){return modeOf},
+get mutate(){return mutate},
+get noteBlockView(){return noteBlockView},
+get noteBlocks(){return noteBlocks},
+get noteDraft(){return noteState.noteDraft},set noteDraft(value){noteState.noteDraft=value},
+get noteFence(){return noteFence},
+get noteFenceEnd(){return noteFenceEnd},
+get noteFenceStart(){return noteFenceStart},
+get noteInput(){return noteState.noteInput},set noteInput(value){noteState.noteInput=value},
+get noteJoin(){return noteJoin},
+get noteLineType(){return noteLineType},
+get noteListLine(){return noteListLine},
+get noteMenu(){return noteState.noteMenu},set noteMenu(value){noteState.noteMenu=value},
+get noteMod(){return noteMod},
+get noteOutlineActive(){return noteState.noteOutlineActive},set noteOutlineActive(value){noteState.noteOutlineActive=value},
+get noteOutlineCollapsed(){return noteState.noteOutlineCollapsed},set noteOutlineCollapsed(value){noteState.noteOutlineCollapsed=value},
+get notePlain(){return notePlain},
+get noteQuery(){return noteState.noteQuery},set noteQuery(value){noteState.noteQuery=value},
+get noteSaving(){return noteState.noteSaving},set noteSaving(value){noteState.noteSaving=value},
+get noteSideTab(){return noteState.noteSideTab},set noteSideTab(value){noteState.noteSideTab=value},
+get noteSource(){return noteState.noteSource},set noteSource(value){noteState.noteSource=value},
+get noteTemplates(){return noteTemplates},
+get noteTimer(){return noteState.noteTimer},set noteTimer(value){noteState.noteTimer=value},
+get noteTitle(){return noteTitle},
+get noteWords(){return noteWords},
+get notify(){return notify},
+get oneSearchPhrase(){return oneSearchPhrase},
+get render(){return render},
+get route(){return route},
+get searchHitSnippet(){return searchHitSnippet},
+get session(){return session},
+get uid(){return uid},
+get workspace(){return workspace},
+get workspaceResponseCanAdvance(){return workspaceResponseCanAdvance},
+});
+import {createMarkdownViewController} from './features/notes/markdownView.js';
+const markdownViewController=createMarkdownViewController({
+get append(){return append},
+get el(){return el},
+get findReaderAttachment(){return findReaderAttachment},
+get noteBlocks(){return noteBlocks},
+get noteChanged(){return noteChanged},
+get noteComposing(){return noteComposing},
+get noteDraft(){return noteState.noteDraft},set noteDraft(value){noteState.noteDraft=value},
+get noteFenceEnd(){return noteFenceEnd},
+get noteFenceStart(){return noteFenceStart},
+get noteLineType(){return noteLineType},
+get noteListLine(){return noteListLine},
+get notify(){return notify},
+get previewAttachment(){return previewAttachment},
+get renderNoteBody(){return renderNoteBody},
+get safeURL(){return safeURL},
+});
+import {noteFence,noteListLine,noteFenceStart,noteFenceEnd,noteLineType,noteBlocks,noteJoin,notePlain,noteTitle,noteWords} from './features/notes/markdown.mjs';
 import {$,uid,clone,el,btn,append,safeURL,link} from './core/dom.js';
 import {createApiClient} from './core/api.js';
 const apiHost={get canvasGeometryCapability(){return canvasGeometryCapability},set canvasGeometryCapability(value){canvasGeometryCapability=value},
@@ -21,7 +92,7 @@ get RESEARCH_OBSERVE_MS(){return RESEARCH_OBSERVE_MS},
 get RESEARCH_PENDING_TTL_MS(){return RESEARCH_PENDING_TTL_MS},
 get TRASH(){return TRASH},
 get WEB_FRAME_SANDBOX(){return WEB_FRAME_SANDBOX},
-get activeNoteId(){return activeNoteId},set activeNoteId(value){activeNoteId=value},
+get activeNoteId(){return noteState.activeNoteId},set activeNoteId(value){noteState.activeNoteId=value},
 get api(){return api},
 get append(){return append},
 get attachIdentifierPdf(){return attachIdentifierPdf},
@@ -63,12 +134,12 @@ get mutate(){return mutate},
 get newLibraryItem(){return newLibraryItem},
 get newNote(){return newNote},
 get newResearchConversation(){return newResearchConversation},
-get noteDraft(){return noteDraft},set noteDraft(value){noteDraft=value},
+get noteDraft(){return noteState.noteDraft},set noteDraft(value){noteState.noteDraft=value},
 get noteEntries(){return noteEntries},
-get noteQuery(){return noteQuery},set noteQuery(value){noteQuery=value},
-get noteSource(){return noteSource},set noteSource(value){noteSource=value},
+get noteQuery(){return noteState.noteQuery},set noteQuery(value){noteState.noteQuery=value},
+get noteSource(){return noteState.noteSource},set noteSource(value){noteState.noteSource=value},
 get noteStatus(){return noteStatus},
-get noteTimer(){return noteTimer},set noteTimer(value){noteTimer=value},
+get noteTimer(){return noteState.noteTimer},set noteTimer(value){noteState.noteTimer=value},
 get noteTitle(){return noteTitle},
 get notify(){return notify},
 get oaControl(){return oaControl},
@@ -280,7 +351,7 @@ document.addEventListener('submit',event=>{if(workspace.busy&&!event.target.clos
 function libraryNavigationKey(){return JSON.stringify([route.view,route.collection,route.selected,selectedAttachment,route.query,route.tag,route.detailTab])}
 
 
-function expireSession(){oaJobs.clear();canvasShapeCapability=null;canvasDispose?.();canvasCloseNoteDialog();session.epoch++;clearTimeout(autoBulletinSaveTimer);pendingBulletinSave=null;bulletinDirty=false;autoBulletin=null;clearWebReader();globalThis.clearTimeout?.(noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();session.expired=true;canvasImportSyncMemory();const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
+function expireSession(){oaJobs.clear();canvasShapeCapability=null;canvasDispose?.();canvasCloseNoteDialog();session.epoch++;clearTimeout(autoBulletinSaveTimer);pendingBulletinSave=null;bulletinDirty=false;autoBulletin=null;clearWebReader();globalThis.clearTimeout?.(noteState.noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();session.expired=true;canvasImportSyncMemory();const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
 async function checkSession(){const d=await api('/api/session',{},true);if(!d.user?.id)throw Error('无法确认登录状态');if(session.user&&session.user.id!==d.user.id){expireSession();throw Error('登录账号已变化，请重新打开页面后继续')}session.user=d.user;session.expired=false;const banner=$('#sessionNotice');if(banner)banner.hidden=true;for(const [id,value] of [['accountName',d.user.displayName],['accountLabel',d.user.displayName],['accountEmail',d.user.email],['settingsAccountName',d.user.displayName],['settingsAccountEmail',d.user.email],['accountMethod',d.user.method==='password'?'邮箱和密码':'ChatGPT'],['accountRole',d.user.role==='owner'?'所有者':'成员']]){const node=$('#'+id);if(node)node.textContent=value||'—'}for(const id of ['openInvitations','ownerInvitationRow']){const node=$('#'+id);if(node)node.hidden=d.user.role!=='owner'}clearPendingInvite();return d.user}
 function sessionRequestCurrent(epoch,owner){return epoch===session.epoch&&(!owner||owner===session.user?.id)}
 const {api}=createApiClient(apiHost);
@@ -691,407 +762,90 @@ function webWindowStatus(){return webWindowOpen()?'网页已在新窗口中打�
 
 
 function webReader(container){featureViews.render('web','webReader',container)}
-let noteDraft=null,noteTimer=null,noteSaving=false,noteQuery='',noteSource=false,activeNoteId=null;
-const noteFence=/^ {0,3}(`{3,}|~{3,})(.*)$/,noteListLine=/^(\s*)([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/;
-function noteFenceStart(line){const match=String(line||'').match(noteFence);return match&&!(match[1][0]==='`'&&match[2].includes('`'))?{marker:match[1],info:match[2].trim()}:null}
-function noteFenceEnd(line,opening){const match=/^ {0,3}(`+|~+)[ \t]*$/.exec(String(line||''));return Boolean(opening&&match&&match[1][0]===opening.marker[0]&&match[1].length>=opening.marker.length)}
-function noteLineType(line){if(noteFenceStart(line))return 'code';if(/^\$\$\s*$/.test(line))return 'math';if(/^#{1,6}(\s|$)/.test(line))return 'heading';if(/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line))return 'hr';if(/^\s{0,3}>/.test(line))return 'quote';if(noteListLine.test(line))return 'list';if(/^\s*\|/.test(line))return 'table';return 'paragraph'}
-function noteBlocks(text){
- const lines=String(text??'').replace(/\r\n?/g,'\n').split('\n'),blocks=[];let i=0;
- while(i<lines.length){
-  const line=lines[i],type=noteLineType(line);if(!line.trim()){i++;continue}
-  const start=i;
-  if(type==='code'||type==='math'){const close=type==='code'?noteFenceStart(line):'$$';i++;while(i<lines.length&&!(type==='code'?noteFenceEnd(lines[i],close):/^\$\$\s*$/.test(lines[i])))i++;i=Math.min(i+1,lines.length)}
-  else if(type==='heading'||type==='hr')i++;
-  else if(type==='quote'||type==='table')while(i<lines.length&&lines[i].trim()&&noteLineType(lines[i])===type)i++;
-  else if(type==='list')while(i<lines.length&&lines[i].trim()&&(noteLineType(lines[i])==='list'||/^\s+\S/.test(lines[i])))i++;
-  else{i++;while(i<lines.length&&lines[i].trim()&&noteLineType(lines[i])==='paragraph')i++}
-  blocks.push(lines.slice(start,i).join('\n'))
- }
- return blocks
-}
-const noteJoin=blocks=>blocks.filter(b=>b.trim()).join('\n\n');
-function notePlain(line){return String(line||'').replace(/^#{1,6}\s+|^\s*>\s*|^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/,'').replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\*\*|~~|==|`|\*|(?<![A-Za-z0-9])__?|__?(?![A-Za-z0-9])/g,'').trim()}
-function noteTitle(body){const line=String(body||'').split('\n').find(l=>l.trim()&&!noteFence.test(l))||'';return notePlain(line).slice(0,60)||'无标题笔记'}
-function noteWords(body){const text=String(body||'').replace(/```[^\n]*|[#>*_~`|=\-\[\]()!]/g,' ');return (text.match(/[㐀-鿿豈-﫿]/g)||[]).length+(text.replace(/[㐀-鿿豈-﫿]/g,' ').match(/[A-Za-z0-9À-ɏ]+/g)||[]).length}
+
 function findReaderAttachment(id){
  for(const item of liveItems()){
   const file=item.attachments?.find(a=>a.id===id&&a.kind!=='link'&&!a.deletedAt);
   if(file)return file;
  }
 }
-function noteLink(label,href,nodes){
- if(href.startsWith('knowhow-source:')){
-  const link=el('a','note-link');append(link,...nodes);link.href='#';link.title='定位 PDF 原文';
-  link.onclick=e=>{
-   e.preventDefault();e.stopPropagation();
-   try{
-    const {id,page,indices,rects}=JSON.parse(decodeURIComponent(href.slice(15)));
-    const file=findReaderAttachment(id);
-    if(!file)throw Error('原附件已移除');
-    if(!Number.isSafeInteger(page)||page<1)throw Error('原文页码无效');
-    const anchor={page};
-    if(Array.isArray(indices))anchor.indices=indices.filter(i=>Number.isSafeInteger(i)&&i>=0);
-    if(Array.isArray(rects))anchor.rects=rects.filter(r=>Array.isArray(r)&&r.length===4&&r.every(Number.isFinite));
-    void previewAttachment(file,anchor);
-   }catch(error){notify(error.message,true)}
-  };
-  return link;
- }
-const a=el('a','note-link');append(a,...nodes);const safe=safeURL(href);if(safe){a.href=safe;a.target='_blank';a.rel='noopener noreferrer';a.title=safe+'（Ctrl/⌘ + 点击打开）';a.onclick=e=>{if(!(e.ctrlKey||e.metaKey))e.preventDefault()}}else a.className='note-link note-link-invalid';return a}
-function noteImage(alt,href){
- const safe=safeURL(href);if(!safe)return noteLink(alt,href,['🖼 '+(alt||'图片')]);
- const normalized=safe.startsWith('http://')?'https://'+safe.slice(7):safe,wrap=el('span','note-image-wrap'),img=el('img','note-image');
- img.src=normalized;img.alt=alt||'';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';
- const fallback=noteLink(alt,normalized,['🖼 '+(alt||'图片')]);fallback.classList?.add?.('note-image-fallback');fallback.hidden=true;
- img.onerror=()=>{img.hidden=true;fallback.hidden=false};
- wrap.append(img,fallback);return wrap
-}
-function noteInline(text){
- const out=[];let buffer='',i=0;const flush=()=>{if(buffer){out.push(buffer);buffer=''}},s=String(text??'');
- const rules=[
-  [/^\\([\\`*_~=\[\]()#>!|+\-.])/,m=>m[1]],
-  [/^(`+)([\s\S]*?[^`])\1(?!`)/,m=>el('code','',m[2].replace(/^ (.*) $/,'$1'))],
-  [/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/,m=>noteImage(m[1],m[2])],
-  [/^\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/,m=>noteLink(m[1],m[2],noteInline(m[1]))],
-  [/^<(https?:\/\/[^>\s]+)>/,m=>noteLink(m[1],m[1],[m[1]])],
-  [/^https?:\/\/[^\s<>()]+[^\s<>().,;:!?，。；：！？）」』]/,m=>noteLink(m[0],m[0],[m[0]])],
-  [/^(\*\*|__)(?=\S)([\s\S]*?\S)\1/,m=>append(el('strong'),...noteInline(m[2]))],
-  [/^~~(?=\S)([\s\S]*?\S)~~/,m=>append(el('del'),...noteInline(m[1]))],
-  [/^==(?=\S)([\s\S]*?\S)==/,m=>append(el('mark'),...noteInline(m[1]))],
-  [/^\*(?=\S)([\s\S]*?\S)\*/,m=>append(el('em'),...noteInline(m[1]))],
-  [/^_(?=\S)([\s\S]*?\S)_(?![A-Za-z0-9])/,m=>append(el('em'),...noteInline(m[1]))]
- ];
- while(i<s.length){
-  const rest=s.slice(i);let hit=null;
-  if(s[i]==='_'&&/[A-Za-z0-9]/.test(s[i-1]||'')){buffer+=s[i++];continue}
-  if('\\`*_~=[!<h'.includes(s[i]))for(const [re,make] of rules){const m=rest.match(re);if(m){hit=[m[0].length,make(m)];break}}
-  if(hit){flush();typeof hit[1]==='string'?buffer+=hit[1]:out.push(hit[1]);i+=hit[0]}else buffer+=s[i++]
- }
- flush();return out
-}
-function noteLines(text){const out=[];String(text).split('\n').forEach((line,i)=>{if(i)out.push(el('br'));out.push(...noteInline(line))});return out}
-function noteTable(src){
- const rows=src.split('\n').map(r=>r.trim().replace(/^\||\|$/g,'').split(/(?<!\\)\|/).map(c=>c.trim().replace(/\\\|/g,'|')));
- if(rows.length<2||!rows[1].every(c=>/^:?-{1,}:?$/.test(c)))return null;
- const align=rows[1].map(c=>c.startsWith(':')&&c.endsWith(':')?'center':c.endsWith(':')?'right':''),table=el('table','note-table'),head=el('thead'),body=el('tbody');
- const row=(cells,tag)=>{const tr=el('tr');align.forEach((a,i)=>{const cell=append(el(tag),...noteInline(cells[i]??''));if(a)cell.style&&(cell.style.textAlign=a);tr.append(cell)});return tr};
- head.append(row(rows[0],'th'));rows.slice(2).forEach(r=>body.append(row(r,'td')));append(table,head,body);return table
-}
-function noteList(src,index){
- const root={indent:-1,list:null,item:null},stack=[root];let lineNo=0;
- for(const line of src.split('\n')){
-  const m=line.match(noteListLine),at=lineNo++;
-  if(!m){const host=stack.at(-1).item;if(host)host.append(el('br'),...noteInline(line.trim()));continue}
-  const indent=m[1].replace(/\t/g,'  ').length,ordered=/\d/.test(m[2]);
-  while(stack.length>1&&indent<stack.at(-1).indent)stack.pop();
-  let level=stack.at(-1);
-  if(level===root||indent>level.indent){const list=el(ordered?'ol':'ul','note-list');if(ordered&&parseInt(m[2])!==1)list.setAttribute('start',String(parseInt(m[2])));(level.item||(level===root?null:level.item))?.append(list);level={indent,list,item:null};if(stack.length===1)root.list=list;stack.push(level)}
-  const li=el('li'),task=m[3];
-  if(task){li.className='note-task';const box=el('input');box.type='checkbox';box.checked=/x/i.test(task);box.setAttribute('aria-label','完成状态');if(index<0)box.disabled=true;box.onmousedown=e=>e.stopPropagation();box.onclick=e=>{e.stopPropagation();toggleNoteTask(index,at)};li.append(box)}
-  li.append(...noteInline(line.slice(m[0].length)));level.list.append(li);level.item=li
- }
- return root.list||el('ul','note-list')
-}
-function toggleNoteTask(index,line){if(!noteDraft||noteComposing()||index<0||typeof noteDraft.blocks[index]!=='string')return;const lines=noteDraft.blocks[index].split('\n');lines[line]=lines[line].replace(/\[( |x|X)\]/,m=>m==='[ ]'?'[x]':'[ ]');noteDraft.blocks[index]=lines.join('\n');noteChanged();renderNoteBody()}
-function noteBlockView(src,index){
- const type=noteLineType(src.split('\n')[0]);let node;
- if(!src.trim()){node=el('p','note-empty-line');node.append(el('br'))}
- else if(type==='heading'){const m=src.match(/^(#{1,6})\s*(.*)$/);node=append(el('h'+m[1].length),...noteInline(m[2].replace(/\s+#+\s*$/,'')))}
- else if(type==='hr')node=el('hr');
- else if(type==='code'||type==='math'){const lines=src.split('\n'),fence=lines[0],closed=lines.length>1&&(type==='math'?/^\$\$\s*$/.test(lines.at(-1)):noteFenceEnd(lines.at(-1),noteFenceStart(fence)));node=el('pre',type==='math'?'note-code note-math':'note-code');const lang=type==='code'?noteFenceStart(fence).info:'公式';if(lang)node.append(el('span','note-code-lang',lang));node.append(el('code','',lines.slice(1,closed?-1:undefined).join('\n')))}
- else if(type==='quote'){node=el('blockquote');noteBlocks(src.split('\n').map(l=>l.replace(/^\s{0,3}>\s?/,'')).join('\n')).forEach(b=>node.append(noteBlockView(b,-1)))}
- else if(type==='list')node=noteList(src,index);
- else if(type==='table')node=noteTable(src)||append(el('p'),...noteLines(src));
- else node=append(el('p'),...noteLines(src));
- return node
-}
-function openNoteDraft(note,isNew=false){noteDraft={id:note.id,owner:session.user?.id,epoch:session.epoch,base:clone(note),body:note.body,blocks:noteBlocks(note.body),active:-1,caret:0,isNew,dirty:false,generation:0,error:'',conflict:false};if(!noteDraft.blocks.length)noteDraft.blocks=[''];activeNoteId=note.id;noteOutlineActive=-1}
-function normalizeNoteBlocks(keep=noteDraft.active){const next=[];let active=-1;noteDraft.blocks.forEach((b,i)=>{if(i===keep){active=next.length;next.push(b)}else next.push(...noteBlocks(b))});if(!next.length)next.push('');noteDraft.blocks=next;noteDraft.active=active;return active}
-function activateNoteBlock(i,caret){if(!noteDraft||noteComposing())return;const keep=normalizeNoteBlocks(i);noteDraft.caret=Math.max(0,Math.min(caret??noteDraft.blocks[keep].length,noteDraft.blocks[keep].length));renderNoteBody()}
-function leaveNoteBlock(){if(!noteDraft||noteComposing()||noteDraft.active<0)return;normalizeNoteBlocks(-1);renderNoteBody()}
-function noteSetBlocks(blocks,active,caret){if(!noteDraft||noteComposing())return;noteDraft.blocks=blocks.length?blocks:[''];noteDraft.active=active;noteDraft.caret=caret;noteChanged();renderNoteBody()}
-function noteCaretFromPoint(e,node,src){try{const r=document.caretRangeFromPoint?.(e.clientX,e.clientY)||(()=>{const p=document.caretPositionFromPoint?.(e.clientX,e.clientY);return p&&{startContainer:p.offsetNode,startOffset:p.offset}})();if(!r||!node.contains?.(r.startContainer))return src.length;const walker=document.createTreeWalker(node,4);let before='',t;while((t=walker.nextNode())){if(t===r.startContainer){before+=t.nodeValue.slice(0,r.startOffset);break}before+=t.nodeValue}let at=0;for(const ch of before.replace(/\s+/g,'')){const found=src.indexOf(ch,at);if(found<0)break;at=found+1}return at}catch{return src.length}}
-function noteBlockClass(src){return 'note-input note-input-'+noteLineType(src.split('\n')[0])+(/^#{1,6}\s/.test(src)?' note-input-h'+src.match(/^#+/)[0].length:'')}
-function fitNoteInput(t){if(!t.style)return;t.style.height='auto';t.style.height=t.scrollHeight+'px'}
-function noteComposing(draft=noteDraft){return Boolean(draft?.composing?.isConnected&&draft.composing===noteInput)}
-function noteEditorCurrent(draft,input){return noteDraft===draft&&draft.owner===session.user?.id&&draft.epoch===session.epoch&&!session.expired&&route.view==='notes'&&input===noteInput&&input.isConnected}
-function bindNoteComposition(input,draft){input.addEventListener('compositionstart',()=>{if(!noteEditorCurrent(draft,input))return;draft.composing=input;globalThis.clearTimeout?.(noteTimer)});input.addEventListener('compositionend',()=>{if(draft.composing===input)draft.composing=null;if(noteEditorCurrent(draft,input))input.oninput?.()})}
-function renderNoteBody(){
- const page=$('#notePage'),draft=noteDraft;if(!page||!draft)return;if(noteComposing(draft)&&page.contains(noteInput))return;page.replaceChildren();noteInput=null;draft.composing=null;page.oncontextmenu=openNoteEditMenu;
- if(noteSource){const t=el('textarea','note-source');noteInput=t;t.value=noteDraft.body;t.spellcheck=false;t.setAttribute('aria-label','Markdown 源代码');t.oninput=()=>{if(!noteEditorCurrent(draft,t))return;draft.blocks=[t.value];noteChanged()};t.onkeydown=e=>noteShortcut(e,t);bindNoteComposition(t,draft);page.append(t);t.focus?.();return}
- let focusInput=null;
- noteDraft.blocks.forEach((src,i)=>{
-  if(i===noteDraft.active){const t=el('textarea',noteBlockClass(src));t.value=src;t.rows=1;t.spellcheck=false;t.placeholder=noteDraft.blocks.length===1?'开始书写…':'';t.setAttribute('aria-label','编辑段落 Markdown');t.oninput=()=>{if(!noteEditorCurrent(draft,t))return;draft.blocks[i]=t.value;t.className=noteBlockClass(t.value);fitNoteInput(t);noteChanged()};t.onkeydown=e=>noteKey(e,t,i);bindNoteComposition(t,draft);t.onblur=()=>{setTimeout(()=>{if(noteEditorCurrent(draft,t)&&!noteComposing(draft)&&!noteMenu?.editor&&draft.active===i&&document.activeElement!==t)leaveNoteBlock()},0)};page.append(t);focusInput=noteInput=t;return}
-  const node=noteDraft.blocks.length===1&&!src.trim()?el('p','note-placeholder','开始书写…'):noteBlockView(src,i);node.classList?.add?.('note-block');if(node.dataset)node.dataset.block=String(i);node.onmousedown=e=>{if(e.target?.closest?.('a')&&(e.ctrlKey||e.metaKey))return;e.preventDefault();activateNoteBlock(i,noteCaretFromPoint(e,node,src))};page.append(node)
- });
- const tail=el('div','note-tail');tail.setAttribute('aria-hidden','true');tail.onmousedown=e=>{e.preventDefault();if(e.button===2||noteComposing())return;const last=noteDraft.blocks.length-1;if(noteDraft.blocks[last].trim()){noteDraft.blocks.push('');activateNoteBlock(last+1,0)}else activateNoteBlock(last,0)};page.append(tail);
- if(focusInput){fitNoteInput(focusInput);focusInput.focus?.();focusInput.setSelectionRange?.(noteDraft.caret,noteDraft.caret)}
-}
-function noteWrap(t,before,after=before,placeholder=''){if(!noteEditorCurrent(noteDraft,t)||noteComposing())return;const a=t.selectionStart,b=t.selectionEnd,sel=t.value.slice(a,b)||placeholder;t.value=t.value.slice(0,a)+before+sel+after+t.value.slice(b);t.setSelectionRange?.(a+before.length,a+before.length+sel.length);t.oninput?.()}
-function noteShortcut(e,t){
- if(e.isComposing||noteComposing()||e.keyCode===229)return false;
- const mod=(e.ctrlKey||e.metaKey)&&!e.altKey,k=String(e.key||'').toLowerCase();if(!mod)return false;
- if(k==='s'){e.preventDefault();globalThis.clearTimeout?.(noteTimer);saveNote();return true}
- if(k==='/'){e.preventDefault();e.stopPropagation?.();toggleNoteSource();return true}
- if(noteSource)return false;
- const wrap={b:['**'],i:['*'],e:['`'],k:['[','](https://)','链接文字']}[k];
- if(wrap&&!e.shiftKey){e.preventDefault();e.stopPropagation?.();noteWrap(t,...wrap);return true}
- if(k==='x'&&e.shiftKey){e.preventDefault();noteWrap(t,'~~');return true}
- return false
-}
-function noteKey(e,t,i){
- if(e.isComposing||noteComposing()||e.keyCode===229)return;
- if(noteShortcut(e,t))return;
- const v=t.value,a=t.selectionStart,b=t.selectionEnd,type=noteLineType(v.split('\n')[0]),blocks=noteDraft.blocks;
- if(e.key==='Escape'){e.preventDefault();t.blur?.();leaveNoteBlock();return}
- if(e.key==='Tab'&&(type==='list'||type==='code')){e.preventDefault();const start=v.lastIndexOf('\n',a-1)+1;if(e.shiftKey){const n=v.slice(start).match(/^( {1,2}|\t)/)?.[0].length||0;if(n){t.value=v.slice(0,start)+v.slice(start+n);t.setSelectionRange?.(Math.max(start,a-n),Math.max(start,b-n))}}else{t.value=v.slice(0,start)+'  '+v.slice(start);t.setSelectionRange?.(a+2,b+2)}t.oninput();return}
- if(e.key==='Enter'&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey){
-  if(!v.includes('\n')&&(noteFenceStart(v)||v.trim()==='$$')&&a===v.length){const close=v.trim()==='$$'?'$$':noteFenceStart(v).marker;{e.preventDefault();noteSetBlocks([...blocks.slice(0,i),v.trim()+'\n\n'+close,...blocks.slice(i+1)],i,v.trim().length+1);return}}
-  if(type==='code'||type==='math'){const lines=v.split('\n'),closed=lines.length>1&&(type==='math'?/^\$\$\s*$/.test(lines.at(-1)):noteFenceEnd(lines.at(-1),noteFenceStart(lines[0])));if(closed&&a===v.length){e.preventDefault();noteSetBlocks([...blocks.slice(0,i+1),'',...blocks.slice(i+1)],i+1,0)}return}
-  if(type==='table')return;
-  e.preventDefault();const head=v.slice(0,a),tail=v.slice(b);
-  const line=head.slice(head.lastIndexOf('\n')+1),list=line.match(noteListLine),quote=line.match(/^\s{0,3}>\s?/);
-  if(type==='list'&&list){
-   if(!line.slice(list[0].length).trim()&&!tail.split('\n')[0].trim()){const before=head.slice(0,head.length-line.length).replace(/\n$/,''),after=tail.replace(/^\n/,'');noteSetBlocks([...blocks.slice(0,i),...(before?[before]:[]),'',...(after?[after]:[]),...blocks.slice(i+1)],i+(before?1:0),0);return}
-   const marker=list[1]+(/\d/.test(list[2])?(parseInt(list[2])+1)+list[2].slice(-1):list[2])+' '+(list[3]?'[ ] ':'');t.value=head+'\n'+marker+tail;t.setSelectionRange?.(a+1+marker.length,a+1+marker.length);t.oninput();return}
-  if(type==='quote'&&quote){if(!line.slice(quote[0].length).trim()){const before=head.slice(0,head.length-line.length).replace(/\n$/,'');noteSetBlocks([...blocks.slice(0,i),...(before?[before]:[]),tail.replace(/^\n/,'').replace(/^\s{0,3}>\s?/gm,''),...blocks.slice(i+1)],i+(before?1:0),0);return}t.value=head+'\n> '+tail;t.setSelectionRange?.(a+3,a+3);t.oninput();return}
-  if(type==='heading'&&!a){noteSetBlocks([...blocks.slice(0,i),'',...blocks.slice(i)],i+1,0);return}
-  noteSetBlocks([...blocks.slice(0,i),head.replace(/\s+$/,''),tail.replace(/^\s+/,''),...blocks.slice(i+1)],i+1,0);return
- }
- if(e.key==='Backspace'&&a===0&&b===0){
-  const prefix=v.match(/^(#{1,6}\s+|\s{0,3}>\s?|\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)/)?.[0];
-  if(prefix&&type!=='paragraph'){e.preventDefault();t.value=v.slice(prefix.length);t.oninput();t.setSelectionRange?.(0,0);return}
-  if(i===0)return;e.preventDefault();const prev=blocks[i-1];
-  if(noteLineType(prev)==='hr'){noteSetBlocks([...blocks.slice(0,i-1),...blocks.slice(i)],i-1,0);return}
-  const glue=!prev.trim()||!v?'':['code','math','list','quote','table'].includes(noteLineType(prev))?'\n':'';noteSetBlocks([...blocks.slice(0,i-1),prev+glue+v,...blocks.slice(i+1)],i-1,prev.length+glue.length);return
- }
- if((e.key==='ArrowUp'||e.key==='ArrowLeft')&&a===0&&b===0&&i>0){e.preventDefault();activateNoteBlock(i-1);return}
- if((e.key==='ArrowDown'||e.key==='ArrowRight')&&a===v.length&&b===v.length&&!e.shiftKey){if(i<blocks.length-1){e.preventDefault();activateNoteBlock(i+1,0)}else if(e.key==='ArrowDown'&&v.trim()){e.preventDefault();noteDraft.blocks.push('');activateNoteBlock(i+1,0)}}
-}
-function cacheNoteDraft(draft){
- if(!draft||session.expired||draft.owner!==session.user?.id||draft.epoch!==session.epoch)return;
- try{
-  const key='knowhow-note-draft:'+draft.owner;
-  if(draft.dirty||(noteSaving&&draft.attempted&&draft.body!==draft.attempted.body))sessionStorage.setItem(key,JSON.stringify({base:draft.base,isNew:draft.isNew,body:draft.body,attempted:draft.attempted}));
-  else sessionStorage.removeItem(key);
- }catch{if(draft.dirty)notify('浏览器无法暂存笔记；请保持页面打开',true)}
-}
-function restoreNoteDraft(){
- if(noteDraft||!session.user?.id)return;
- try{
-  const record=JSON.parse(sessionStorage.getItem('knowhow-note-draft:'+session.user.id));
-  if(!record?.base?.id||typeof record.body!=='string')return;
-  const saved=workspace.data.notes?.find(note=>note.id===record.base.id);
-  const committed=noteRecordSame(saved,record.attempted);
-  openNoteDraft(committed?saved:record.base,!committed&&record.isNew);
-  const draft=noteDraft;draft.body=record.body;openNoteDraftBlocks();
-  draft.dirty=draft.body!==saved?.body;
-  if(!draft.dirty){cacheNoteDraft(draft);return}
-  if(!committed&&(saved?!noteRecordSame(saved,record.base):!draft.isNew)){
-   draft.conflict=true;draft.error='云端版本已变化，本地草稿已恢复';
-  }else noteTimer=setTimeout(()=>saveNote(),800);
- }catch{}
-}
-async function retryOfflineNote(){
- const draft=noteDraft;
- if(!draft?.offlineRetry||draft.refreshing||noteSaving||session.expired||draft.epoch!==session.epoch)return;
- if(!await refreshNoteConflict(draft)||draft!==noteDraft)return;
- const saved=workspace.data.notes?.find(n=>n.id===draft.id);
- draft.offlineRetry=false;
- if(draft.dirty&&(noteRecordSame(saved,draft.base)||(draft.isNew&&!saved))){
-  draft.error='';draft.conflict=false;await saveNote();
- }
- cacheNoteDraft(draft);
-}
+function noteLink(...args){return markdownViewController.noteLink(...args)}
+function noteImage(...args){return markdownViewController.noteImage(...args)}
+function noteInline(...args){return markdownViewController.noteInline(...args)}
+function noteLines(...args){return markdownViewController.noteLines(...args)}
+function noteTable(...args){return markdownViewController.noteTable(...args)}
+function noteList(...args){return markdownViewController.noteList(...args)}
+function toggleNoteTask(...args){return markdownViewController.toggleNoteTask(...args)}
+function noteBlockView(...args){return markdownViewController.noteBlockView(...args)}
+function openNoteDraft(...args){return editorController.openNoteDraft(...args)}
+function normalizeNoteBlocks(...args){return editorController.normalizeNoteBlocks(...args)}
+function activateNoteBlock(...args){return editorController.activateNoteBlock(...args)}
+function leaveNoteBlock(...args){return editorController.leaveNoteBlock(...args)}
+function noteSetBlocks(...args){return editorController.noteSetBlocks(...args)}
+function noteCaretFromPoint(...args){return editorController.noteCaretFromPoint(...args)}
+function noteBlockClass(...args){return editorController.noteBlockClass(...args)}
+function fitNoteInput(...args){return editorController.fitNoteInput(...args)}
+function noteComposing(...args){return editorController.noteComposing(...args)}
+function noteEditorCurrent(...args){return editorController.noteEditorCurrent(...args)}
+function bindNoteComposition(...args){return editorController.bindNoteComposition(...args)}
+function renderNoteBody(...args){return editorController.renderNoteBody(...args)}
+function noteWrap(...args){return editorController.noteWrap(...args)}
+function noteShortcut(...args){return editorController.noteShortcut(...args)}
+function noteKey(...args){return editorController.noteKey(...args)}
+function cacheNoteDraft(...args){return editorController.cacheNoteDraft(...args)}
+function restoreNoteDraft(...args){return editorController.restoreNoteDraft(...args)}
+function retryOfflineNote(...args){return editorController.retryOfflineNote(...args)}
 globalThis.addEventListener?.('online',retryOfflineNote);
-function noteChanged(sourceBody){if(!noteDraft)return;noteDraft.body=typeof sourceBody==='string'?sourceBody:noteSource?(noteDraft.blocks[0]??''):noteJoin(noteDraft.blocks);noteDraft.dirty=noteDraft.body!==(noteDraft.isNew?'':noteDraft.base.body);noteDraft.generation++;cacheNoteDraft(noteDraft);if(!noteDraft.conflict&&!noteDraft.needsRefresh)noteDraft.error='';noteStatus();drawNoteItems();drawNoteOutline();const wt=$('#noteWindowTitle');if(wt)wt.textContent=noteTitle(noteDraft.body);globalThis.clearTimeout?.(noteTimer);if(noteDraft.dirty&&!noteComposing())noteTimer=setTimeout(()=>saveNote(),800)}
-function noteRecordSame(a,b){return Boolean(a&&b)&&['id','body','createdAt','updatedAt'].every(key=>a[key]===b[key])}
-async function saveNote(){
- const draft=noteDraft;if(noteComposing(draft))return false;
- if(!draft||!draft.dirty||draft.error||draft.needsRefresh||session.expired||!workspace.data||draft.owner!==session.user?.id||draft.epoch!==session.epoch)return !draft?.dirty&&!draft?.error;
- if(workspace.busy||noteSaving){globalThis.clearTimeout?.(noteTimer);noteTimer=setTimeout(()=>saveNote(),300);return false}
- const notes=workspace.data.notes||[],current=notes.find(n=>n.id===draft.id);
- if(!current&&!draft.isNew){draft.error='这篇笔记已在其他页面删除，正文仍保留在这里';draft.conflict=true;noteStatus();return false}
- if(current&&!noteRecordSame(current,draft.base)){draft.error='这篇笔记已在其他页面修改，你的输入仍保留';draft.conflict=true;noteStatus();return false}
- const now=new Date().toISOString(),sent={id:draft.id,body:draft.body,createdAt:current?.createdAt||draft.base.createdAt||now,updatedAt:now},owner=session.user?.id,epoch=session.epoch;
- draft.attempted=sent;cacheNoteDraft(draft);
- noteSaving=true;lock(true);noteStatus();
- try{
-  const baseRevision=workspace.revision;
-  const result=await api('/api/notes',{method:'PATCH',body:JSON.stringify({note:sent,base:draft.isNew?null:draft.base,revision:baseRevision})});
-  if(session.expired||session.user?.id!==owner||session.epoch!==epoch)return false;
-  if(!Number.isSafeInteger(result.revision)||result.revision<baseRevision)throw Error('保存响应版本无效');
-  if(result.state){
-   if(result.revision>=workspace.revision){
-    if(!workspaceResponseCanAdvance(result))throw Error('保存结果待核实');
-    workspace.data=result.state;workspace.revision=result.revision;
-   }
-  }else{
-   if(result.revision!==baseRevision+1||!noteRecordSame(result.note,sent))throw Error('保存结果待核实');
-   if(workspace.revision===baseRevision){
-    workspace.data={...workspace.data,notes:[result.note,...(workspace.data.notes||[]).filter(note=>note.id!==draft.id)]};
-    workspace.revision=result.revision;
-   }
-  }
-  const saved=(workspace.data.notes||[]).find(note=>note.id===draft.id);
-  if(!noteRecordSame(saved,sent))throw Error('保存结果待核实');
-  draft.base=clone(saved);draft.isNew=false;draft.dirty=draft.body!==saved.body;draft.attempted=null;draft.offlineRetry=false;cacheNoteDraft(draft);return true}
- catch(error){if(session.expired||session.user?.id!==owner||session.epoch!==epoch)return false;draft.error='保存结果待核实，输入已保留';draft.needsRefresh=true;draft.conflict=false;if(error.status===409)await refreshNoteConflict(draft,owner);else if(error.networkFailure||globalThis.navigator?.onLine===false){draft.offlineRetry=true;draft.error='保存失败，草稿已保留；联网后重试';setTimeout(()=>{if(noteDraft===draft)void retryOfflineNote()},5000)}return false}
- finally{noteSaving=false;lock(false);if(noteDraft===draft){noteStatus();renderNoteList();globalThis.clearTimeout?.(noteTimer);if(draft.dirty&&!draft.error&&!session.expired&&session.user?.id===owner&&session.epoch===epoch&&!noteComposing(draft))noteTimer=setTimeout(()=>saveNote(),800)}}
-}
-async function refreshNoteConflict(draft,owner=draft.owner){
- if(draft.refreshing||session.expired||session.user?.id!==owner||noteDraft!==draft||draft.epoch!==session.epoch)return false;draft.refreshing=true;const epoch=session.epoch;
- try{const fresh=await api('/api/state',{method:'GET',cache:'no-store'});if(session.expired||session.user?.id!==owner||noteDraft!==draft||epoch!==session.epoch)return false;if(!workspaceResponseCanAdvance(fresh))throw Error('云端读回不完整');workspace.data=fresh.state;workspace.revision=fresh.revision;draft.needsRefresh=false;const saved=(workspace.data.notes||[]).find(n=>n.id===draft.id);
-  if(draft.attempted&&noteRecordSame(saved,draft.attempted)){draft.base=clone(saved);draft.isNew=false;draft.dirty=draft.body!==saved.body;draft.error='';draft.conflict=false;draft.attempted=null}
-  else{draft.conflict=true;draft.error=saved?noteRecordSame(saved,draft.base)?'尚未保存，输入已保留':'云端版本已更新，你的输入仍保留。请选择要保留的版本':draft.isNew?'尚未保存，输入已保留':'这篇笔记已在其他页面删除，正文仍保留在这里'}return true
- }catch(error){if(!session.expired&&session.user?.id===owner&&noteDraft===draft&&epoch===session.epoch){draft.needsRefresh=true;draft.conflict=false;draft.error='无法核对云端版本，输入仍保留。请重试核对'}return false}finally{draft.refreshing=false;if(noteDraft===draft)noteStatus()}
-}
-function keepMyNote(){const draft=noteDraft;if(!draft||draft.needsRefresh||session.expired||draft.owner!==session.user?.id)return;const current=(workspace.data.notes||[]).find(n=>n.id===draft.id);if(current)draft.base=clone(current);else draft.isNew=true;draft.error='';draft.conflict=false;draft.dirty=true;saveNote()}
-function loadCloudNote(){if(!noteDraft||noteDraft.needsRefresh||session.expired||noteDraft.owner!==session.user?.id)return;const current=(workspace.data.notes||[]).find(n=>n.id===noteDraft.id);if(confirm(current?'放弃当前输入，载入云端版本？':'云端已删除这篇笔记，放弃当前保留的输入？')){noteDraft.dirty=false;cacheNoteDraft(noteDraft);if(current)openNoteDraft(current);else noteDraft=null;render()}}
-function noteStatus(){
- const box=$('#noteStatus');if(!box||!noteDraft)return;box.replaceChildren();const d=noteDraft;
- const text=d.error||(noteSaving?'保存中…':d.dirty?'未保存':d.isNew?'输入后自动保存':'已保存');box.append(el('span',d.error?'note-state note-error':'note-state',text));
- if(d.error&&d.needsRefresh){box.append(btn('重试核对',()=>refreshNoteConflict(d),'text-btn'))}
- else if(d.error&&d.conflict){box.append(btn('保留我的版本',keepMyNote,'text-btn'),btn('载入云端版本',loadCloudNote,'text-btn'))}
- else if(d.error)box.append(btn('重试',()=>{d.error='';saveNote()},'text-btn'));
- box.append(el('span','note-count',noteWords(d.body)+' 字'));
-}
-function noteEntries(){const saved=(workspace.data?.notes||[]).map(n=>n.id===noteDraft?.id?{...n,body:noteDraft.body}:n);if(noteDraft&&(noteDraft.isNew||noteDraft.dirty||noteDraft.error)&&!saved.some(n=>n.id===noteDraft.id))saved.unshift({id:noteDraft.id,body:noteDraft.body,updatedAt:noteDraft.base.updatedAt});return saved.sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)))}
-let noteSideTab='files';
-function renderNoteList(){
- const box=$('#notesPanel');if(!box)return;if(modeOf(route.view)!=='notes'||!workspace.data){closeNoteMenu();box.replaceChildren();delete box.dataset.noteSideTab;return}
- const existing=box.querySelector(noteSideTab==='outline'?'#noteOutline':'#noteItems');if(box.dataset.noteSideTab===noteSideTab&&existing){if(noteSideTab==='outline')drawNoteOutline();else drawNoteItems();return}
- closeNoteMenu();box.replaceChildren();box.dataset.noteSideTab=noteSideTab;
- const tabs=el('div','note-side-tabs');tabs.setAttribute('role','tablist');for(const [id,label] of [['files','文件'],['outline','大纲']]){const t=btn(label,()=>{noteSideTab=id;renderNoteList()},'note-side-tab'+(noteSideTab===id?' active':''));t.setAttribute('role','tab');t.setAttribute('aria-selected',String(noteSideTab===id));tabs.append(t)}
- box.append(tabs);
- if(noteSideTab==='outline'){const outline=el('div','note-outline');outline.id='noteOutline';outline.setAttribute('role','navigation');outline.setAttribute('aria-label','大纲');box.append(outline);drawNoteOutline();return}
- const search=el('input','note-search');search.type='search';search.placeholder='搜索笔记';search.setAttribute('aria-label','搜索笔记');search.value=noteQuery;search.oninput=()=>{noteQuery=search.value;drawNoteItems()};
- const items=el('div','note-items');items.id='noteItems';
- const add=btn('',newNote,'note-new');add.id='newNote';const icon=el('span','row-icon');icon.innerHTML=icons.add;append(add,icon,el('span','','新建笔记'));
- append(box,search,items,add);drawNoteItems()
-}
-let noteOutlineCollapsed=new Set(),noteOutlineActive=-1,noteSpyFrame=0;
-function noteHeadings(){return (noteDraft?.blocks||[]).map((b,i)=>{const m=b.match(/^(#{1,6})\s+(.+)$/);return m&&{level:m[1].length,text:notePlain('# '+m[2])||'无标题',index:i}}).filter(Boolean)}
-function scrollToNoteBlock(i){const node=[...($('#notePage')?.children||[])].find(c=>c.dataset?.block===String(i));node?.scrollIntoView?.({block:'start',behavior:'smooth'});noteOutlineActive=i;drawNoteOutline();window.closeMobileSidebar?.()}
-function drawNoteOutline(){
- const box=$('#noteOutline');if(!box)return;const heads=noteHeadings(),signature=JSON.stringify([noteDraft?.id,heads,noteOutlineActive,[...noteOutlineCollapsed]]);if(box.noteSignature===signature)return;box.noteSignature=signature;const focused=document.activeElement,focusKey=box.contains(focused)?focused.dataset.noteOutlineControl:null,scrollTop=box.scrollTop;box.replaceChildren();
- if(!heads.length)return;
- const min=Math.min(...heads.map(h=>h.level));let hideBelow=Infinity;
- heads.forEach((h,k)=>{
-  if(h.level>hideBelow)return;hideBelow=Infinity;
-  const key=(noteDraft?.id||'')+':'+h.index+':'+h.level+':'+h.text,parent=heads[k+1]?.level>h.level,collapsed=parent&&noteOutlineCollapsed.has(key);
-  const row=el('div','note-outline-row'+(h.index===noteOutlineActive?' active':''));if(row.style)row.style.paddingLeft=((h.level-min)*16)+'px';
-  if(parent){const toggle=btn('',()=>{collapsed?noteOutlineCollapsed.delete(key):noteOutlineCollapsed.add(key);drawNoteOutline()},'note-outline-toggle'+(collapsed?' collapsed':''));toggle.setAttribute('aria-label',(collapsed?'展开 ':'折叠 ')+h.text);toggle.setAttribute('aria-expanded',String(!collapsed));toggle.dataset.noteOutlineControl='toggle:'+h.index;row.append(toggle)}else row.append(el('span','note-outline-spacer'));
-  const item=btn(h.text,()=>scrollToNoteBlock(h.index),'note-outline-item note-outline-h'+h.level);item.title=h.text;item.dataset.noteOutlineControl='item:'+h.index;if(h.index===noteOutlineActive)item.setAttribute('aria-current','location');row.append(item);box.append(row);
-  if(collapsed)hideBelow=h.level
- });box.scrollTop=scrollTop;if(focusKey&&document.activeElement===document.body)[...box.querySelectorAll('button')].find(button=>button.dataset.noteOutlineControl===focusKey)?.focus({preventScroll:true})
-}
-function noteScrollSpy(){if(route.view!=='notes'||noteSideTab!=='outline'||!noteDraft)return;let current=-1;for(const c of $('#notePage')?.children||[]){if(c.dataset?.block===undefined||!/^h[1-6]$/i.test(c.tagName||''))continue;if(c.getBoundingClientRect().top<=90)current=Number(c.dataset.block);else break}if(current!==noteOutlineActive){noteOutlineActive=current;drawNoteOutline()}}
-window.addEventListener?.('scroll',()=>{closeNoteMenu();if(noteSpyFrame)return;noteSpyFrame=(globalThis.requestAnimationFrame||setTimeout)(()=>{noteSpyFrame=0;noteScrollSpy()})},{passive:true});
-function drawNoteItems(){
- const box=$('#noteItems');if(!box)return;const needle=noteQuery.trim().toLocaleLowerCase(),entries=noteEntries().filter(n=>!needle||n.body.toLocaleLowerCase().includes(needle)),focused=document.activeElement,hadFocus=box.contains(focused),scrollTop=box.scrollTop;
- box.oncontextmenu=e=>{e.preventDefault();openNoteMenu(e,null,null)};
- const old=new Map([...box.children].filter(node=>node.dataset?.noteId).map(node=>[node.dataset.noteId,node]));
- if(!entries.length){const message=needle?'没有匹配的笔记':'还没有笔记';if(box.firstChild?.textContent!==message||box.children.length!==1||box.firstChild?.dataset?.noteId)box.replaceChildren(el('p','hint',message));if(hadFocus&&!focused.isConnected)$('#notesPanel .note-search')?.focus({preventScroll:true});return}
- let previous=null;const live=new Set();
- for(const n of entries){let row=old.get(n.id);if(!row){row=btn('',()=>switchNote(n.id),'note-item');row.dataset.noteId=n.id}live.add(row);row.classList.toggle('active',n.id===noteDraft?.id);row.setAttribute('aria-current',n.id===noteDraft?.id?'page':'false');
-  if(row.noteBody!==n.body||row.noteDate!==n.updatedAt||row.noteQuery!==noteQuery){row.noteBody=n.body;row.noteDate=n.updatedAt;row.noteQuery=noteQuery;const title=noteTitle(n.body),snippet=String(n.body).split('\n').filter(l=>l.trim()&&!noteFence.test(l)&&!/^\s*\|?\s*:?-{3,}/.test(l)).slice(1).map(notePlain).join(' ').replace(/\s*\|\s*/g,' ').trim().slice(0,90);const terms=oneSearchPhrase(noteQuery),hit=searchHitSnippet(hiddenSearchTerms(terms,title),title,n.body);row.title=title;row.replaceChildren(hitEl('span','note-item-title',title,terms),el('span','note-item-date',n.updatedAt?new Date(n.updatedAt).toLocaleDateString('zh-CN'):'未保存'));if(hit||snippet)row.append(hitEl('span','note-item-snippet',hit||snippet,terms))}
-  row.oncontextmenu=e=>{e.preventDefault();e.stopPropagation?.();openNoteMenu(e,n,row)};const expected=previous?previous.nextSibling:box.firstChild;if(expected!==row){if(typeof box.moveBefore==='function'&&row.parentNode===box)box.moveBefore(row,expected);else box.insertBefore(row,expected)}previous=row;
- }
- for(const node of [...box.children])if(!live.has(node))node.remove();box.scrollTop=scrollTop;if(hadFocus&&focused.isConnected&&document.activeElement===document.body)focused.focus({preventScroll:true})
-}
+function noteChanged(...args){return editorController.noteChanged(...args)}
+function noteRecordSame(...args){return editorController.noteRecordSame(...args)}
+function saveNote(...args){return editorController.saveNote(...args)}
+function refreshNoteConflict(...args){return editorController.refreshNoteConflict(...args)}
+function keepMyNote(...args){return editorController.keepMyNote(...args)}
+function loadCloudNote(...args){return editorController.loadCloudNote(...args)}
+function noteStatus(...args){return editorController.noteStatus(...args)}
+function noteEntries(...args){return editorController.noteEntries(...args)}
 
-let noteMenu=null;
-function closeNoteMenu(){if(!noteMenu)return;noteMenu.host?.classList?.remove?.('menu-open');noteMenu.node.remove?.();document.removeEventListener?.('mousedown',noteMenu.outside,true);const restore=noteMenu.restore;noteMenu=null;restore?.()}
-function noteBody(n){return n.id===noteDraft?.id?noteDraft.body:n.body}
-function noteMenuItem(label,fn,{disabled=false,danger=false,hint='',checked}={}){const b=btn('',()=>{closeNoteMenu();fn()},'note-context-item'+(danger?' danger':'')+(checked?' checked':''));b.setAttribute('role',checked===undefined?'menuitem':'menuitemradio');if(checked!==undefined)b.setAttribute('aria-checked',String(checked));b.onmousedown=e=>e.preventDefault?.();append(b,el('span','',label),(hint||checked)&&el('span','note-context-hint',checked?'✓':hint));if(disabled){b.disabled=true;b.dataset.uiDisabled='true'}return b}
-function noteMenuSep(){const d=el('div','note-context-separator');d.setAttribute('role','separator');return d}
-function noteSubMenu(label,rows){const group=el('div','note-context-group'),sub=el('div','note-context-menu note-context-submenu'),b=btn('',()=>openNoteSub(group),'note-context-item has-sub');sub.setAttribute('role','menu');sub.setAttribute('aria-label',label);b.setAttribute('role','menuitem');b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded','false');b.onmousedown=e=>e.preventDefault?.();append(b,el('span','',label),el('span','note-context-arrow','›'));b.noteSub=sub;sub.noteGroup=group;append(sub,...rows.filter(Boolean));append(group,b,sub);group.onmouseenter=()=>openNoteSub(group);group.onmouseleave=()=>closeNoteSub(group);return group}
-function noteMenuRows(box){return [...box.children].map(c=>/\bnote-context-group\b/.test(c.className)?c.children[0]:c).filter(c=>c.tagName?.toLowerCase()==='button'&&!c.disabled)}
-function openNoteSub(group){const root=noteMenu?.node;if(!root)return;for(const g of root.children)if(g!==group&&/\bopen\b/.test(g.className))closeNoteSub(g);group.classList?.add?.('open');group.children[0].setAttribute('aria-expanded','true');const sub=group.children[1];if(!sub.style)return;sub.style.top='';const r=sub.getBoundingClientRect?.(),vh=globalThis.innerHeight||800;if(r)sub.style.top=(-6+Math.max(8-r.top,Math.min(0,vh-8-r.bottom)))+'px'}
-function closeNoteSub(group){group.classList?.remove?.('open');group.children[0]?.setAttribute?.('aria-expanded','false')}
-function showNoteMenu(menu,e,anchor,extra={}){
- document.body.append(menu);
- const box=anchor?.getBoundingClientRect?.(),x=e.clientX||box?.left||0,y=e.clientY||box?.bottom||0,w=menu.offsetWidth||220,h=menu.offsetHeight||260,vw=globalThis.innerWidth||1280,vh=globalThis.innerHeight||800;
- if(menu.style){menu.style.left=Math.max(8,Math.min(x,vw-w-8))+'px';menu.style.top=Math.max(8,Math.min(y,vh-h-8))+'px'}
- if(Math.min(x,vw-w-8)+w*2+8>vw)menu.classList?.add?.('flip');
- const outside=ev=>{if(!menu.contains?.(ev.target))closeNoteMenu()};noteMenu={node:menu,outside,...extra};document.addEventListener?.('mousedown',outside,true);
- menu.onkeydown=ev=>{
-  const open=[...menu.children].find(g=>/\bopen\b/.test(g.className)),level=open&&open.children[1].contains?.(document.activeElement)?open.children[1]:menu,items=noteMenuRows(level),at=items.indexOf(document.activeElement),cur=items[at];
-  if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){ev.preventDefault();items[(at+(ev.key==='ArrowDown'?1:-1)+items.length)%items.length]?.focus?.()}
-  else if(cur?.noteSub&&['ArrowRight','Enter',' '].includes(ev.key)){ev.preventDefault();openNoteSub(cur.noteSub.noteGroup);noteMenuRows(cur.noteSub)[0]?.focus?.()}
-  else if(level!==menu&&(ev.key==='ArrowLeft'||ev.key==='Escape')){ev.preventDefault();closeNoteSub(open);open.children[0].focus?.()}
-  else if(ev.key==='Escape'){ev.preventDefault();closeNoteMenu();extra.host?.focus?.()}
-  else if(ev.key==='Tab')closeNoteMenu()
- };
- noteMenuRows(menu)[0]?.focus?.()
-}
-function openNoteMenu(e,n,host){
- closeNoteMenu();const menu=el('div','note-context-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label',n?'笔记操作：'+noteTitle(noteBody(n)):'笔记操作');
- const item=noteMenuItem,sep=noteMenuSep,empty=n&&!noteBody(n).trim(),unsaved=n&&n.id===noteDraft?.id&&noteDraft.isNew&&!noteDraft.dirty;
- if(n)append(menu,item('打开',()=>switchNote(n.id),{disabled:n.id===noteDraft?.id}),sep());
- menu.append(item('新建笔记',newNote));
- if(n)append(menu,item('创建副本',()=>duplicateNote(n),{disabled:empty}),sep(),item('复制 Markdown',()=>copyNoteText(n),{disabled:empty}),item('导出为 .md 文件',()=>exportNoteFile(n),{disabled:empty}),sep(),item(unsaved?'丢弃空白笔记':'删除',()=>deleteNote(n),{danger:true}));
- host?.classList?.add?.('menu-open');showNoteMenu(menu,e,host,{host})
-}
+function renderNoteList(...args){return editorController.renderNoteList(...args)}
+
+function noteHeadings(...args){return editorController.noteHeadings(...args)}
+function scrollToNoteBlock(...args){return editorController.scrollToNoteBlock(...args)}
+function drawNoteOutline(...args){return editorController.drawNoteOutline(...args)}
+function noteScrollSpy(...args){return editorController.noteScrollSpy(...args)}
+window.addEventListener?.('scroll',()=>{closeNoteMenu();if(noteState.noteSpyFrame)return;noteState.noteSpyFrame=(globalThis.requestAnimationFrame||setTimeout)(()=>{noteState.noteSpyFrame=0;noteScrollSpy()})},{passive:true});
+function drawNoteItems(...args){return editorController.drawNoteItems(...args)}
+
+
+function closeNoteMenu(...args){return editorController.closeNoteMenu(...args)}
+function noteBody(...args){return editorController.noteBody(...args)}
+function noteMenuItem(...args){return editorController.noteMenuItem(...args)}
+function noteMenuSep(...args){return editorController.noteMenuSep(...args)}
+function noteSubMenu(...args){return editorController.noteSubMenu(...args)}
+function noteMenuRows(...args){return editorController.noteMenuRows(...args)}
+function openNoteSub(...args){return editorController.openNoteSub(...args)}
+function closeNoteSub(...args){return editorController.closeNoteSub(...args)}
+function showNoteMenu(...args){return editorController.showNoteMenu(...args)}
+function openNoteMenu(...args){return editorController.openNoteMenu(...args)}
 const noteMod=/Mac|iPhone|iPad/.test(globalThis.navigator?.platform||'')?'⌘':'Ctrl+';
-function noteBlockKind(src){const first=src.split('\n')[0],type=noteLineType(first);if(type==='heading')return 'h'+first.match(/^#+/)[0].length;if(type==='list'){const m=first.match(noteListLine);return m[3]?'task':/\d/.test(m[2])?'ol':'ul'}return type==='paragraph'?'p':type}
-function noteBlockText(src){const kind=noteBlockKind(src);let lines=src.split('\n');if(kind==='code'||kind==='math'){lines=lines.slice(1);if(lines.length&&(kind==='code'?noteFenceEnd(lines.at(-1),noteFenceStart(src.split('\n')[0])):/^\$\$\s*$/.test(lines.at(-1))))lines.pop()}else if(kind==='hr')lines=[''];else if(/^h/.test(kind))lines=lines.map(l=>l.replace(/^#{1,6}\s*/,''));else if(kind==='quote')lines=lines.map(l=>l.replace(/^\s{0,3}>\s?/,''));else if(['ul','ol','task'].includes(kind))lines=lines.map(l=>l.replace(noteListLine,''));return lines.length?lines:['']}
-function noteFormatBlock(src,kind){if(noteBlockKind(src)===kind)kind='p';const lines=noteBlockText(src),text=lines.join('\n');
- if(/^h[1-6]$/.test(kind))return '#'.repeat(Number(kind[1]))+' '+lines.map(l=>l.trim()).filter(Boolean).join(' ');
- if(kind==='quote')return lines.map(l=>'> '+l).join('\n');
- if(kind==='ul'||kind==='ol'||kind==='task')return lines.map((l,k)=>(kind==='ol'?k+1+'. ':kind==='task'?'- [ ] ':'- ')+l).join('\n');
- if(kind==='code'){const size=text.split('\n').reduce((max,line)=>Math.max(max,(/^ {0,3}(`+)[ \t]*$/.exec(line)?.[1].length||0)+1),3),marker='`'.repeat(size);return marker+'\n'+text+'\n'+marker}
- if(kind==='math')return '$$\n'+text+'\n$$';
- return text}
-function setNoteBlockKind(i,kind){if(!noteDraft||noteComposing()||noteSource||i<0)return;const k=normalizeNoteBlocks(i),blocks=[...noteDraft.blocks],v=noteFormatBlock(blocks[k],kind);blocks[k]=v;const end=noteBlockKind(v),closing=end==='code'?(noteFenceStart(v.split('\n')[0])?.marker.length||3)+1:end==='math'?3:0;noteSetBlocks(blocks,k,v.length-closing)}
+function noteBlockKind(...args){return editorController.noteBlockKind(...args)}
+function noteBlockText(...args){return editorController.noteBlockText(...args)}
+function noteFormatBlock(...args){return editorController.noteFormatBlock(...args)}
+function setNoteBlockKind(...args){return editorController.setNoteBlockKind(...args)}
 const noteTemplates={table:['| 列 1 | 列 2 |\n| --- | --- |\n|  |  |',2],code:['```\n\n```',4],math:['$$\n\n$$',3],hr:['---',0]};
-function insertNoteBlock(i,kind){if(!noteDraft||noteComposing()||noteSource)return;const [tpl,caret]=noteTemplates[kind],k=normalizeNoteBlocks(i),blocks=[...noteDraft.blocks];let at;if(k>=0&&!blocks[k].trim()){blocks[k]=tpl;at=k}else{at=k<0?blocks.length:k+1;blocks.splice(at,0,tpl)}if(kind==='hr'){blocks.splice(at+1,0,'');noteSetBlocks(blocks,at+1,0)}else noteSetBlocks(blocks,at,caret)}
-function noteEditText(t,a,b,text){if(!noteEditorCurrent(noteDraft,t)||noteComposing())return;t.focus?.();t.setSelectionRange?.(a,b);if(document.execCommand?.(text?'insertText':'delete',false,text))return;t.value=t.value.slice(0,a)+text+t.value.slice(b);t.setSelectionRange?.(a+text.length,a+text.length);t.oninput?.()}
-function noteClipboard(kind,t,a,b){
- const draft=noteDraft;if(!t||!noteEditorCurrent(draft,t)||noteComposing(draft))return;
- const value=t.value,selected=value.slice(a,b),current=()=>noteEditorCurrent(draft,t)&&!noteComposing(draft)&&t.value===value&&t.selectionStart===a&&t.selectionEnd===b;
- const apply=text=>{if(current())noteEditText(t,a,b,text);else if(noteDraft===draft&&draft.owner===session.user?.id&&draft.epoch===session.epoch&&!session.expired)notify('正文或选区已变化，请重新操作',true)};
- if(kind==='paste')return Promise.resolve().then(()=>navigator.clipboard.readText()).then(apply,()=>{if(noteEditorCurrent(draft,t))notify('浏览器未允许读取剪贴板，请按 '+noteMod+'V 粘贴',true)});
- return Promise.resolve().then(()=>navigator.clipboard.writeText(selected)).then(()=>{if(kind==='cut')apply('')},()=>{if(noteEditorCurrent(draft,t))notify('无法访问剪贴板，请按 '+noteMod+(kind==='cut'?'X':'C'),true)})
-}
+function insertNoteBlock(...args){return editorController.insertNoteBlock(...args)}
+function noteEditText(...args){return editorController.noteEditText(...args)}
+function noteClipboard(...args){return editorController.noteClipboard(...args)}
 
-let noteInput=null;
-function openNoteEditMenu(e){
- if(!noteDraft||noteComposing())return;e.preventDefault?.();closeNoteMenu();
- const t=noteInput,a=t?.selectionStart??0,b=t?.selectionEnd??0,i=noteSource?-1:noteDraft.active,src=i>=0?noteDraft.blocks[i]:'',kind=i>=0?noteBlockKind(src):'',item=noteMenuItem,sep=noteMenuSep,noSel=!t||a===b;
- const menu=el('div','note-context-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','编辑');
- append(menu,item('剪切',()=>noteClipboard('cut',t,a,b),{disabled:noSel,hint:noteMod+'X'}),item('复制',()=>noteClipboard('copy',t,a,b),{disabled:noSel,hint:noteMod+'C'}),item('粘贴',()=>noteClipboard('paste',t,a,b),{disabled:!t,hint:noteMod+'V'}),sep());
- if(!noteSource){
-  const para=(label,k)=>item(label,()=>setNoteBlockKind(i,k),{disabled:i<0||kind==='table',checked:kind===k}),wrap=(label,args,hint)=>item(label,()=>noteWrap(t,...args),{disabled:!t,hint}),ins=(label,k)=>item(label,()=>insertNoteBlock(i,k));
-  append(menu,
-   noteSubMenu('段落',[para('正文','p'),sep(),...[1,2,3,4,5,6].map(n=>para(['一','二','三','四','五','六'][n-1]+'级标题','h'+n)),sep(),para('引用','quote'),para('无序列表','ul'),para('有序列表','ol'),para('任务列表','task'),sep(),para('代码块','code'),para('公式块','math')]),
-   noteSubMenu('格式',[wrap('加粗',['**'],noteMod+'B'),wrap('斜体',['*'],noteMod+'I'),wrap('删除线',['~~'],noteMod+'Shift+X'),wrap('行内代码',['`'],noteMod+'E'),wrap('链接',['[','](https://)','链接文字'],noteMod+'K')]),
-   noteSubMenu('插入',[ins('表格','table'),ins('代码块','code'),ins('公式块','math'),ins('分隔线','hr')]),
-   sep());
- }
- menu.append(item('源代码模式',toggleNoteSource,{checked:noteSource,hint:noteSource?'':noteMod+'/'}));
- showNoteMenu(menu,e,t,{editor:true,restore:()=>{if(t&&noteInput===t){t.focus?.();t.setSelectionRange?.(a,b)}}})
-}
-function copyNoteText(n){Promise.resolve().then(()=>navigator.clipboard.writeText(noteBody(n))).then(()=>notify('已复制 Markdown'),()=>notify('无法复制，请在源代码模式中手动复制',true))}
-function exportNoteFile(n){const body=noteBody(n),name=noteTitle(body).replace(/[\\/:*?"<>|\s]+/g,' ').trim().slice(0,60)||'笔记',url=URL.createObjectURL(new Blob([body],{type:'text/markdown;charset=utf-8'})),a=el('a');a.href=url;a.download=name+'.md';document.body.append(a);a.click();a.remove?.();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-async function duplicateNote(n){const body=noteBody(n),draft=noteDraft,owner=session.user?.id,generation=draft?.generation;if(!body.trim()||!await flushNote())return;if(session.expired||session.user?.id!==owner||noteDraft!==draft)return;if(draft&&(draft.generation!==generation||draft.dirty||draft.error)){notify('笔记仍有新输入，请保存后再创建副本',true);return}const now=new Date().toISOString();openNoteDraft({id:uid(),body:'',createdAt:now,updatedAt:now},true);noteDraft.blocks=noteBlocks(body);noteSource=false;route.view='notes';render();noteChanged(body);notify('已创建副本')}
-async function deleteNote(n){
- if(workspace.busy||noteSaving){notify('正在保存，请稍后再删除',true);return}
- const isDraft=n.id===noteDraft?.id,saved=(workspace.data.notes||[]).some(x=>x.id===n.id);
- if(isDraft&&!saved){if(noteDraft.dirty&&!confirm('丢弃这篇未保存的笔记？'))return;globalThis.clearTimeout?.(noteTimer);noteDraft.dirty=false;cacheNoteDraft(noteDraft);noteDraft=null;activeNoteId=null;render();return}
- const linked=(workspace.data.topics||[]).filter(topic=>topic.canvasNoteId===n.id).length;
- if(!confirm('删除“'+noteTitle(noteBody(n))+'”？'+(linked?' '+linked+' 张画布卡片将显示失效关联。':'')+'此操作无法撤销。'))return;
- const draft=isDraft?noteDraft:null;if(draft){globalThis.clearTimeout?.(noteTimer);noteDraft=null;activeNoteId=null}
- const next=clone(workspace.data);next.notes=(next.notes||[]).filter(x=>x.id!==n.id);
- const removed=await mutate(next,'已删除笔记');if(draft){if(removed){draft.dirty=false;cacheNoteDraft(draft)}else{noteDraft=draft;activeNoteId=draft.id;render()}}
-}
-async function flushNote(){const draft=noteDraft;if(!draft)return true;globalThis.clearTimeout?.(noteTimer);if(draft.error){notify('当前笔记未保存：'+draft.error,true);return false}if(draft.dirty)await saveNote();if(draft.error)notify('当前笔记未保存：'+draft.error,true);return noteDraft===draft&&!draft.dirty&&!draft.error&&!session.expired&&draft.owner===session.user?.id}
-async function switchNote(id){if(id===noteDraft?.id){window.closeMobileSidebar?.();return}if(!await flushNote())return;const note=(workspace.data.notes||[]).find(n=>n.id===id);if(!note)return;openNoteDraft(note);noteSource=false;render()}
-async function newNote(){if(!workspace.data||session.expired)return;if(route.view!=='notes')route.view='notes';if(noteDraft?.isNew&&!noteDraft.dirty){noteDraft.active=0;render();return}if(!await flushNote())return;const now=new Date().toISOString();openNoteDraft({id:uid(),body:'',createdAt:now,updatedAt:now},true);noteDraft.active=0;noteSource=false;render()}
-function toggleNoteSource(){if(!noteDraft||noteComposing())return;if(noteSource){noteSource=false;openNoteDraftBlocks()}else{noteDraft.blocks=[noteDraft.body];noteDraft.active=-1;noteSource=true}render()}
-function openNoteDraftBlocks(){noteDraft.blocks=noteBlocks(noteDraft.body);if(!noteDraft.blocks.length)noteDraft.blocks=[''];noteDraft.active=-1}
+
+function openNoteEditMenu(...args){return editorController.openNoteEditMenu(...args)}
+function copyNoteText(...args){return editorController.copyNoteText(...args)}
+function exportNoteFile(...args){return editorController.exportNoteFile(...args)}
+function duplicateNote(...args){return editorController.duplicateNote(...args)}
+function deleteNote(...args){return editorController.deleteNote(...args)}
+function flushNote(...args){return editorController.flushNote(...args)}
+function switchNote(...args){return editorController.switchNote(...args)}
+function newNote(...args){return editorController.newNote(...args)}
+function toggleNoteSource(...args){return editorController.toggleNoteSource(...args)}
+function openNoteDraftBlocks(...args){return editorController.openNoteDraftBlocks(...args)}
 
 function notes(container){featureViews.render('notes','notes',container)}
 let bulletinPeriod='month',bulletinTopic='',bulletinJournal='',bulletinCollection='';
@@ -2572,7 +2326,7 @@ let canvasInsertNoteDialog=null,canvasNoteDialog=null,canvasNoteReturn=null,canv
 function canvasNoteContextCurrent(context){return Boolean(context)&&!session.expired&&context.owner===session.user?.id&&context.epoch===session.epoch}
 function canvasNoteTrackNavigation(){
  if(canvasInsertNoteDialog&&!canvasInsertNoteDialog.current())canvasInsertNoteDialog.close();
- const key=JSON.stringify([route.view,canvasParent,activeNoteId]);if(key!==canvasNoteNavigationKey){canvasNoteNavigationKey=key;canvasNoteNavigation++}
+ const key=JSON.stringify([route.view,canvasParent,noteState.activeNoteId]);if(key!==canvasNoteNavigationKey){canvasNoteNavigationKey=key;canvasNoteNavigation++}
  for(const [id,attempt]of canvasNoteLinkAttempts)if(!canvasNoteContextCurrent(attempt))canvasNoteLinkAttempts.delete(id);
  if(canvasNoteReturn&&!canvasNoteContextCurrent(canvasNoteReturn))canvasNoteReturn=null;
  if(canvasNoteDialog&&(!canvasNoteContextCurrent(canvasNoteDialog.attempt)||route.view!=='map'||canvasParent!==canvasNoteDialog.parentId))canvasCloseNoteDialog();
@@ -2581,9 +2335,9 @@ function canvasNoteReturnCurrent(){return canvasNoteContextCurrent(canvasNoteRet
 function workspaceResponseCanAdvance(result){return Boolean(result?.state&&['items','topics','edges','collections','subscriptions','runs'].every(key=>Array.isArray(result.state[key]))&&(result.state.notes===undefined||Array.isArray(result.state.notes))&&(result.state.canvasGroups==null||Array.isArray(result.state.canvasGroups))&&Number.isSafeInteger(result.revision)&&result.revision>=0&&Number.isSafeInteger(workspace.revision)&&result.revision>=workspace.revision&&(result.revision!==workspace.revision||JSON.stringify(result.state)===JSON.stringify(workspace.data)))}
 async function canvasReturnFromNote(){
  const destination=canvasNoteReturn;if(!canvasNoteReturnCurrent()||route.view!=='notes'||workspace.busy)return;
- const navigation=canvasNoteNavigation,request=++canvasNoteRequest,draft=noteDraft;
+ const navigation=canvasNoteNavigation,request=++canvasNoteRequest,draft=noteState.noteDraft;
  if(!await flushNote())return;
- if(!canvasNoteContextCurrent(destination)||canvasNoteReturn!==destination||request!==canvasNoteRequest||navigation!==canvasNoteNavigation||route.view!=='notes'||noteDraft!==draft)return;
+ if(!canvasNoteContextCurrent(destination)||canvasNoteReturn!==destination||request!==canvasNoteRequest||navigation!==canvasNoteNavigation||route.view!=='notes'||noteState.noteDraft!==draft)return;
  const validParent=!destination.parentId||workspace.data.topics.some(topic=>topic.id===destination.parentId),parentId=validParent?destination.parentId:'';
  const ids=new Set(workspace.data.topics.filter(topic=>(topic.parentId||'')===parentId).map(topic=>topic.id));
  canvasParent=parentId;canvasViewParent=parentId;canvasViewport=validParent?{...destination.viewport}:{x:40,y:20,zoom:.9};canvasViews.set(parentId,{...canvasViewport});
@@ -3338,7 +3092,7 @@ async function dismissDiscovery(){if(workspace.busy||!discoveryData||!discoveryS
 
 
 
-window.addEventListener?.('beforeunload',e=>{if(noteDraft?.dirty||noteDraft?.error){e.preventDefault();e.returnValue=''}});
+window.addEventListener?.('beforeunload',e=>{if(noteState.noteDraft?.dirty||noteState.noteDraft?.error){e.preventDefault();e.returnValue=''}});
 window.addEventListener?.('pagehide',()=>{canvasDispose?.();clearAccountLinkPasswords();clearWebReader();closeMacFilePicker()});
 window.addEventListener?.('focus',()=>{if(workspace.data&&route.view==='web'){const status=$('#webPopupStatus');if(status)status.textContent=webWindowStatus()}});
 if(window.addEventListener)window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});

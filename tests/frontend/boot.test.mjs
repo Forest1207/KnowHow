@@ -10,7 +10,7 @@ await test('built workbench boots and lazy routes render with fixture API',async
  // Happy DOM lacks the browser Option convenience constructor.
  globalThis.Option=function(text='',value=''){const option=document.createElement('option');option.text=text;option.value=value;return option};
  globalThis.requestAnimationFrame=window.requestAnimationFrame.bind(window);globalThis.cancelAnimationFrame=window.cancelAnimationFrame.bind(window);
- const state=emptyState();state.autoBulletin={enabled:false};const errors=[];window.addEventListener('error',event=>errors.push(event.message));
+ const state=emptyState();state.notes=[{id:'fixture-note',body:'# 测试笔记\n\n保存的正文',createdAt:'2026-01-01',updatedAt:'2026-01-01'}];state.autoBulletin={enabled:false};const errors=[];window.addEventListener('error',event=>errors.push(event.message));
  globalThis.fetch=async path=>{
   const url=String(path);let body;
   if(url==='/api/session')body={user:{id:'fixture-user',displayName:'Test',email:'test@example.test',role:'member'}};
@@ -30,6 +30,7 @@ await test('built workbench boots and lazy routes render with fixture API',async
   assert.equal(document.querySelector('#cloudBadge').textContent,'已连接');assert.ok(document.querySelector('.library-toolbar'));
   for(const route of ['notes','topics','subscriptions','web','library']){
    window.location.hash='#'+route;window.dispatchEvent(new window.HashChangeEvent('hashchange'));await settle();
+   if(route==='notes'){assert.equal(document.querySelector('#notePage h1')?.textContent,'测试笔记');document.querySelector('[aria-label="源代码模式"]').click();await settle();assert.equal(document.querySelector('.note-source')?.value,state.notes[0].body);document.querySelector('[aria-label="返回实时预览"]').click();await settle();assert.equal(document.querySelector('#notePage h1')?.textContent,'测试笔记');assert.ok(document.querySelector('#noteStatus [role="status"]'));}
    assert.equal(document.body.dataset.view,route);assert.ok(document.querySelector('#content').children.length);assert.equal(document.querySelector('#content').textContent.includes('页面暂时无法加载'),false,route);
   }
   assert.deepEqual(errors,[]);

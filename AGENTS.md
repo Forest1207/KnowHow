@@ -2,7 +2,7 @@
 
 ## 项目概述
 
-KnowHow 是基于 Vinext（Vite + Next.js App Router）与 Cloudflare Workers 构建的个人研究资料库，使用 D1（Drizzle ORM）、R2、Better Auth 与ESM 与渐进 React 前端（`ui/`）。
+KnowHow 是基于 Vinext（Vite + Next.js App Router）与 Cloudflare Workers 构建的个人研究资料库，使用 D1（Drizzle ORM）、R2、Better Auth 与 ESM、渐进 React 前端（`ui/`）。
 
 ## 常用命令
 
