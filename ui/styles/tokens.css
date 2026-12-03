@@ -25,6 +25,7 @@
   --focus-ring: var(--accent);
 
   /* Window surfaces: opaque fallback, translucent enhancement in windows.css. */
+  --reader-stage: #ededed;
   --win-backdrop: rgb(15 23 42 / .22);
   --win-bg: #fafafa;
   --win-glass: rgb(250 250 250 / .94);
@@ -89,6 +90,7 @@
   --accent-soft: #24354b;
   --success: #8ad4a6;
   --warning: #f0cc78;
+  --reader-stage: #1e1e1e;
   --win-backdrop: rgb(0 0 0 / .5);
   --win-bg: #262626;
   --win-glass: rgb(38 38 38 / .95);
@@ -117,6 +119,7 @@
   --accent-soft: #24354b;
   --success: #8ad4a6;
   --warning: #f0cc78;
+  --reader-stage: #1e1e1e;
   --win-backdrop: rgb(0 0 0 / .5);
   --win-bg: #262626;
   --win-glass: rgb(38 38 38 / .95);

@@ -59,14 +59,14 @@ function restoreTabs(options,activeId){
 function readPosition(owner,id){
  try{return JSON.parse(localStorage.getItem('knowhow-page:'+owner+':'+id))||{}}catch{return {}}
 }
-function readerMode(open){document.body.classList?.toggle('attachment-reader-open',open);if(shell){shell.className='attachment-reader'+(open?' is-reading':'')+(maximized?' reader-maximized':'');shell.hidden=!open}}
+function readerMode(open){document.body.classList?.toggle('attachment-reader-open',open);if(shell){shell.className='attachment-reader'+(open?' is-reading':'')+(maximized?' reader-maximized':'');shell.hidden=!open;if(open&&!shell.open)shell.showModal();else if(!open&&shell.open)shell.close()}}
 export function isPreviewOpen(){return Boolean(current&&shell&&!shell.hidden)}
 export function showLibrary(){activeDocument(null);current?.suspend?.();current=null;readerMode(false);if(windowTitle)windowTitle.textContent='我的文库';for(const s of sessions.values()){s.panel.hidden=true;s.tab.setAttribute('aria-selected','false')}libraryTab?.setAttribute('aria-selected','true')}
- export function closePreview(){dormantTabs.clear();for(const dispose of [...thumbnails])dispose();for(const s of [...sessions.values()])s.close();shell?.remove();shell=tabbar=libraryTab=windowTitle=readerWindow=null;owner=null;maximized=false;readerMode(false)}
+ export function closePreview(){readerMode(false);dormantTabs.clear();for(const dispose of [...thumbnails])dispose();for(const s of [...sessions.values()])s.close();shell?.remove();shell=tabbar=libraryTab=windowTitle=readerWindow=null;owner=null;maximized=false;readerMode(false)}
 function ensureShell(userId){
  if(owner!==null&&owner!==userId)closePreview();owner=userId;
  if(shell)return;
- shell=node('section',undefined,'attachment-reader');shell.setAttribute('aria-label','文件阅读器');
+ shell=node('dialog',undefined,'attachment-reader');shell.setAttribute('aria-label','文件阅读器');shell.addEventListener('cancel',event=>{event.preventDefault();showLibrary()});
  const window=node('div',undefined,'reader-window');readerWindow=window;
  const titlebar=node('div',undefined,'reader-titlebar');
  const lights=node('div',undefined,'reader-lights');

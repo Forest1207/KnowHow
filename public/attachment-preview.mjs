@@ -760,6 +760,8 @@ function readerMode(open) {
   if (shell) {
     shell.className = "attachment-reader" + (open ? " is-reading" : "") + (maximized ? " reader-maximized" : "");
     shell.hidden = !open;
+    if (open && !shell.open) shell.showModal();
+    else if (!open && shell.open) shell.close();
   }
 }
 function isPreviewOpen() {
@@ -778,6 +780,7 @@ function showLibrary() {
   libraryTab?.setAttribute("aria-selected", "true");
 }
 function closePreview() {
+  readerMode(false);
   dormantTabs.clear();
   for (const dispose of [...thumbnails]) dispose();
   for (const s of [...sessions.values()]) s.close();
@@ -791,8 +794,12 @@ function ensureShell(userId) {
   if (owner !== null && owner !== userId) closePreview();
   owner = userId;
   if (shell) return;
-  shell = node("section", void 0, "attachment-reader");
+  shell = node("dialog", void 0, "attachment-reader");
   shell.setAttribute("aria-label", "\u6587\u4EF6\u9605\u8BFB\u5668");
+  shell.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    showLibrary();
+  });
   const window2 = node("div", void 0, "reader-window");
   readerWindow = window2;
   const titlebar = node("div", void 0, "reader-titlebar");
