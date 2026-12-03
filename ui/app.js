@@ -1,3 +1,13 @@
+import {createOriginalAccessController} from './features/library/original-access.js';
+const originalAccessController=createOriginalAccessController({
+get session(){return session},
+get workspace(){return workspace},
+get el(){return el},
+get safeURL(){return safeURL},
+get routeToBrowser(){return routeToBrowser},
+get api(){return api},
+get previewAttachment(){return previewAttachment},
+});
 import {createReferenceActions,findReference} from './features/library/reference-actions.js';
 const referenceActions=createReferenceActions({
 get session(){return session},
@@ -398,6 +408,7 @@ get workspace(){return workspace},
 import {libraryDrafts,libraryState} from './features/library/state.ts';
 import {createInspectorController} from './features/library/inspector.js';
 const inspectorController=createInspectorController({
+disposeOriginalAccess:box=>originalAccessController.dispose(box),
 disposeItemMetrics:container=>itemMetricsController.disposeMetrics(container),
 get notify(){return notify},
 get session(){return session},
@@ -891,7 +902,7 @@ document.addEventListener('click',event=>{const button=event.target.closest?.('b
 document.addEventListener('submit',event=>{if(workspace.busy&&!event.target.closest?.('#providerEditor,#aiConfirm,.workbench-dialog')){event.preventDefault();event.stopImmediatePropagation()}},true);
 function libraryNavigationKey(){return JSON.stringify([route.view,route.collection,route.selected,selectedAttachment,route.query,route.tag,route.detailTab])}
 
-function expireSession(){closeIdentifyDialog();oaJobs.clear();canvasShapeCapability=null;canvasDispose?.();canvasCloseNoteDialog();session.epoch++;clearTimeout(autoBulletinSaveTimer);pendingBulletinSave=null;bulletinDirty=false;autoBulletin=null;clearWebReader();globalThis.clearTimeout?.(noteState.noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();session.expired=true;providersController.resetProviders();accountController.resetAccount();invitationsController.resetInvitations();canvasImportSyncMemory();const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
+function expireSession(){closeIdentifyDialog();originalAccessController.reset();canvasShapeCapability=null;canvasDispose?.();canvasCloseNoteDialog();session.epoch++;clearTimeout(autoBulletinSaveTimer);pendingBulletinSave=null;bulletinDirty=false;autoBulletin=null;clearWebReader();globalThis.clearTimeout?.(noteState.noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();session.expired=true;providersController.resetProviders();accountController.resetAccount();invitationsController.resetInvitations();canvasImportSyncMemory();const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
 async function checkSession(){const d=await api('/api/session',{},true);if(!d.user?.id)throw Error('无法确认登录状态');if(session.user&&session.user.id!==d.user.id){expireSession();throw Error('登录账号已变化，请重新打开页面后继续')}session.user=d.user;session.expired=false;const banner=$('#sessionNotice');if(banner)banner.hidden=true;for(const [id,value] of [['accountName',d.user.displayName],['accountLabel',d.user.displayName],['accountEmail',d.user.email],['settingsAccountName',d.user.displayName],['settingsAccountEmail',d.user.email],['accountMethod',d.user.method==='password'?'邮箱和密码':'ChatGPT'],['accountRole',d.user.role==='owner'?'所有者':'成员']]){const node=$('#'+id);if(node)node.textContent=value||'—'}for(const id of ['openInvitations','ownerInvitationRow']){const node=$('#'+id);if(node)node.hidden=d.user.role!=='owner'}clearPendingInvite();return d.user}
 function sessionRequestCurrent(epoch,owner){return epoch===session.epoch&&(!owner||owner===session.user?.id)}
 const {api}=createApiClient(apiHost);
@@ -1173,7 +1184,7 @@ function render(allowMotion=false){
  if(pageAnimator)return pageAnimator(update,{animate,kind});
  return update();
 }
-function renderNow(){itemAIController.disposeViews();referencesController.dispose();inspectorRailController.dispose();inspectorController.disposeLibraryInspector();featureViews.invalidate();canvasNoteTrackNavigation();if(canvasRuntime&&!canvasRuntime.matches?.())canvasDispose?.();canvasSyncMemory();if(route.view!==lastRenderedView){previewGeneration++;previewModule?.showLibrary()}disposeAttachmentInfo();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(route.view);modeViews[mode]=route.view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[route.view];document.body.dataset.view=route.view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');if(workspace.data&&route.view==='map'&&canvasRuntime?.reconcile?.(p)){rememberReading();lastRenderedView=route.view;return}canvasDispose?.();p.replaceChildren();p.classList.remove('research-page','project-page');if(!workspace.data)return;if(route.view==='library')library(p);if(route.view==='topics')showProjects(p);if(route.view==='map')map(p);if(route.view==='subscriptions')subscriptions(p);if(route.view==='bulletin')bulletin(p);if(route.view==='journals')legacySubscriptions(p);if(route.view==='wechat')renderWechat(p);if(route.view==='notes')notes(p);if(route.view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==route.view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=route.view}
+function renderNow(){originalAccessController.disposeViews();itemAIController.disposeViews();referencesController.dispose();inspectorRailController.dispose();inspectorController.disposeLibraryInspector();featureViews.invalidate();canvasNoteTrackNavigation();if(canvasRuntime&&!canvasRuntime.matches?.())canvasDispose?.();canvasSyncMemory();if(route.view!==lastRenderedView){previewGeneration++;previewModule?.showLibrary()}disposeAttachmentInfo();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(route.view);modeViews[mode]=route.view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[route.view];document.body.dataset.view=route.view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');if(workspace.data&&route.view==='map'&&canvasRuntime?.reconcile?.(p)){rememberReading();lastRenderedView=route.view;return}canvasDispose?.();p.replaceChildren();p.classList.remove('research-page','project-page');if(!workspace.data)return;if(route.view==='library')library(p);if(route.view==='topics')showProjects(p);if(route.view==='map')map(p);if(route.view==='subscriptions')subscriptions(p);if(route.view==='bulletin')bulletin(p);if(route.view==='journals')legacySubscriptions(p);if(route.view==='wechat')renderWechat(p);if(route.view==='notes')notes(p);if(route.view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==route.view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=route.view}
 const WEB_HISTORY_LIMIT=100,WEB_WINDOW_NAME='_blank',WEB_FRAME_SANDBOX='allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads';
 let webHistory={entries:[],index:-1},webWindow=null,webProbe=0;
 function webTarget(){return webHistory.index<0?null:webHistory.entries[webHistory.index]}
@@ -1369,68 +1380,9 @@ function reconcileLibraryDraft(...args){return draftsController.reconcileLibrary
 function newLibraryItem(...args){return draftsController.newLibraryItem(...args)}
 const libraryItemTypes=[['journal-article','期刊文章'],['book','图书'],['book-chapter','图书章节'],['conference-paper','会议论文'],['thesis','学位论文'],['report','报告'],['webpage','网页'],['newspaper-article','报纸文章'],['magazine-article','杂志文章'],['dataset','数据集'],['preprint','预印本'],['standard','标准'],['patent','专利'],['manuscript','手稿'],['document','文档'],['encyclopedia-article','百科全书条目'],['dictionary-entry','词典词条'],['blog-post','博客文章'],['forum-post','论坛帖子'],['letter','信件'],['email','电子邮件'],['interview','访谈'],['presentation','演示文稿'],['computer-program','计算机程序'],['artwork','艺术品'],['map','地图'],['audio-recording','音频'],['video-recording','视频'],['film','电影'],['podcast','播客'],['radio-broadcast','广播节目'],['tv-broadcast','电视节目'],['case','法律案例'],['bill','法案'],['statute','法规'],['hearing','听证会'],['instant-message','即时消息'],['note','笔记']];
 
-const oaJobs=new Map();
-let oaQueue=Promise.resolve();
-function oaCandidate(c){
- const ids=c.provenance?.identifiers||{};
- return {...Object.fromEntries(['doi','pmid','pmcid','arxiv','title'].map(k=>[k,String(c[k]||ids[k]||'')])),pdfUrl:String(c.pdfUrl||c.provenance?.pdfUrl||''),url:String(c.url||''),oa:c.oa===true};
-}
-function oaIdentifier(c){
- const ids=oaCandidate(c);return ['doi','pmid','pmcid','arxiv','pdfUrl'].find(k=>ids[k])||(/\.pdf(?:[?#]|$)/i.test(ids.url)?'url':'');
-}
-function oaItem(c){
- const ids=oaCandidate(c),exact=workspace.data.items.find(i=>!i.deletedAt&&(i===c||i.id===c.id));
- if(exact)return exact;
- return workspace.data.items.find(i=>!i.deletedAt&&['doi','pmid','pmcid','arxiv'].some(k=>ids[k]&&oaCandidate(i)[k].toLowerCase()===ids[k].toLowerCase()));
-}
-function oaPdf(item){return item?.attachments?.find(a=>a.kind!=='link'&&(a.mime==='application/pdf'||/\.pdf$/i.test(a.name||a.filename)))}
-function oaKey(c,id){const k=oaIdentifier(c);return session.epoch+':'+(id||k+':'+oaCandidate(c)[k])}
-function oaRefresh(){document.querySelectorAll('[data-oa-control]').forEach(node=>node.refreshOA?.())}
-function oaRun(candidate,itemId,download,expectedOwner=session.user?.id){
- const epoch=session.epoch,key=oaKey(candidate,itemId),previous=oaJobs.get(key);
- if(session.expired||session.user?.id!==expectedOwner||previous?.pending||oaPdf(workspace.data.items.find(i=>i.id===itemId)))return;
- oaJobs.set(key,{pending:true,label:download?'等待下载':'正在查找'});oaRefresh();
- const current=()=>!session.expired&&sessionRequestCurrent(epoch,expectedOwner);
- const run=async()=>{
-  if(!current())return;
-  try{
-   oaJobs.set(key,{pending:true,label:download?'正在获取全文':'正在查找'});oaRefresh();
-   const result=await api('/api/identifiers/attach',{method:'POST',body:JSON.stringify({itemId,candidate:oaCandidate(candidate),checkOnly:!download})});
-   if(!current())return;
-   if(result.attached){
-    if(!result.state||!Number.isInteger(result.revision))throw Error('附件保存响应不完整');
-    if(result.revision>workspace.revision){workspace.data=result.state;workspace.revision=result.revision}
-    oaJobs.delete(key);
-   }else oaJobs.set(key,{status:result.status,url:result.url});
-  }catch(error){if(current())oaJobs.set(key,{status:'failed',error:error.message})}
-  finally{if(current())oaRefresh()}
- };
- if(download)oaQueue=oaQueue.then(run,run);else void run();
-}
-function attachIdentifierPdf(candidate,itemId,owner=session.user?.id){
- if(oaIdentifier(candidate))oaRun(candidate,itemId,true,owner);
-}
-function queueImportedOriginals(rows){
- for(const c of rows){const item=oaItem(c);if(item)attachIdentifierPdf(c,item.id)}
- oaRefresh();
-}
-function oaControl(candidate){
- const box=el('span','attachment-actions');box.dataset.oaControl='';box.setAttribute('aria-live','polite');
- box.refreshOA=()=>{
-  box.replaceChildren();
-  const item=oaItem(candidate),pdf=oaPdf(item),job=oaJobs.get(oaKey(candidate,item?.id));
-  const publisher=safeURL(candidate.url)||(candidate.doi?'https://doi.org/'+encodeURI(candidate.doi):'');
-  if(pdf){const download=el('a','text-btn','下载原文');download.href='/api/attachments/'+encodeURIComponent(pdf.id);download.download=pdf.name||pdf.filename||'paper.pdf';box.append(btn('阅读原文',()=>previewAttachment(pdf),'text-btn'),download);return}
-  if(!oaIdentifier(candidate)){if(publisher)box.append(link('打开原文页面',publisher));return}
-  if(job?.pending){box.append(el('span','hint',job.label));return}
-  if(job?.status==='missing'){box.append(el('span','hint','未找到开放版本'));if(publisher)box.append(link('出版商页面',publisher))}
-  if(job?.status==='failed'){box.append(el('span','hint',job.error||'来源访问失败'));if(publisher)box.append(link('出版商页面',publisher))}
-  if(job?.status==='available'&&!item){if(safeURL(job.url))box.append(link('打开开放版本',job.url));return}
-  const save=Boolean(item&&(oaCandidate(candidate).pdfUrl||oaCandidate(candidate).arxiv||job?.status==='available'||job?.status==='failed'));
-  box.append(btn(save?(job?.status==='failed'?'重试下载':'下载并保存'):job?'重新查找':'查找原文',()=>oaRun(candidate,item?.id,save),'text-btn'));
- };
- box.refreshOA();return box;
-}
+function oaControl(...args){return originalAccessController.oaControl(...args)}
+function attachIdentifierPdf(...args){return originalAccessController.attachIdentifierPdf(...args)}
+function queueImportedOriginals(...args){return originalAccessController.queueImportedOriginals(...args)}
 
 const referenceCache=new Map(),referenceDetailCache=new Map();
 function referenceCacheKey(item){return JSON.stringify([session.user?.id||'',session.epoch,item.id,item.doi||'',item.pmid||''])}
