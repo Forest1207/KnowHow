@@ -1,3 +1,52 @@
+import {createProjectRecordController} from './features/projects/record-controller.js';
+const projectRecordController=createProjectRecordController({
+get $(){return $},
+get btn(){return btn},
+get currentProject(){return currentProject},
+get el(){return el},
+get field(){return field},
+get liveItems(){return liveItems},
+get noteTitle(){return noteTitle},
+get notify(){return notify},
+get openEditor(){return openEditor},
+get openResearchPdf(){return openResearchPdf},
+get previewAttachment(){return previewAttachment},
+get projectData(){return projectData},
+get projectDraftId(){return projectDraftId},
+get projectEditor(){return projectEditor},
+get projectKinds(){return projectKinds},
+get projectLevelLabels(){return projectLevelLabels},
+get projectModel(){return projectModel},set projectModel(value){projectModel=value},
+get projectSelectField(){return projectSelectField},
+get projectTopics(){return projectTopics},
+get render(){return render},
+get researchState(){return researchState},
+get route(){return route},
+get safeURL(){return safeURL},
+get session(){return session},
+get switchNote(){return switchNote},
+get workspace(){return workspace},
+});
+import {createProjectEditorController} from './features/projects/editor-controller.js';
+const projectEditorController=createProjectEditorController({
+get promptDialog(){return promptDialog},
+get $(){return $},
+get api(){return api},
+get btn(){return btn},
+get canvasGeometryStatus(){return canvasGeometryStatus},
+get editing(){return editing},set editing(value){editing=value},
+get el(){return el},
+get libraryRedoStack(){return libraryRedoStack},set libraryRedoStack(value){libraryRedoStack=value},
+get libraryUndoStack(){return libraryUndoStack},set libraryUndoStack(value){libraryUndoStack=value},
+get lock(){return lock},
+get notify(){return notify},
+get openEditor(){return openEditor},
+get projectPage(){return projectPage},set projectPage(value){projectPage=value},
+get render(){return render},
+get session(){return session},
+get workspace(){return workspace},
+get workspaceResponseCanAdvance(){return workspaceResponseCanAdvance},
+});
 import {researchState} from './features/research/state.ts';
 import {createListController} from './features/library/list.js';
 const listController=createListController({
@@ -1588,106 +1637,21 @@ function currentProject(id){const t=projectTopics().find(t=>t.id===id);if(!t)thr
 function openProject(id){if(projectPage!==id)projectTab='overview';projectPage=id;route.view='topics';render()}
 
 
-function openProjectSource(r){if(r.kind==='note'){if(!workspace.data.notes?.some(n=>n.id===r.sourceId)){notify('原笔记已移除');return}route.view='notes';void switchNote(r.sourceId).then(()=>render());return}if(!liveItems().some(i=>i.id===r.sourceId)){notify('原资料已移除');return}route.view='library';route.collection='all';route.query='';route.tag='';route.selected=r.sourceId;route.detailTab='reading';render()}
-function projectSourceView(parent,source){
- const box=el('div','project-source');box.append(el('span','pill',projectLevelLabels[source.level]||projectLevelLabels.legacy),el('span','hint',projectModel.sourceStatus(workspace.data,source)));
- if(source.quote)box.append(el('blockquote','',source.quote));if(source.locator)box.append(el('p','hint',source.locator));
- const url=safeURL(source.url);if(url){const a=el('a','text-btn',source.title);a.href=url;a.target='_blank';a.rel='noopener noreferrer';box.append(a)}else box.append(el('span','',source.title));
- if(source.kind==='citation'&&source.attachmentId&&source.page)box.append(btn('返回原文 · 第 '+source.page+' 页',()=>void openResearchPdf(source,{page:source.page,excerpt:source.quote}),'text-btn'));
- if(source.kind==='attachment')box.append(btn('返回原文 · 第 '+source.page+' 页',()=>{const a=workspace.data.items.find(i=>i.id===source.sourceId&&!i.deletedAt)?.attachments?.find(a=>a.id===source.attachmentId);if(a)void previewAttachment(a,{page:source.page});else notify('原附件已移除，摘录仍保留',true)},'text-btn'));
- if(['item','note'].includes(source.kind)&&source.sourceId)box.append(btn('查看原资料',()=>openProjectSource({kind:source.kind,sourceId:source.sourceId}),'text-btn'));parent.append(box);
-}
+function openProjectSource(...args){return projectRecordController.openProjectSource(...args)}
+function projectSourceView(...args){return projectRecordController.projectSourceView(...args)}
 // A form keeps its original revision and stable request ID until success or explicit refresh.
-function projectEditor(titleText,projectId,key,makeOperation,fill){
- const owner=session.user.id,epoch=session.epoch,storageKey='knowhow-project-draft:'+owner+':'+key;let expectedRevision=workspace.revision,receipt=null,saving=false,errorBox,reloadButton,retryButton;
- const sessionCurrent=()=>owner===session.user?.id&&epoch===session.epoch&&!session.expired;
- const current=()=>sessionCurrent()&&editing===submit&&$('#editor').open;
- const stash=()=>{if(!current()||saving)return;try{sessionStorage.setItem(storageKey,JSON.stringify({revision:expectedRevision,receipt,values:[...$('#fields').querySelectorAll('[name]')].map(i=>[i.name,i.value])}))}catch{}};
- const adopt=d=>{if(!d?.state||!Number.isSafeInteger(d.revision)||!workspaceResponseCanAdvance(d))throw Error('保存结果未确认');workspace.data=d.state;workspace.revision=d.revision;libraryUndoStack=[];libraryRedoStack=[]};
- const freeze=value=>{for(const i of $('#fields').querySelectorAll('input,textarea,select,button'))i.disabled=value;$('#saveEditor').disabled=value};
- const finish=()=>{const visible=current();try{sessionStorage.removeItem(storageKey);sessionStorage.removeItem('knowhow-project-id:'+owner+':'+key)}catch{}if(visible){$('#editor').close();if(projectId)projectPage=projectId;render()}notify('项目已保存')};
- async function send(payload){
-  if(!current()||saving||workspace.busy)return; if(canvasGeometryStatus().pending){throw Error('请先完成画布位置保存，再保存项目')}
-  saving=true;freeze(true);lock(true);errorBox.textContent='';
-  try{const d=await api('/api/projects/'+encodeURIComponent(projectId),{method:'PATCH',body:JSON.stringify(payload)});if(!sessionCurrent())return;adopt(d);finish()}
-  catch(error){if(current()){if([400,404,410,413].includes(error.status))receipt=null;errorBox.textContent=error.message;reloadButton.hidden=false;retryButton.hidden=!receipt;}else if(sessionCurrent())notify(error.message,true)}
-  finally{lock(false);saving=false;if(current()){freeze(false);if(receipt)for(const i of $('#fields').querySelectorAll('input,textarea,select'))i.disabled=true;stash()}}
- }
- async function submit(form){
-  if(!current()||saving)return;if(receipt){await send(receipt);return}const operation=makeOperation(form),fingerprint=JSON.stringify(operation);
-  if(receipt&&receipt.fingerprint!==fingerprint)throw Error('上次保存尚未核实，请先载入最新项目或重试原操作。草稿已保留。');
-  if(!receipt)receipt={fingerprint,requestId:crypto.randomUUID(),revision:expectedRevision,operation};stash();await send(receipt);
- }
- openEditor(titleText,submit);fill();
- errorBox=el('p','wide project-form-error');errorBox.setAttribute('role','status');
- reloadButton=btn('载入最新项目，保留草稿',async()=>{
-  if(!current()||saving||workspace.busy)return;saving=true;freeze(true);lock(true);
-  try{const d=await api('/api/state',{cache:'no-store'});if(!current())return;adopt(d);const p=workspace.data.topics.find(t=>t.id===projectId)?.project;
-   if(receipt&&p?.receipts?.some(r=>r.id===receipt.requestId)){finish();return}
-   expectedRevision=workspace.revision;receipt=null;
-   const live=p?{questions:p.questions,records:p.records}:null;
-   errorBox.textContent='已载入最新项目。请对照下方云端内容核对草稿，再明确保存。';
-   let comparison=$('#projectConflictComparison');if(!comparison){comparison=el('details','wide');comparison.id='projectConflictComparison';comparison.append(el('summary','','查看最新云端问题与记录'),el('pre'));$('#fields').append(comparison)}comparison.lastChild.textContent=JSON.stringify(live,null,2);
-   retryButton.hidden=true;
-  }catch(e){if(current())errorBox.textContent=e.message}finally{lock(false);saving=false;if(current()){freeze(false);if(receipt)for(const i of $('#fields').querySelectorAll('input,textarea,select'))i.disabled=true;stash()}}
- },'outline');reloadButton.hidden=true;
- retryButton=btn('重试原操作',()=>{if(receipt)void send(receipt)},'outline');retryButton.hidden=true;
- const discard=btn('放弃此草稿',()=>{if(saving)return;if(confirm('放弃此表单的未保存内容？')){try{sessionStorage.removeItem(storageKey);sessionStorage.removeItem('knowhow-project-id:'+owner+':'+key)}catch{}$('#editor').close()}},'text-btn');
- $('#fields').append(errorBox,reloadButton,retryButton,discard);
- try{const saved=JSON.parse(sessionStorage.getItem(storageKey)||'null');if(saved&&Array.isArray(saved.values)){expectedRevision=saved.revision;receipt=saved.receipt;for(const [name,value]of saved.values){const i=[...$('#fields').querySelectorAll('[name]')].find(i=>i.name===name);if(i){i.value=value;i.dispatchEvent(new Event('change'))}}errorBox.textContent='已恢复本页草稿；保存时将核对云端版本。';reloadButton.hidden=false;retryButton.hidden=!receipt}}catch{}
- if(receipt)for(const i of $('#fields').querySelectorAll('input,textarea,select'))i.disabled=true;
- $('#fields').oninput=$('#fields').onchange=stash;
-}
+function projectEditor(...args){return projectEditorController.projectEditor(...args)}
 
 
 
 
-function projectRecordEditor(t,q,kind,existing=null,ai=null){
- const data=projectData(t),id=existing?.id||projectDraftId(t.id+':record:'+(ai?.turn.id||q.id+':'+kind)),claims=data.records.filter(r=>r.kind==='claim'&&r.questionId===q.id);
- const sources=ai?(ai.citations||[]).map(c=>({key:'citation:'+c.number,label:c.title,selection:{kind:'citation',conversationId:ai.conversationId,turnId:ai.turn.id,number:c.number},text:[c.abstract,c.webExcerpt,c.quote,...(c.passages||[]).map(p=>p.excerpt)].filter(Boolean).join('\n\n')})):[...liveItems().map(i=>({key:'item:'+i.id,label:i.title,selection:{kind:'item',sourceId:i.id},text:i.abstract||''})),...(workspace.data.notes||[]).map(n=>({key:'note:'+n.id,label:noteTitle(n.body),selection:{kind:'note',sourceId:n.id},text:n.body}))];
- let readLinks=()=>[],sourceSelect,quoteInput,preview;
- projectEditor(existing?'编辑'+projectKinds[kind]:'保存'+projectKinds[kind],t.id,t.id+':record:'+(existing?.id||ai?.turn.id||q.id+':'+kind),f=>{
-  const record={id,questionId:q.id,kind,text:f.get('text').trim()};
-  if(kind==='task'){record.status=f.get('status');record.dueDate=f.get('dueDate')}
-  if(kind==='evidence')record.links=readLinks();
-  const selected=sources.find(s=>s.key===f.get('source'));
-  if(kind==='evidence'&&!selected&&!existing?.sources?.length)throw Error('证据必须选择来源');
-  return {type:'record.save',record,...(selected?{source:{...selected.selection,quote:f.get('quote')||''}}:{})};
- },()=>{
-  const input=field('text',kind==='evidence'?'这条证据支持什么具体论述？':'内容',existing?.text||ai?.turn.answer.text||'','textarea',true);input.required=true;input.maxLength=30000;
-  if(kind==='task'){projectSelectField('status','任务状态',projectModel.TASK_STATUSES.map(s=>[s,s]),existing?.status||'待办');field('dueDate','截止日期（选填）',existing?.dueDate||'','date')}
-  if(kind==='evidence'||ai?.citations.length){
-   sourceSelect=projectSelectField('source',existing?.sources?.length?'来源（不替换则保留原快照）':'选择来源',[['',existing?.sources?.length?'保留原来源快照':'请选择来源'],...sources.map(s=>[s.key,s.label])],'');
-   preview=el('pre','wide project-source-preview');preview.setAttribute('aria-label','可核对的来源文字');$('#fields').append(preview);
-   quoteInput=field('quote','选择后粘贴准确摘录（最多 2000 字，可留空保存元数据）','','textarea',true);quoteInput.maxLength=2000;
-   sourceSelect.onchange=()=>{const selected=sources.find(s=>s.key===sourceSelect.value);preview.textContent=selected?.text||'没有可用摘录；仅能记录元数据。';quoteInput.value='';quoteInput.disabled=!selected};sourceSelect.onchange();
-   if(existing)for(const s of existing.sources||[])projectSourceView($('#fields'),s);
-  }
-  if(kind==='evidence'){
-   const area=el('fieldset','wide project-stance-fields');area.append(el('legend','','针对结论的立场'));const selects=[];
-   for(const claim of claims){const label=el('label','',claim.text),select=el('select');select.name='stance:'+claim.id;for(const value of ['不关联',...projectModel.STANCES])select.add(new Option(value,value));select.value=existing?.links?.find(l=>l.claimId===claim.id)?.stance||'不关联';label.append(select);area.append(label);selects.push([claim.id,select])}
-   if(!claims.length)area.append(el('p','hint','尚无结论，证据将保留在“待分类”。建立结论后可编辑关联。'));$('#fields').append(area);readLinks=()=>selects.filter(([,s])=>s.value!=='不关联').map(([claimId,s])=>({claimId,stance:s.value}));
-  }
- });
-}
+function projectRecordEditor(...args){return projectRecordController.projectRecordEditor(...args)}
 
 
 function showProjects(container){featureViews.render('projects','showProjects',container)}
 
 function projectRequest(){const binding=researchState.researchConversation?researchState.researchConversation.projectBinding:draftProjectChat;return binding?{projectBinding:binding}:{}}
-function saveProjectAnswer(turn,citations){
- const binding=researchState.researchConversation?.projectBinding,conversationId=researchState.researchConversation?.id,projects=projectTopics(),owner=session.user.id;
- if(!projects.length){notify('请先创建研究项目');return}
- let projectSelect,questionSelect;
- openEditor('选择保存位置与类型',f=>{
-  if(owner!==session.user?.id)throw Error('账号已变化');const t=currentProject(f.get('project')),q=projectData(t).questions.find(q=>q.id===f.get('question'));if(!q)throw Error('请先添加研究问题');
-  const kind=f.get('kind');if(['report','outline'].includes(kind)){const references=citations.map(c=>'来源：'+c.title+' · '+(safeURL(c.url||c.landingUrl)||'')+'（以对话中实际可用的来源范围为准）').join('\n\n');projectOutputEditor(t,kind,{title:t.title+(kind==='outline'?' · AI 综述提纲':' · AI 研究成果'),content:turn.answer.text+(references?'\n\n## 对话引用来源\n\n'+references:'')});return}
-  projectRecordEditor(t,q,kind,null,{turn,citations,conversationId});
- });
- projectSelect=projectSelectField('project','研究项目',projects.map(t=>[t.id,t.title]),binding?.id||projects[0].id);questionSelect=projectSelectField('question','研究问题',[],'');
- const refresh=()=>{questionSelect.replaceChildren();for(const q of projectData(currentProject(projectSelect.value)).questions)questionSelect.add(new Option(q.text,q.id));if(projectSelect.value===binding?.id&&binding.questionId)questionSelect.value=binding.questionId};projectSelect.onchange=refresh;refresh();
- const kind=projectSelectField('kind','保存为',[...Object.entries(projectKinds).slice(0,3),['report','研究成果'],['outline','综述提纲']],'claim');if(!citations.length)kind.querySelector('option[value=evidence]').disabled=true;$('#saveEditor').textContent='继续核对内容与来源';
-}
+function saveProjectAnswer(...args){return projectRecordController.saveProjectAnswer(...args)}
 
 
 
@@ -1698,15 +1662,7 @@ function saveProjectAnswer(turn,citations){
 
 
 
-function projectOutputEditor(t,kind,existing=null){
- const key=t.id+':output:'+kind,id=projectDraftId(key),generated=existing?.content||projectModel.projectDocument(workspace.data,t,kind);
- if(generated.length>100000){notify('成果超过单版本 10 万字上限，请精简项目记录后重试',true);return}
- projectEditor('核对并保存'+(kind==='outline'?'综述提纲':'研究成果')+'新版本',t.id,key,f=>({type:'output.save',id,kind,title:f.get('title').trim(),content:f.get('content').trim(),sourceOutputId:existing?.id||''}),()=>{
-  $('#fields').append(el('p','wide hint','文稿已按当前记录生成，可修改后保存。保存为独立版本；项目后续变化会提示重新核对，不会改写历史版本。'));
-  const title=field('title','成果标题',existing?.title||t.title+(kind==='outline'?' · 综述提纲':' · 研究成果'));title.required=true;title.maxLength=300;
-  const content=field('content','成果正文（Markdown）',generated,'textarea',true);content.required=true;content.maxLength=100000;content.rows=18;
- });
-}
+function projectOutputEditor(...args){return projectRecordController.projectOutputEditor(...args)}
 
 
 
