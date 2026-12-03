@@ -1,3 +1,4 @@
+import {researchState} from './features/research/state.ts';
 import {createListController} from './features/library/list.js';
 const listController=createListController({
 get $(){return $},
@@ -263,7 +264,7 @@ get canvasShapeRememberCapabilities(){return canvasShapeRememberCapabilities},
 get canvasShapesSupported(){return canvasShapesSupported},
 get canvasTextSupported(){return canvasTextSupported},
 get expireSession(){return expireSession},
-get researchJobsCapability(){return researchJobsCapability},set researchJobsCapability(value){researchJobsCapability=value},
+get researchJobsCapability(){return researchState.researchJobsCapability},set researchJobsCapability(value){researchState.researchJobsCapability=value},
 get session(){return session},
 get sessionRequestCurrent(){return sessionRequestCurrent},};
 import {mountNavigation} from './components/ModeNavigation.tsx';
@@ -363,57 +364,57 @@ get renderLibraryTags(){return renderLibraryTags},
 get renderNoteBody(){return renderNoteBody},
 get renderNoteList(){return renderNoteList},
 get renderReadingContent(){return renderReadingContent},
-get researchActiveJob(){return researchActiveJob},set researchActiveJob(value){researchActiveJob=value},
-get researchAnswerStyle(){return researchAnswerStyle},set researchAnswerStyle(value){researchAnswerStyle=value},
-get researchCollection(){return researchCollection},set researchCollection(value){researchCollection=value},
+get researchActiveJob(){return researchState.researchActiveJob},set researchActiveJob(value){researchState.researchActiveJob=value},
+get researchAnswerStyle(){return researchState.researchAnswerStyle},set researchAnswerStyle(value){researchState.researchAnswerStyle=value},
+get researchCollection(){return researchState.researchCollection},set researchCollection(value){researchState.researchCollection=value},
 get researchComposerDrafts(){return researchComposerDrafts},
-get researchConsent(){return researchConsent},set researchConsent(value){researchConsent=value},
-get researchConversation(){return researchConversation},set researchConversation(value){researchConversation=value},
-get researchEpoch(){return researchEpoch},set researchEpoch(value){researchEpoch=value},
-get researchError(){return researchError},set researchError(value){researchError=value},
-get researchFile(){return researchFile},set researchFile(value){researchFile=value},
-get researchFocus(){return researchFocus},set researchFocus(value){researchFocus=value},
-get researchFollowupsOpen(){return researchFollowupsOpen},set researchFollowupsOpen(value){researchFollowupsOpen=value},
+get researchConsent(){return researchState.researchConsent},set researchConsent(value){researchState.researchConsent=value},
+get researchConversation(){return researchState.researchConversation},set researchConversation(value){researchState.researchConversation=value},
+get researchEpoch(){return researchState.researchEpoch},set researchEpoch(value){researchState.researchEpoch=value},
+get researchError(){return researchState.researchError},set researchError(value){researchState.researchError=value},
+get researchFile(){return researchState.researchFile},set researchFile(value){researchState.researchFile=value},
+get researchFocus(){return researchState.researchFocus},set researchFocus(value){researchState.researchFocus=value},
+get researchFollowupsOpen(){return researchState.researchFollowupsOpen},set researchFollowupsOpen(value){researchState.researchFollowupsOpen=value},
 get researchFromTopic(){return researchFromTopic},
-get researchHistory(){return researchHistory},set researchHistory(value){researchHistory=value},
-get researchHistoryNext(){return researchHistoryNext},set researchHistoryNext(value){researchHistoryNext=value},
-get researchHistoryProject(){return researchHistoryProject},set researchHistoryProject(value){researchHistoryProject=value},
-get researchHistoryQuery(){return researchHistoryQuery},set researchHistoryQuery(value){researchHistoryQuery=value},
-get researchInitialized(){return researchInitialized},set researchInitialized(value){researchInitialized=value},
-get researchJobController(){return researchJobController},set researchJobController(value){researchJobController=value},
-get researchJobsCapability(){return researchJobsCapability},set researchJobsCapability(value){researchJobsCapability=value},
-get researchLive(){return researchLive},set researchLive(value){researchLive=value},
-get researchLiveStarted(){return researchLiveStarted},set researchLiveStarted(value){researchLiveStarted=value},
-get researchLoading(){return researchLoading},set researchLoading(value){researchLoading=value},
-get researchMenu(){return researchMenu},set researchMenu(value){researchMenu=value},
-get researchMode(){return researchMode},set researchMode(value){researchMode=value},
+get researchHistory(){return researchState.researchHistory},set researchHistory(value){researchState.researchHistory=value},
+get researchHistoryNext(){return researchState.researchHistoryNext},set researchHistoryNext(value){researchState.researchHistoryNext=value},
+get researchHistoryProject(){return researchState.researchHistoryProject},set researchHistoryProject(value){researchState.researchHistoryProject=value},
+get researchHistoryQuery(){return researchState.researchHistoryQuery},set researchHistoryQuery(value){researchState.researchHistoryQuery=value},
+get researchInitialized(){return researchState.researchInitialized},set researchInitialized(value){researchState.researchInitialized=value},
+get researchJobController(){return researchState.researchJobController},set researchJobController(value){researchState.researchJobController=value},
+get researchJobsCapability(){return researchState.researchJobsCapability},set researchJobsCapability(value){researchState.researchJobsCapability=value},
+get researchLive(){return researchState.researchLive},set researchLive(value){researchState.researchLive=value},
+get researchLiveStarted(){return researchState.researchLiveStarted},set researchLiveStarted(value){researchState.researchLiveStarted=value},
+get researchLoading(){return researchState.researchLoading},set researchLoading(value){researchState.researchLoading=value},
+get researchMenu(){return researchState.researchMenu},set researchMenu(value){researchState.researchMenu=value},
+get researchMode(){return researchState.researchMode},set researchMode(value){researchState.researchMode=value},
 get researchNavigationBlocked(){return researchNavigationBlocked},
 get researchNoteAction(){return researchNoteAction},
-get researchObserver(){return researchObserver},set researchObserver(value){researchObserver=value},
-get researchOwner(){return researchOwner},set researchOwner(value){researchOwner=value},
-get researchPapersOpen(){return researchPapersOpen},set researchPapersOpen(value){researchPapersOpen=value},
-get researchPending(){return researchPending},set researchPending(value){researchPending=value},
-get researchPlan(){return researchPlan},set researchPlan(value){researchPlan=value},
+get researchObserver(){return researchState.researchObserver},set researchObserver(value){researchState.researchObserver=value},
+get researchOwner(){return researchState.researchOwner},set researchOwner(value){researchState.researchOwner=value},
+get researchPapersOpen(){return researchState.researchPapersOpen},set researchPapersOpen(value){researchState.researchPapersOpen=value},
+get researchPending(){return researchState.researchPending},set researchPending(value){researchState.researchPending=value},
+get researchPlan(){return researchState.researchPlan},set researchPlan(value){researchState.researchPlan=value},
 get researchProgressPolls(){return researchProgressPolls},
-get researchProviderLoad(){return researchProviderLoad},set researchProviderLoad(value){researchProviderLoad=value},
-get researchProviderLoading(){return researchProviderLoading},set researchProviderLoading(value){researchProviderLoading=value},
-get researchProviders(){return researchProviders},set researchProviders(value){researchProviders=value},
-get researchQuestion(){return researchQuestion},set researchQuestion(value){researchQuestion=value},
+get researchProviderLoad(){return researchState.researchProviderLoad},set researchProviderLoad(value){researchState.researchProviderLoad=value},
+get researchProviderLoading(){return researchState.researchProviderLoading},set researchProviderLoading(value){researchState.researchProviderLoading=value},
+get researchProviders(){return researchState.researchProviders},set researchProviders(value){researchState.researchProviders=value},
+get researchQuestion(){return researchState.researchQuestion},set researchQuestion(value){researchState.researchQuestion=value},
 get researchRefresh(){return researchRefresh},
-get researchRelation(){return researchRelation},set researchRelation(value){researchRelation=value},
-get researchRetry(){return researchRetry},set researchRetry(value){researchRetry=value},
-get researchScrollToEnd(){return researchScrollToEnd},set researchScrollToEnd(value){researchScrollToEnd=value},
-get researchSearchTimer(){return researchSearchTimer},set researchSearchTimer(value){researchSearchTimer=value},
-get researchSelection(){return researchSelection},set researchSelection(value){researchSelection=value},
+get researchRelation(){return researchState.researchRelation},set researchRelation(value){researchState.researchRelation=value},
+get researchRetry(){return researchState.researchRetry},set researchRetry(value){researchState.researchRetry=value},
+get researchScrollToEnd(){return researchState.researchScrollToEnd},set researchScrollToEnd(value){researchState.researchScrollToEnd=value},
+get researchSearchTimer(){return researchState.researchSearchTimer},set researchSearchTimer(value){researchState.researchSearchTimer=value},
+get researchSelection(){return researchState.researchSelection},set researchSelection(value){researchState.researchSelection=value},
 get researchSends(){return researchSends},
-get researchSession(){return researchSession},set researchSession(value){researchSession=value},
+get researchSession(){return researchState.researchSession},set researchSession(value){researchState.researchSession=value},
 get researchSetSession(){return researchSetSession},
 get researchSourceNames(){return researchSourceNames},
-get researchStage(){return researchStage},set researchStage(value){researchStage=value},
+get researchStage(){return researchState.researchStage},set researchStage(value){researchState.researchStage=value},
 get researchStorageKey(){return researchStorageKey},
-get researchTopic(){return researchTopic},set researchTopic(value){researchTopic=value},
-get researchTypes(){return researchTypes},set researchTypes(value){researchTypes=value},
-get researchUncertainId(){return researchUncertainId},set researchUncertainId(value){researchUncertainId=value},
+get researchTopic(){return researchState.researchTopic},set researchTopic(value){researchState.researchTopic=value},
+get researchTypes(){return researchState.researchTypes},set researchTypes(value){researchState.researchTypes=value},
+get researchUncertainId(){return researchState.researchUncertainId},set researchUncertainId(value){researchState.researchUncertainId=value},
 get resetResearch(){return resetResearch},
 get route(){return route},
 get routeToBrowser(){return routeToBrowser},
@@ -1673,9 +1674,9 @@ function projectRecordEditor(t,q,kind,existing=null,ai=null){
 
 function showProjects(container){featureViews.render('projects','showProjects',container)}
 
-function projectRequest(){const binding=researchConversation?researchConversation.projectBinding:draftProjectChat;return binding?{projectBinding:binding}:{}}
+function projectRequest(){const binding=researchState.researchConversation?researchState.researchConversation.projectBinding:draftProjectChat;return binding?{projectBinding:binding}:{}}
 function saveProjectAnswer(turn,citations){
- const binding=researchConversation?.projectBinding,conversationId=researchConversation?.id,projects=projectTopics(),owner=session.user.id;
+ const binding=researchState.researchConversation?.projectBinding,conversationId=researchState.researchConversation?.id,projects=projectTopics(),owner=session.user.id;
  if(!projects.length){notify('请先创建研究项目');return}
  let projectSelect,questionSelect;
  openEditor('选择保存位置与类型',f=>{
@@ -2750,20 +2751,20 @@ function topicEditor(t=null,returnToReading=false,parentId=null,coords=null,kind
  if(returnToReading)editorReturn=()=>{const current=workspace.data.topics.find(topic=>topic.id===id);if(current&&owner===session.user?.id&&epoch===session.epoch)topicReader(current);else $('#editor').close()};
 }
 function searchActionLabel(sub){return sub.lastResult?.status==='error'?'重试':sub.searchProgress&&!sub.searchProgress.complete?'继续检索':'手动增量检索'}
-let researchQuestion='',researchPlan=null,researchSession=null,researchSelection=new Set(),researchTypes={},researchPending=false,researchEpoch=0,researchError='',researchOwner=null,researchTopic='',researchCollection='',researchRelation='补充',researchConsent=false,researchFile=null,researchMenu='',researchProviders=null,researchStage='';
-let researchConversation=null,researchHistory=[],researchInitialized=false,researchLoading=false,researchMode='auto',researchAnswerStyle='auto',researchFocus=new Set(),researchRetry=null,researchUncertainId='',researchProviderLoad=0,researchProviderLoading=false,researchPapersOpen=false,researchScrollToEnd=false;
-let researchFollowupsOpen=true;
-let researchLive=null,researchLiveStarted=0;
+
+
+
+
 const researchProgressPolls=new Set();
 const researchSends=new Map(),researchComposerDrafts=new Map();
-function researchNavigationBlocked(){return researchPending&&researchStage!=='responding'}
+function researchNavigationBlocked(){return researchState.researchPending&&researchState.researchStage!=='responding'}
 function leaveCurrentResearch(){
- const id=researchConversation?.id||(researchRetry?'chat-'+researchRetry.requestId:null);
- if(id&&researchQuestion)researchComposerDrafts.set(id,researchQuestion);
+ const id=researchState.researchConversation?.id||(researchState.researchRetry?'chat-'+researchState.researchRetry.requestId:null);
+ if(id&&researchState.researchQuestion)researchComposerDrafts.set(id,researchState.researchQuestion);
  else if(id)researchComposerDrafts.delete(id);
- if(researchStage==='responding'){researchPending=false;researchStage='';researchLive=null}
+ if(researchState.researchStage==='responding'){researchState.researchPending=false;researchState.researchStage='';researchState.researchLive=null}
 }
-let researchObserver=null;
+
 const RESEARCH_OBSERVE_MS=4*60*1000,RESEARCH_PENDING_TTL_MS=10*60*1000;
 // Render only public execution receipts. Do not infer unseen stages or read model reasoning.
 
@@ -2777,7 +2778,7 @@ const RESEARCH_OBSERVE_MS=4*60*1000,RESEARCH_PENDING_TTL_MS=10*60*1000;
 
 function stopResearchObservation(){
  stopResearchJobObservation();
- const observer=researchObserver;researchObserver=null;
+ const observer=researchState.researchObserver;researchState.researchObserver=null;
  if(observer)clearTimeout(observer.timer);
  // Stop local observation only. Never cancel or resubmit the existing job.
 }
@@ -2787,23 +2788,23 @@ function stopResearchObservation(){
 
 const researchSourceNames={pubmed:'PubMed',europepmc:'Europe PMC',arxiv:'arXiv',crossref:'Crossref',openalex:'OpenAlex'};
 function researchStorageKey(){return 'knowhow-research-conversation-v1:'+String(session.user?.id||'')}
-function rememberResearchConversation(){if(!session.user?.id)return;try{if(researchUncertainId||researchConversation?.id)localStorage.setItem(researchStorageKey(),researchUncertainId||researchConversation.id);else localStorage.removeItem(researchStorageKey())}catch{}}
+function rememberResearchConversation(){if(!session.user?.id)return;try{if(researchState.researchUncertainId||researchState.researchConversation?.id)localStorage.setItem(researchStorageKey(),researchState.researchUncertainId||researchState.researchConversation.id);else localStorage.removeItem(researchStorageKey())}catch{}}
 
-function resetResearch(){draftProjectChat=null;projectPage='';researchSends.clear();researchComposerDrafts.clear();stopResearchObservation();researchProgressPolls.clear();researchLive=null;researchLiveStarted=0;researchEpoch++;researchProviderLoad++;researchQuestion='';researchPlan=null;researchSession=null;researchSelection.clear();researchTypes={};researchPending=false;researchError='';researchTopic='';researchCollection='';researchRelation='补充';researchConsent=false;researchStage='';researchFile=null;researchMenu='';researchProviders=null;researchProviderLoading=false;researchConversation=null;researchHistory=[];researchInitialized=false;researchLoading=false;researchMode='auto';researchAnswerStyle='auto';researchFocus.clear();researchRetry=null;researchUncertainId='';researchPapersOpen=false;researchScrollToEnd=false;researchOwner=session.user?.id||null;$('#researchHistoryPanel')?.remove();$('#researchThread')?.replaceChildren();$('#researchForm')?.replaceChildren();$('#researchResults')?.replaceChildren();$('#researchPlan')?.replaceChildren()}
+function resetResearch(){draftProjectChat=null;projectPage='';researchSends.clear();researchComposerDrafts.clear();stopResearchObservation();researchProgressPolls.clear();researchState.researchLive=null;researchState.researchLiveStarted=0;researchState.researchEpoch++;researchState.researchProviderLoad++;researchState.researchQuestion='';researchState.researchPlan=null;researchState.researchSession=null;researchState.researchSelection.clear();researchState.researchTypes={};researchState.researchPending=false;researchState.researchError='';researchState.researchTopic='';researchState.researchCollection='';researchState.researchRelation='补充';researchState.researchConsent=false;researchState.researchStage='';researchState.researchFile=null;researchState.researchMenu='';researchState.researchProviders=null;researchState.researchProviderLoading=false;researchState.researchConversation=null;researchState.researchHistory=[];researchState.researchInitialized=false;researchState.researchLoading=false;researchState.researchMode='auto';researchState.researchAnswerStyle='auto';researchState.researchFocus.clear();researchState.researchRetry=null;researchState.researchUncertainId='';researchState.researchPapersOpen=false;researchState.researchScrollToEnd=false;researchState.researchOwner=session.user?.id||null;$('#researchHistoryPanel')?.remove();$('#researchThread')?.replaceChildren();$('#researchForm')?.replaceChildren();$('#researchResults')?.replaceChildren();$('#researchPlan')?.replaceChildren()}
 function researchRefresh(){
  if(route.view!=='subscriptions')return;
  const scroller=$('#researchScroll'),paperScroll=$('#researchPapers'),scroll=scroller?.scrollTop||0,paperTop=paperScroll?.scrollTop||0,expanded=new Map([...document.querySelectorAll('[data-research-key]')].map(node=>[node.dataset.researchKey,node.open]));
  const selector='#researchThread .research-bubble,#researchThread .research-answer-text p,#researchThread .research-answer-text h3',nodes=[...document.querySelectorAll(selector)],top=scroller?.getBoundingClientRect().top||0,anchorIndex=nodes.findIndex(node=>node.getBoundingClientRect().bottom>top+1),anchorOffset=anchorIndex>=0?nodes[anchorIndex].getBoundingClientRect().top-top:null;
- const focused=document.activeElement,focusId=focused?.id,selection=focused?.selectionStart,jump=researchScrollToEnd;render();
+ const focused=document.activeElement,focusId=focused?.id,selection=focused?.selectionStart,jump=researchState.researchScrollToEnd;render();
  for(const node of document.querySelectorAll('[data-research-key]'))if(expanded.has(node.dataset.researchKey)){node.open=expanded.get(node.dataset.researchKey);if(node.classList.contains('research-process-panel'))node.classList.add('is-restored')}
  if(!jump){const next=$('#researchScroll'),anchor=[...document.querySelectorAll(selector)][anchorIndex];if(next){next.scrollTop=scroll;if(anchor&&anchorOffset!==null)next.scrollTop+=anchor.getBoundingClientRect().top-next.getBoundingClientRect().top-anchorOffset}}
  if($('#researchPapers'))$('#researchPapers').scrollTop=paperTop;
  if(focusId){const next=document.getElementById(focusId);if(next&&!next.disabled){next.focus({preventScroll:true});if(typeof selection==='number')next.setSelectionRange?.(selection,selection)}}
 }
-let researchJobsCapability=null;
 
-let researchActiveJob=null,researchJobController=null,researchHistoryQuery='',researchHistoryProject='',researchHistoryNext=null,researchSearchTimer=null;
-function stopResearchJobObservation(){researchJobController?.abort();researchJobController=null;researchActiveJob=null}
+
+
+function stopResearchJobObservation(){researchState.researchJobController?.abort();researchState.researchJobController=null;researchState.researchActiveJob=null}
 
 
 
@@ -2817,9 +2818,9 @@ function stopResearchJobObservation(){researchJobController?.abort();researchJob
 
 async function openResearchPdf(citation,passage){const a={id:citation.attachmentId||passage.attachmentId,name:citation.title,size:0,mime:'application/pdf'};await previewAttachment(a,{page:passage.page,quote:passage.excerpt})}
 
-function researchSetSession(session){if(researchSession?.id!==session?.id){researchSelection.clear();researchTypes={};researchFocus.clear();researchConsent=false}researchSession=session}
-function newResearchConversation(){if(researchNavigationBlocked())return;draftProjectChat=null;leaveCurrentResearch();researchLoading=false;stopResearchObservation();researchEpoch++;researchConversation=null;researchSetSession(null);researchPapersOpen=false;researchPlan=null;researchError='';researchQuestion='';researchFile=null;researchMode='auto';researchAnswerStyle='auto';researchRetry=null;researchUncertainId='';rememberResearchConversation();researchRefresh()}
-function researchFromTopic(topic){if(researchNavigationBlocked())return;if(researchOwner!==(session.user?.id||null))resetResearch();newResearchConversation();researchInitialized=true;researchQuestion=topic.question||topic.title;researchTopic=topic.id;$('#editor')?.close();route.view='subscriptions';render()}
+function researchSetSession(session){if(researchState.researchSession?.id!==session?.id){researchState.researchSelection.clear();researchState.researchTypes={};researchState.researchFocus.clear();researchState.researchConsent=false}researchState.researchSession=session}
+function newResearchConversation(){if(researchNavigationBlocked())return;draftProjectChat=null;leaveCurrentResearch();researchState.researchLoading=false;stopResearchObservation();researchState.researchEpoch++;researchState.researchConversation=null;researchSetSession(null);researchState.researchPapersOpen=false;researchState.researchPlan=null;researchState.researchError='';researchState.researchQuestion='';researchState.researchFile=null;researchState.researchMode='auto';researchState.researchAnswerStyle='auto';researchState.researchRetry=null;researchState.researchUncertainId='';rememberResearchConversation();researchRefresh()}
+function researchFromTopic(topic){if(researchNavigationBlocked())return;if(researchState.researchOwner!==(session.user?.id||null))resetResearch();newResearchConversation();researchState.researchInitialized=true;researchState.researchQuestion=topic.question||topic.title;researchState.researchTopic=topic.id;$('#editor')?.close();route.view='subscriptions';render()}
 function subscriptions(container){featureViews.render('research','subscriptions',container)}
 
 
