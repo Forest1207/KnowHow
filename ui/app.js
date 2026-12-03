@@ -1,3 +1,23 @@
+import {createFilePicker} from './features/library/file-picker.js';
+const filePicker=createFilePicker({
+get append(){return append},
+get btn(){return btn},
+get el(){return el},
+get hiddenSearchTerms(){return hiddenSearchTerms},
+get hitEl(){return hitEl},
+get libraryDrafts(){return libraryDrafts},
+get liveItems(){return liveItems},
+get notify(){return notify},
+get oneSearchPhrase(){return oneSearchPhrase},
+get previewAttachment(){return previewAttachment},
+get renderLibraryResults(){return renderLibraryResults},
+get saveLibraryDraft(){return saveLibraryDraft},
+get searchHitSnippet(){return searchHitSnippet},
+get session(){return session},
+get svg(){return svg},
+get uploadAttachment(){return uploadAttachment},
+get workspace(){return workspace},
+});
 import {createAttachmentController} from './features/library/attachments.js';
 const attachmentController=createAttachmentController({
 get verifyLibraryMutation(){return verifyLibraryMutation},get libraryNavigationKey(){return libraryNavigationKey},
@@ -1541,65 +1561,12 @@ function openIdentifyDialog(...args){return attachmentController.openIdentifyDia
 function identifyAttachment(...args){return attachmentController.identifyAttachment(...args)}
 
 function applyIdentifiedMetadata(...args){return attachmentController.applyIdentifiedMetadata(...args)}
-let macFileDialog=null,macFileInput=null,macFileItem=null,macFileChosen=null,macFileSubmit=null,macFileOwner=null,macSelectedAttachment=null;
-function closeMacFilePicker(){const dialog=macFileDialog;macFileDialog=null;macFileInput=null;macFileItem=null;macFileChosen=null;macFileSubmit=null;macFileOwner=null;macSelectedAttachment=null;try{dialog?.close()}catch{}dialog?.remove?.();document.body.classList?.remove?.('mac-file-open')}
-function fileTypeLabel(file){const name=String(file?.name||''),type=String(file?.type||'');if(/\.pdf$/i.test(name)||type==='application/pdf')return 'PDF 文档';if(/\.(png|jpe?g)$/i.test(name)||type.startsWith('image/'))return '图片';if(/\.md$/i.test(name))return 'Markdown';if(/\.txt$/i.test(name)||type.startsWith('text/'))return '文本';const ext=name.split('.').pop();return ext&&ext!==name?ext.toUpperCase()+' 文件':'未知类型'}
-function fileDateLabel(value){if(!value)return '—';const date=new Date(value);return Number.isNaN(date.getTime())?'—':date.toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}
-async function submitMacFile(){
- const file=macFileChosen,item=macFileItem,submit=macFileSubmit,dialog=macFileDialog,owner=macFileOwner,active=()=>macFileDialog===dialog&&!session.expired&&session.user?.id===owner;if(!file||!item||workspace.busy||!active())return;if(submit){await submit(file,active);if(active())closeMacFilePicker();return}
- if(!workspace.data.items.some(x=>x.id===item.id)&&!String(item.title||'').trim()){notify('请先填写标题，再上传附件',true);return}if(libraryDrafts.get(item.id)?.dirty||!workspace.data.items.some(x=>x.id===item.id)){if(!await saveLibraryDraft(item.id)){if(active())notify('草稿尚未保存，请重试',true);return}}
- if(!active())return;closeMacFilePicker();
- await uploadAttachment(item.id,file);
- renderLibraryResults();
-}
-function openMacFilePicker(item,{onSubmit=null}={}){
- if(!item||workspace.busy||session.expired||!workspace.data)return;closeMacFilePicker();macFileItem=item;macFileSubmit=onSubmit;macFileOwner=session.user?.id;const owner=macFileOwner;
- const dialog=el('dialog','mac-file-dialog'),active=()=>macFileDialog===dialog&&!session.expired&&session.user?.id===owner;dialog.id='macFileDialog';dialog.setAttribute('aria-label','最近使用');
- const window=el('div','mac-file-window'),titlebar=el('div','mac-file-titlebar'),lights=el('div','reader-lights');
- const closeLight=btn('',closeMacFilePicker,'reader-light reader-light-close');closeLight.setAttribute('aria-label','关闭文件选择');
- lights.append(closeLight,el('span','reader-light reader-light-min'),el('span','reader-light reader-light-max'));
- titlebar.append(lights,el('span','mac-file-title','最近使用'),el('span','mac-file-title-spacer'));
- const input=el('input');input.type='file';input.hidden=true;input.accept='.pdf,.png,.jpg,.jpeg,.txt,.md,application/pdf,image/png,image/jpeg,text/plain,text/markdown';macFileInput=input;
- const toolbar=el('div','mac-file-toolbar');
- const search=el('input');search.type='search';search.placeholder='搜索最近文件';search.setAttribute('aria-label','搜索最近文件');
- const add=btn('',()=>{if(active())input.click()},'mac-file-add');add.title='从电脑选择文件';add.setAttribute('aria-label','从电脑选择文件');add.innerHTML=svg('<path d="M12 5v14M5 12h14"/>');
- toolbar.append(search,add);
- const body=el('div','mac-file-body'),side=el('aside','mac-file-sidebar'),main=el('section','mac-file-main');
- const sideRow=(label,path,active=false)=>{const row=el('div','mac-file-side-item'+(active?' active':''));const icon=el('span','mac-file-side-icon');icon.innerHTML=svg(path);append(row,icon,el('span','',label));return row};
- append(side,sideRow('最近使用','<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>',true),el('div','mac-file-side-title','个人收藏'),sideRow('我的文库','<path d="M4 5h4v14H4zM10 5h4v14h-4zM17 6l3 1-3 13-3-1z"/>'),el('div','mac-file-side-title','当前资料'),el('strong','mac-file-current',item.title||'未命名条目'),el('p','hint',(item.attachments||[]).length+' 个附件'));
- const table=el('table','mac-file-table'),thead=el('thead'),head=el('tr');for(const label of ['名称','种类','上次打开日期'])head.append(el('th','',label));thead.append(head);const tbody=el('tbody');table.append(thead,tbody);
- const empty=el('p','mac-file-empty','没有最近文件');
- append(main,table,empty);
- const footer=el('div','mac-file-footer'),nameField=el('label','mac-file-field','文件名'),name=el('input');name.readOnly=true;name.placeholder='未选择文件';nameField.append(name);
- const typeField=el('label','mac-file-field','文件类型'),type=el('span','mac-file-type','—');typeField.append(type);
- const actions=el('div','mac-file-actions'),cancel=btn('取消',closeMacFilePicker,'outline'),open=btn('打开',()=>void openMacSelection(),'primary');open.disabled=true;actions.append(cancel,open);append(footer,nameField,typeField,actions);
- append(window,titlebar,toolbar,body,footer,input);body.append(side,main);dialog.append(window);
- const recent=[];for(const owner of liveItems())for(const attachment of (owner.attachments||[]).filter(a=>a.kind!=='link'))recent.push({attachment,itemId:owner.id,itemTitle:owner.title});
- recent.sort((a,b)=>String(b.attachment.createdAt||'').localeCompare(String(a.attachment.createdAt||'')));
- const selectedRow=()=>recent.find(row=>row.attachment.id===macSelectedAttachment);
- const selectedSummary=()=>{
-  for(const tr of tbody.querySelectorAll('[data-attachment-id]')){
-   const current=tr.dataset.attachmentId===macSelectedAttachment;tr.classList.toggle('selected',current);tr.setAttribute('aria-selected',String(current));
-  }
-  const shown=macFileChosen||selectedRow()?.attachment;
-  name.value=shown?.name||'';type.textContent=shown?fileTypeLabel(shown):'—';open.disabled=!shown;
- };
- const openAttachment=()=>{if(!active())return;const row=selectedRow();if(!row)return;closeMacFilePicker();void previewAttachment(row.attachment)};
- const openMacSelection=()=>{if(!active())return;if(macFileChosen)void submitMacFile();else openAttachment()};
- const paintPicker=()=>{
-  if(!active())return;const query=search.value.trim().toLowerCase(),rows=recent.filter(row=>!query||String(row.attachment.name||'').toLowerCase().includes(query)||String(row.itemTitle||'').toLowerCase().includes(query));
-  tbody.replaceChildren();
-  if(macFileChosen){const row=el('tr','mac-file-row selected');row.tabIndex=0;const cell=el('td'),label=el('span','mac-file-name'),icon=el('span','mac-file-icon');icon.innerHTML=svg('<path d="M6 3h8l4 4v14H6zM14 3v5h4"/>');append(label,icon,el('span','',macFileChosen.name));cell.append(label);row.append(cell,el('td','',fileTypeLabel(macFileChosen)),el('td','','待上传'));row.onclick=()=>{if(!active())return;macSelectedAttachment=null;paintPicker()};row.ondblclick=()=>{if(active())void submitMacFile()};tbody.append(row)}
-  for(const row of rows){const tr=el('tr','mac-file-row'+(row.attachment.id===macSelectedAttachment?' selected':''));tr.tabIndex=0;tr.dataset.attachmentId=row.attachment.id;const cell=el('td'),label=el('span','mac-file-name'),icon=el('span','mac-file-icon');icon.innerHTML=svg('<path d="M6 3h8l4 4v14H6zM14 3v5h4"/>');append(label,icon,hitEl('span','',row.attachment.name||'附件',oneSearchPhrase(query)));cell.append(label);const hit=searchHitSnippet(hiddenSearchTerms(oneSearchPhrase(query),row.attachment.name),row.itemTitle);if(hit)cell.append(hitEl('span','search-hit-context',hit,oneSearchPhrase(query)));tr.append(cell,el('td','',fileTypeLabel({name:row.attachment.name,mime:row.attachment.mime})),el('td','',fileDateLabel(row.attachment.createdAt)));tr.onclick=()=>{if(!active())return;const wasLocal=!!macFileChosen;macFileChosen=null;input.value='';macSelectedAttachment=row.attachment.id;if(wasLocal)paintPicker();else selectedSummary()};tr.ondblclick=()=>{if(!active())return;macSelectedAttachment=row.attachment.id;openAttachment()};tr.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();tr.ondblclick()}else if(e.key===' '){e.preventDefault();tr.click()}};tbody.append(tr)}
-  selectedSummary();empty.hidden=Boolean(macFileChosen)||rows.length>0;
- };
- input.onchange=()=>{if(!active())return;macFileChosen=input.files&&input.files[0]||null;macSelectedAttachment=null;paintPicker()};
- search.oninput=paintPicker;
- main.ondragover=event=>{event.preventDefault();main.classList?.add?.('is-over')};main.ondragleave=()=>main.classList?.remove?.('is-over');
- main.ondrop=event=>{event.preventDefault();if(!active())return;main.classList?.remove?.('is-over');const file=event.dataTransfer?.files?.[0];if(file){macFileChosen=file;macSelectedAttachment=null;input.value='';paintPicker()}};
- dialog.onclose=()=>{if(macFileDialog===dialog)closeMacFilePicker()};
- document.body.append(dialog);document.body.classList?.add?.('mac-file-open');dialog.showModal();macFileDialog=dialog;paintPicker();search.focus?.();
-}
+
+function closeMacFilePicker(...args){return filePicker.closeMacFilePicker(...args)}
+function fileTypeLabel(...args){return filePicker.fileTypeLabel(...args)}
+function fileDateLabel(...args){return filePicker.fileDateLabel(...args)}
+function submitMacFile(...args){return filePicker.submitMacFile(...args)}
+function openMacFilePicker(...args){return filePicker.openMacFilePicker(...args)}
 function uploadAttachment(...args){return attachmentController.uploadAttachment(...args)}
 let editorReturn=null;
 function openLibraryEditor(name,handler){openEditor(name,handler);$('#editor').dataset.surface='library'}
