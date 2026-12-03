@@ -1,4 +1,4 @@
-import {useLayoutEffect,useRef} from 'react';
+import {RecordMount as Task} from './RecordMount.jsx';
 import {mountReact,unmountReact} from '../../core/react-mount.jsx';
 const tabs=[['overview','总览'],['questions','研究问题'],['sources','资料'],['tasks','任务'],['analysis','证据分析'],['canvas','画布联动'],['outputs','研究成果']];
 export function ProjectDirectory({projects,act}) {
@@ -18,11 +18,6 @@ export function ProjectHeader({topic,tab,whiteboard,act}) {
   <nav className="project-tabs" aria-label="项目页面">{tabs.map(([key,label])=><button type="button" key={key} className={tab===key?'primary':'outline'} aria-current={tab===key?'page':undefined} onClick={()=>act('tab',key)}>{label}</button>)}</nav>
  </>;
 }
-function Task({topic,question,record,renderRecord}) {
- const ref=useRef(null);
- useLayoutEffect(()=>{const node=ref.current,dispose=renderRecord(node,topic,question,record,{compact:true});return ()=>{node.replaceChildren();queueMicrotask(()=>dispose?.())}},[topic,question,record,renderRecord]);
- return <div ref={ref}/>;
-}
 export function ProjectOverview({topic,data,stats,renderRecord,act}) {
  const metrics=[...Object.entries(stats.questions),['未解决问题',stats.gaps],['待办任务',stats.tasks],['逾期任务',stats.overdue],['已读文献',stats.read+'/'+stats.total]];
  const tasks=data.records.filter(record=>record.kind==='task'&&!['已完成','已取消'].includes(record.status)).sort((a,b)=>(a.dueDate||'9999').localeCompare(b.dueDate||'9999')).slice(0,5);
@@ -30,7 +25,7 @@ export function ProjectOverview({topic,data,stats,renderRecord,act}) {
   <section className="panel"><h2>核心研究问题</h2><p>{data.questions.find(question=>question.kind==='question')?.text||'请添加研究问题'}</p></section>
   <div className="project-metrics">{metrics.map(([label,value])=><div className="panel" key={label}><strong>{String(value)}</strong><span>{label}</span></div>)}</div>
   <section className="detailblock"><h3>待推进的问题</h3>{data.questions.filter(question=>question.status!=='已有结论').slice(0,8).map(question=><button type="button" className="text-btn" key={question.id} onClick={()=>act('question',question.id)}>{question.text}</button>)}</section>
-  <section className="detailblock"><h3>下一步任务</h3>{tasks.map(record=><Task key={record.id} topic={topic} question={data.questions.find(question=>question.id===record.questionId)} record={record} renderRecord={renderRecord}/>)}{!tasks.length&&<p className="hint">暂无待办任务。可在研究问题下添加。</p>}</section>
+  <section className="detailblock"><h3>下一步任务</h3>{tasks.map(record=><Task compact key={record.id} topic={topic} question={data.questions.find(question=>question.id===record.questionId)} record={record} renderRecord={renderRecord}/>)}{!tasks.length&&<p className="hint">暂无待办任务。可在研究问题下添加。</p>}</section>
  </>;
 }
 export function renderHome(root,Component,props,current){return mountReact(root,<div onClickCapture={event=>{if(!current()){event.preventDefault();event.stopPropagation()}}}><Component {...props}/></div>)}

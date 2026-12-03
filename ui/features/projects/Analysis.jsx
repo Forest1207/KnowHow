@@ -1,13 +1,5 @@
-import {useLayoutEffect,useRef} from 'react';
+import {RecordMount as Evidence} from './RecordMount.jsx';
 import {mountReact,unmountReact} from '../../core/react-mount.jsx';
-function Evidence({topic,question,record,renderRecord}) {
- const ref=useRef(null);
- useLayoutEffect(()=>{
-  const node=ref.current,dispose=renderRecord(node,topic,question,record);
-  return ()=>{node.replaceChildren();queueMicrotask(()=>dispose?.())};
- },[topic,question,record,renderRecord]);
- return <div ref={ref}/>;
-}
 function Analysis({topic,questions,stances,renderRecord,current,act}) {
  return <div onClickCapture={event=>{if(!current()){event.preventDefault();event.stopPropagation()}}}>
   <p className="hint">冲突提示依据已有立场关系；它表示需要复核，不代表已经证明结论矛盾。AI 建议经核对后可保存为结论或任务，评级与立场由你确认。</p>

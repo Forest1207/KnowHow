@@ -1,3 +1,4 @@
+import {createProjectQuestions} from './questions.js';
 import {createProjectCollections} from './collections.js';
 import {createProjectHome} from './home.js';
 import {createProjectOutputs} from './outputs.js';
@@ -17,6 +18,8 @@ const {renderDirectory,renderHeader,renderOverview}=createProjectHome(host,{get 
 
 const {renderSources,renderTasks}=createProjectCollections(host,{get projectReadingEditor(){return projectReadingEditor},get renderProjectRecord(){return renderProjectRecord},get recordTitle(){return recordTitle}});
 
+const {renderProjectQuestions}=createProjectQuestions(host,{get projectQuestionEditor(){return projectQuestionEditor},get linkProjectSource(){return linkProjectSource},get askProject(){return askProject},get projectPinEditor(){return projectPinEditor},get projectDelete(){return projectDelete},get renderProjectRecord(){return renderProjectRecord}});
+
 function showProjects(p){
  disposeRecords();
  if(!host.projectModel){p.append(host.empty('项目组件未加载','请刷新页面后重试'));return}
@@ -27,18 +30,7 @@ function showProjects(p){
  if(host.projectTab==='overview'){
   renderOverview(p,t,data,stats);
  }else if(host.projectTab==='questions'){
-  for(const [kind,heading]of [['question','研究问题'],['gap','未解决问题']]){
-   const section=host.el('section','panel'),head=host.el('div','detailhead');head.append(host.el('h2','',heading),host.btn('添加',()=>projectQuestionEditor(t,kind),'outline'));section.append(head);p.append(section);
-   for(const q of data.questions.filter(q=>q.kind===kind)){
-    const card=host.el('section','project-question');card.id='project-question-'+q.id;section.append(card);card.append(host.el('h3','',q.text),host.el('span','pill',q.status));
-    const records=data.records.filter(r=>r.questionId===q.id),actions=host.el('div','project-actions');actions.append(host.btn('编辑问题',()=>projectQuestionEditor(t,q.kind,q),'text-btn'),host.btn('关联资料',()=>linkProjectSource(t,q),'text-btn'),host.btn('围绕此问题提问',()=>askProject(t,q),'text-btn'),host.btn('同步问题到画布',()=>projectPinEditor(t,q),'text-btn'));
-    for(const kind of ['claim','evidence','task'])actions.append(host.btn('添加'+host.projectKinds[kind],()=>host.projectRecordEditor(t,q,kind),'outline'));
-    actions.append(host.btn('删除问题',()=>projectDelete(t,{type:'question.delete',id:q.id,confirmed:true},`将删除此问题及其 ${records.length} 条项目记录。原文献、笔记和其他问题不受影响。`,q.id),'text-btn'));card.append(actions);
-    for(const claim of records.filter(r=>r.kind==='claim')){const area=host.el('section','project-claim');renderProjectRecord(area,t,q,claim);const columns=host.el('div','project-evidence-columns');for(const stance of host.projectModel.STANCES){const col=host.el('section','project-evidence-column');col.append(host.el('h4','',stance));const matches=records.filter(r=>r.kind==='evidence'&&r.links.some(l=>l.claimId===claim.id&&l.stance===stance));for(const r of matches)renderProjectRecord(col,t,q,r);if(!matches.length)col.append(host.el('p','hint','暂无证据'));columns.append(col)}area.append(columns);card.append(area)}
-    const pending=records.filter(r=>r.kind==='evidence'&&!r.links.length);if(pending.length){const group=host.block(card,'待分类证据');pending.forEach(r=>renderProjectRecord(group,t,q,r))}
-    const others=records.filter(r=>['task','item','note'].includes(r.kind));if(others.length){const group=host.block(card,'资料与行动');others.forEach(r=>renderProjectRecord(group,t,q,r))}
-   }
-  }
+  renderProjectQuestions(p,t,data);
  }else if(host.projectTab==='sources'){
   renderSources(p,t,data,stats);
  }else if(host.projectTab==='analysis'){renderProjectAnalysis(p,t)}else if(host.projectTab==='canvas'){renderProjectCanvas(p,t)}else if(host.projectTab==='outputs'){renderProjectOutputs(p,t)}else{

@@ -1,4 +1,5 @@
-import {useLayoutEffect,useRef,useState} from 'react';
+import {useState} from 'react';
+import {RecordMount} from './RecordMount.jsx';
 import {mountReact,unmountReact} from '../../core/react-mount.jsx';
 import {OriginalAccess} from './RecordCard.jsx';
 function ProjectSources({items,notes,reading,stats,host,act}) {
@@ -10,9 +11,7 @@ function ProjectSources({items,notes,reading,stats,host,act}) {
  </>;
 }
 function Task({topic,question,record,renderRecord}) {
- const ref=useRef(null);
- useLayoutEffect(()=>{const node=ref.current,dispose=renderRecord(node,topic,question,record);return ()=>{node.replaceChildren();queueMicrotask(()=>dispose?.())}},[topic,question,record,renderRecord]);
- return <div><p className="hint">{question?.text||''}</p><div ref={ref}/></div>;
+ return <div><p className="hint">{question?.text||''}</p><RecordMount topic={topic} question={question} record={record} renderRecord={renderRecord}/></div>;
 }
 function ProjectTasks({topic,data,statuses,today,initialFilter,renderRecord,act}) {
  const [filter,setFilter]=useState(initialFilter);

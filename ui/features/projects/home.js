@@ -23,7 +23,13 @@ export function createProjectHome(host,ports){
    if(action==='question'){
     if(!host.projectData(latest).questions.some(question=>question.id===id)){host.notify('研究问题已移除');return}
     host.projectTab='questions';
-    Promise.resolve(host.render()).then(()=>{if(sessionCurrent()&&host.route.view==='topics'&&host.projectPage===page&&host.projectTab==='questions')document.getElementById('project-question-'+id)?.scrollIntoView()});
+    const samePage=()=>sessionCurrent()&&host.route.view==='topics'&&host.projectPage===page&&host.projectTab==='questions';
+    let locating=true;
+    const stop=()=>{locating=false;pending.disconnect();clearTimeout(timer)};
+    const locate=()=>{if(!locating)return;if(!samePage()){stop();return}const target=document.getElementById('project-question-'+id);if(target&&parent.contains(target)){stop();target.scrollIntoView()}};
+    const pending=new MutationObserver(locate),timer=setTimeout(stop,3000);
+    pending.observe(parent,{childList:true,subtree:true});
+    Promise.resolve(host.render()).then(locate,stop);
    }
   };
   renderHome(root,Component,{...props,act},current);
