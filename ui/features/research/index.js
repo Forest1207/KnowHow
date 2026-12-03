@@ -1,116 +1,20 @@
+import {createConversationActions} from './conversation-actions.js';
+import {createProcessView,updateLiveProcess} from './process-view.js';
 import {mountHistoryPanel} from './HistoryPanel.tsx';
 import {researchSourceText} from './citation-model.mjs';
 import {createCitationView} from './citations.js';
 // Feature lifecycle and shared state are supplied explicitly by the workbench.
 export function createFeature(host){
+const {researchSelectBranch,researchReviseTurn}=createConversationActions(host,{aiResearchSearch});
+const {researchProcessQueries,researchProcessList,researchProcessLiveList,researchProcessPanel,researchLiveView,researchStep}=createProcessView(host);
 const {researchOpenCitation,researchAnswerBody,researchCitation}=createCitationView(host);
-function researchProcessState(value,live=false){
- if(['complete','completed','ok','success','empty'].includes(value))return 'done';
- if(['error','failed','fail','unavailable'].includes(value))return 'failed';
- if(value==='cancelled')return 'cancelled';
- if(['partial','truncated','unsure'].includes(value))return 'partial';
- if(value==='running')return live?'running':'unknown';
- if(value==='submitting')return live?'waiting':'unknown';
- return 'unknown';
-}
-function researchProcessSteps(process,live=false){
- const steps=[],p=process?.version===1?process:null;if(!p)return steps;
- const object=value=>value&&typeof value==='object'&&!Array.isArray(value),count=value=>Number.isSafeInteger(value)&&value>=0;
- const running=live&&p.status==='running'&&!['unknown','failed','cancelled'].includes(p.search?.agentJob?.status),state=value=>researchProcessState(value,running),sourceName=value=>host.researchSourceNames[value]||'文献来源';
- const calls=Array.isArray(p.modelCalls)?p.modelCalls:[];
- const modelRow=(call,index)=>{if(!object(call)||!['response','synthesis'].includes(call.stage))return;
-  steps.push({key:'model-'+index,label:call.stage==='synthesis'?'整理检索结果':'模型响应',state:state(call.status),
-   summary:[typeof call.model==='string'?call.model:'',Number.isFinite(call.durationMs)&&call.durationMs>=0?(call.durationMs/1000).toFixed(1)+' 秒':''].filter(Boolean).join(' · ')});
- };
- calls.forEach((call,index)=>{if(call?.stage!=='synthesis')modelRow(call,index)});
- const search=object(p.search)?p.search:null;
- if(search){
-  const plan=object(search.plan)?search.plan:{},sources=(Array.isArray(search.sources)?search.sources:[]).filter(object);
-  const row={key:'search',label:'文献检索',state:state(search.status),summary:count(search.availablePapers)?search.availablePapers+' 篇可用结果':'',
-   question:typeof search.question==='string'?search.question:'',queries:[],sources:[]};
-  for(const source of Array.isArray(plan.sources)?plan.sources:[]){const query=plan.queries?.[source];if(Object.hasOwn(host.researchSourceNames,source)&&typeof query==='string'&&query.trim())row.queries.push({name:sourceName(source),query})}
-  for(const source of sources){
-   const label=['error','failed','unavailable'].includes(source.status)?'未完成':source.status==='partial'?'部分查询未完成':source.truncated?'部分结果':source.status==='empty'||(['ok','complete'].includes(source.status)&&source.retrieved===0)?'查询完成，无结果':['complete','ok'].includes(source.status)?'已返回':'结果未确认';
-   row.sources.push({name:(source.engine==='agent'?'扩展检索 · ':'内置检索 · ')+sourceName(source.source),status:label,
-    count:count(source.retrieved)?source.retrieved:null,query:typeof source.query==='string'?source.query:'',error:typeof source.error==='string'?source.error:'',httpStatus:Number.isInteger(source.httpStatus)&&source.httpStatus>=100&&source.httpStatus<=599?source.httpStatus:null});
-  }
-  steps.push(row);
-  const job=object(search.agentJob)?search.agentJob:null,agent=object(search.agent)?search.agent:null;
-  if(job||agent?.method||search.stage==='agent'||sources.some(source=>source.engine==='agent')){
-   const progress=job?.progress,labels={planning:'制定文献研究计划',researching:'查找文献并阅读证据',reviewing:'核对证据与引用',supplementing:'补充查找缺失证据',complete:'等待研究结果返回'};
-   const valid=progress?.version===1&&Object.hasOwn(labels,progress.stage)&&[1,2].includes(progress.round)&&['sequence','completedObjectives','totalObjectives','papersRead'].every(key=>count(progress[key]))&&progress.completedObjectives<=progress.totalObjectives;
-   const terminal=['completed','failed','cancelled','unknown'].includes(job?.status);
-   let label=!terminal&&valid?labels[progress.stage]:'扩展检索并阅读文献';
-   if(job?.status==='unknown')label='原检索任务状态未确认';
-   if(job?.status==='failed')label='文献研究未完成';
-   if(job?.status==='cancelled')label='文献研究已取消';
-   const summary=[];if(job?.status==='completed')summary.push('任务已返回');
-   if(valid){summary.push('第 '+progress.round+' 轮');if(progress.papersRead>0)summary.push('已读取 '+progress.papersRead+' 篇材料');if(progress.totalObjectives>0)summary.push('证据覆盖 '+progress.completedObjectives+'/'+progress.totalObjectives+' 个目标')}
-   if(job?.status==='unknown')summary.push('可恢复查看原任务结果');
-   const tools=[],names={paper_search:'检索文献',read_papers:'读取文献材料',citation_search:'查找引用文献',gather_evidence:'提取证据',gen_answer:'生成回答',reset:'重置研究上下文',complete:'结束研究任务'};
-   for(const group of Array.isArray(agent?.toolHistory)?agent.toolHistory:[])for(const name of Array.isArray(group)?group:[])if(typeof name==='string'&&Object.hasOwn(names,name)){const existing=tools.find(tool=>tool.name===name);if(existing)existing.count++;else tools.push({name,label:names[name],count:1})}
-   const agentState=job?.status==='completed'&&agent?.status?state(agent.status):job?state(job.status):agent?.status?state(agent.status):running&&search.stage==='agent'?'running':'unknown';
-   steps.push({key:'agent',label,state:agentState,summary:summary.join(' · '),tools});
-  }
- }
- if(object(p.web)){const rows=(Array.isArray(p.web.sources)?p.web.sources:[]).filter(object);steps.push({key:'search-web',label:'网页检索',state:p.web.status==='unavailable'?'failed':state(p.web.status),sources:rows.map(source=>({name:String(source.source||'网页'),status:source.status==='ok'?'已返回':source.status==='empty'?'没有返回条目':'未完成',count:count(source.count)?source.count:null}))})}
- const evidence=p.evidence;if(object(evidence)&&count(evidence.providedPapers)&&evidence.providedPapers>0)steps.push({key:'evidence',label:'本轮材料',state:'recorded',summary:
-  [evidence.providedPapers+' 篇文献',count(evidence.fullText)&&evidence.fullText>0?evidence.fullText+' 篇附原文':'',count(evidence.abstracts)?evidence.abstracts+' 篇摘要':'',count(evidence.metadataOnly)?evidence.metadataOnly+' 篇书目信息':''].filter(Boolean).join(' · ')});
- if(p.attachmentExcerpt===true)steps.push({key:'attachment',label:'附件材料',state:'recorded',summary:'提取的文字摘录'});
- calls.forEach((call,index)=>{if(call?.stage==='synthesis')modelRow(call,index)});
- if(count(p.citationCount)&&p.citationCount>0)steps.push({key:'citations',label:'关联来源',state:'done',summary:p.citationCount+' 个引用已关联到本轮'+(p.web?'网页来源':'文献')});
- if(typeof p.error==='string'&&p.error)steps.push({key:'error',label:'未完成原因',state:p.status==='unknown'||p.status==='interrupted'?'unknown':'failed',summary:p.error});
- return steps;
-}
-function researchProcessQueries(queries){
- const rows=(Array.isArray(queries)?queries:[]).filter(row=>row&&typeof row.name==='string'&&typeof row.query==='string'&&row.query.trim());if(!rows.length)return null;
- const detail=host.el('details','research-source-step');detail.append(host.el('summary','','查询计划'));
- for(const query of rows)detail.append(host.el('div','',query.name),host.el('p','research-source-query',query.query));return detail;
-}
-function researchProcessList(steps,citations=[]){
- const list=host.el('ol','research-process-list'),statuses={running:'进行中',waiting:'等待回执',done:'已完成',failed:'未完成',cancelled:'已取消',partial:'部分完成',unknown:'结果未确认'};
- const row=(label,text)=>{const item=host.el('li');item.append(host.el('strong','',label));if(text)item.append(host.el('p','',text));list.append(item);return item};
- for(const step of steps){
-  const status=['model-','search','agent'].some(key=>step.key.startsWith(key))?statuses[step.state]||'':'';
-  const item=row(step.label,[status,step.summary].filter(Boolean).join(' · '));
-  const queries=researchProcessQueries(step.queries);if(queries)item.append(queries);
-  if(step.question)row('检索问题',step.question);
-  if(step.sources?.length){const sources=row('各来源结果','');for(const source of step.sources){const detail=host.el('details','research-source-step');detail.append(host.el('summary','',source.name+' · '+source.status+(source.count!==null?' · '+source.count+' 条记录':'')));if(source.query)detail.append(host.el('p','research-source-query',source.query));if(source.error)detail.append(host.el('p','research-source-error',source.error+(source.httpStatus!==null?' · HTTP '+source.httpStatus:'')));sources.append(detail)}}
-  if(step.tools?.length){const detail=host.el('details','research-source-step');detail.append(host.el('summary','','工具调用记录'));const tools=host.el('ul','research-process-tools');for(const tool of step.tools)tools.append(host.el('li','',tool.label+'（'+tool.name+'） · '+tool.count+' 次记录'));detail.append(tools);item.append(detail)}
-  if(step.key==='citations'){const sources=(Array.isArray(citations)?citations:[]).filter(c=>c&&typeof c.title==='string'&&typeof c.url==='string'&&host.safeURL(c.url));if(sources.length){const detail=host.el('details','research-source-step');detail.append(host.el('summary','','查看关联来源'));const links=host.el('ul','research-process-links');for(const source of sources){const entry=host.el('li');entry.append(host.webLink(source.title,source.url));links.append(entry)}detail.append(links);item.append(detail)}}
- }
- return list;
-}
-function researchProcessLiveList(steps){
- const list=host.el('ol','research-live-list'),active=steps.findLastIndex(step=>step.state==='running');
- const labels={done:'已完成',failed:'未完成',cancelled:'已取消',partial:'部分完成',unknown:'结果未确认',waiting:'等待回执'};
- if(!steps.length)steps=[{label:'等待处理回执…',state:'waiting',summary:''}];
- steps.forEach((step,index)=>{
-  const state=step.state==='running'&&index!==active?'waiting':step.state,item=host.el('li','research-live-step is-'+state),mark=host.el('span','research-live-mark',state==='done'?'✓':['failed','partial','cancelled'].includes(state)?'!':state==='unknown'?'?':'');mark.setAttribute('aria-hidden','true');
-  const copy=host.el('div','research-live-copy');copy.append(host.el('span','',step.label+(labels[step.state]&&step.key?' · '+labels[step.state]:'')));
-  if(step.summary)copy.append(host.el('small','',step.summary));
-  const queries=researchProcessQueries(step.queries);if(queries)copy.append(queries);
-  if(step.sources?.length)copy.append(host.el('small','',step.sources.map(source=>source.name+' · '+source.status+(source.count!==null?' '+source.count+' 条记录':'')).join('；')));
-  item.append(mark,copy);list.append(item);
- });return list;
-}
-function researchProcessPanel(process,{live=false,citations=[],key=''}={}){
- const p=process?.version===1?process:null;if(!p&&!live)return null;
- const labels={running:'进行中',complete:'已完成',empty:'查询完成，无可用结果',partial:'部分完成',failed:'检索未完成',error:'未完成',interrupted:'已中断，结果未确认',unknown:'结果未确认',cancelled:'已取消'};
- const jobStatus=p?.search?.agentJob?.status,status=jobStatus==='unknown'?'结果未确认':jobStatus==='failed'?'检索未完成':jobStatus==='cancelled'?'已取消':p?labels[p.status]||'状态未确认':'等待回执';
- const seconds=live&&host.researchLiveStarted>0?Math.max(0,Math.round((Date.now()-host.researchLiveStarted)/1000)):null;
- const duration=seconds!==null?'已用 '+seconds+' 秒':Number.isFinite(p?.durationMs)&&p.durationMs>=0?(p.durationMs/1000).toFixed(1)+' 秒':'';
- const box=researchStep('',live);box.classList.add('research-process-panel',live?'research-live':'research-process');
- const head=box.querySelector('summary');
- if(live){head.classList.add('research-live-head');const state=host.el('span','',status==='进行中'?'处理中':status);state.setAttribute('role','status');state.setAttribute('aria-live','polite');state.setAttribute('aria-atomic','true');head.append(state);if(duration)head.append(host.el('span','',' · '+duration))}
- else head.textContent='处理过程 · '+status+(duration?' · '+duration:'');
- const steps=researchProcessSteps(p,live);
- if(live)box.append(researchProcessLiveList(steps));
- else{const body=host.el('div','research-step-body');if(steps.length)body.append(researchProcessList(steps,citations));else body.append(host.el('p','','暂无可展示的过程记录。'));box.append(body)}
- if(key){box.dataset.researchKey=key;head.id='research-process-'+key;box.querySelectorAll('details').forEach((detail,index)=>{detail.dataset.researchKey=key+':'+index;detail.querySelector('summary').id='research-process-'+key+':'+index})}
- return box;
-}
-function researchLiveView(){return researchProcessPanel(host.researchLive,{live:true,key:'live:'+(host.researchRetry?.requestId||host.researchLiveStarted)})}
+
+
+
+
+
+
+
 async function pollResearchProgress(epoch,owner,requestId,id){
  const current=()=>host.researchPending&&researchRequestCurrent(epoch,owner,requestId,id);
  if(!current())return;
@@ -122,8 +26,7 @@ async function pollResearchProgress(epoch,owner,requestId,id){
   const live=document.querySelector('#researchThread .research-live');
   if(live&&!live.contains(document.activeElement)){
    const updated=researchLiveView();
-   updated.open=live.open;
-   live.replaceWith(updated);
+   updateLiveProcess(live,updated);
   }
  }
 }
@@ -204,8 +107,8 @@ async function watchResearchJob(job){
 }
 async function restoreResearchJob(id,epoch,owner){try{const result=await host.api('/api/research/jobs?conversationId='+encodeURIComponent(id),{cache:'no-store'});if(!researchCurrent(epoch,owner)||host.researchConversation?.id!==id)return false;if(result.job&&['queued','running','stopping'].includes(result.job.status)){host.researchRetry={requestId:result.job.requestId,question:host.researchConversation.pending?.question||result.job.question||''};void watchResearchJob(result.job);return true}return false}catch(error){if(researchCurrent(epoch,owner))host.researchError=error.message;return false}}
 async function stopResearchJob(){if(!host.researchActiveJob)return;try{await host.api('/api/research/jobs/'+host.researchActiveJob.id+'/cancel',{method:'POST',body:'{}'});if(host.researchActiveJob){host.researchActiveJob.phase='正在停止';updateResearchJobView()}}catch(e){host.notify(e.message,true)}}
-async function researchSelectBranch(leafId){if(host.researchPending||!host.researchConversation)return;const result=await host.api('/api/research/conversations/'+host.researchConversation.id+'/branch',{method:'POST',body:JSON.stringify({leafId,revision:host.researchConversation.revision})});host.researchConversation=result.conversation;host.researchSetSession(result.session);host.researchRefresh()}
-async function researchReviseTurn(turn,edit){if(host.researchPending)return;const conversationId=host.researchConversation?.id,epoch=host.researchEpoch;const text=edit?await host.promptDialog({title:'编辑问题',value:turn.question,confirmLabel:'重新生成'}):turn.question;if(!text?.trim()||host.researchEpoch!==epoch||host.researchConversation?.id!==conversationId)return;try{const parent=host.researchConversation.branches?.find(b=>b.id===turn.id)?.parentId||null;await researchSelectBranch(parent);host.researchQuestion=text;host.researchRetry=null;host.researchRefresh();await aiResearchSearch()}catch(e){host.notify(e.message,true)}}
+
+
 function researchBranchActions(turn){const row=host.el('div','research-turn-actions');const siblings=(host.researchConversation?.branches||[]).filter(b=>b.parentId===(host.researchConversation.branches.find(x=>x.id===turn.id)?.parentId||null));if(siblings.length>1){const select=host.el('select');select.setAttribute('aria-label','回答分支');siblings.forEach((b,i)=>select.add(new Option((i+1)+' / '+siblings.length+' · '+b.question.slice(0,25),b.id)));select.value=turn.id;select.disabled=host.researchPending;select.onchange=()=>{let id=select.value;const seen=new Set();while(!seen.has(id)){seen.add(id);const child=host.researchConversation.branches.filter(b=>b.parentId===id).at(-1);if(!child)break;id=child.id}void researchSelectBranch(id).catch(e=>host.notify(e.message,true))};row.append(select)}for(const [label,edit] of [['编辑问题',true],[turn.status==='error'?'重试':'重新生成',false]]){const b=host.btn(label,()=>void researchReviseTurn(turn,edit),'text-btn');b.disabled=host.researchPending;row.append(b)}return row}
 async function researchHistorySearch(append=false){const epoch=host.researchEpoch,owner=host.session.user?.id,query=host.researchHistoryQuery,project=host.researchHistoryProject;const result=await host.api('/api/research/conversations?q='+encodeURIComponent(query)+'&project='+encodeURIComponent(project)+'&offset='+(append?host.researchHistoryNext||0:0));if(!researchCurrent(epoch,owner)||query!==host.researchHistoryQuery||project!==host.researchHistoryProject)return;host.researchHistory=append?[...host.researchHistory,...result.conversations]:result.conversations;host.researchHistoryNext=result.nextOffset;const focused=document.activeElement?.id==='researchHistoryQuery',caret=document.activeElement?.selectionStart;renderResearchSidebar();if(focused){const input=host.$('#researchHistoryQuery');input?.focus();if(typeof caret==='number')input?.setSelectionRange(caret,caret)}}
 
@@ -224,7 +127,7 @@ function renderResearchSidebar(){
 
 
 
-function researchStep(label,open=false){const step=host.el('details','research-step');step.open=open;step.append(host.el('summary','',label));return step}
+
 function researchProcessView(turn){return researchProcessPanel(turn.process,{citations:turn.answer?.citations||[],key:'turn:'+turn.id})}
 
 function selectResearchFollowup(turnId,text,context){
