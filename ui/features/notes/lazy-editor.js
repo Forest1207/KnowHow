@@ -1,5 +1,5 @@
 // Keep the editing engine out of the initial workbench while retaining draft recovery.
-export function createNoteEditorLoader(runtime,importEditor=()=>import('./editor.js')){
+export function createNoteEditorLoader(runtime,importEditor=()=>import('./runtime.js')){
  let controller=null,pending=null,action=0;
  function load(){
   if(controller)return Promise.resolve(controller);

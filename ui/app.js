@@ -623,25 +623,22 @@ get session(){return session},
 get workspace(){return workspace},
 });
 import {noteState} from './features/notes/state.ts';
-import {mountNoteStatus,disposeNoteStatus} from './features/notes/NoteStatus.tsx';
-import {createNoteChromeController} from './features/notes/Chrome.jsx';
-const noteChromeController=createNoteChromeController({
- get session(){return session},get route(){return route},get noteDraft(){return noteState.noteDraft},get noteSource(){return noteState.noteSource},get el(){return el},get icons(){return icons},get noteTitle(){return noteTitle},get canvasNoteReturnCurrent(){return canvasNoteReturnCurrent},get canvasReturnFromNote(){return canvasReturnFromNote},get newNote(){return newNote},get toggleNoteSource(){return toggleNoteSource},disposeNoteStatus,
-});
-import {createNoteSidebarController} from './features/notes/Sidebar.jsx';
-const noteSidebarController=createNoteSidebarController({
+const noteChromeRuntime={
+ get session(){return session},get route(){return route},get noteDraft(){return noteState.noteDraft},get noteSource(){return noteState.noteSource},get el(){return el},get icons(){return icons},get noteTitle(){return noteTitle},get canvasNoteReturnCurrent(){return canvasNoteReturnCurrent},get canvasReturnFromNote(){return canvasReturnFromNote},get newNote(){return newNote},get toggleNoteSource(){return toggleNoteSource},
+};
+const noteSidebarRuntime={
  get session(){return session},get route(){return route},get noteDraft(){return noteState.noteDraft},get icons(){return icons},get noteTitle(){return noteTitle},get notePlain(){return notePlain},get noteFence(){return noteFence},get oneSearchPhrase(){return oneSearchPhrase},get hiddenSearchTerms(){return hiddenSearchTerms},get searchHitSnippet(){return searchHitSnippet},
-});
-import {createNoteContextController} from './features/notes/ContextMenu.jsx';
-const noteContextController=createNoteContextController({get session(){return session},get route(){return route},get noteDraft(){return noteState.noteDraft},get noteMenu(){return noteState.noteMenu},set noteMenu(value){noteState.noteMenu=value},get el(){return el}});
+};
+const noteContextRuntime={get session(){return session},get route(){return route},get noteDraft(){return noteState.noteDraft},get noteMenu(){return noteState.noteMenu},set noteMenu(value){noteState.noteMenu=value},get el(){return el}};
 import {createNoteEditorLoader} from './features/notes/lazy-editor.js';
 const noteEditorRuntime={
-showNoteContext:(...args)=>noteContextController.show(...args),
-closeNoteContext:()=>noteContextController.close(),
-renderNoteSidebar:(...args)=>noteSidebarController.render(...args),
-disposeNoteSidebar:box=>noteSidebarController.dispose(box),
-refreshNoteChrome:()=>noteChromeController.refresh(),
-get mountNoteStatus(){return mountNoteStatus},
+chromeRuntime:noteChromeRuntime,sidebarRuntime:noteSidebarRuntime,contextRuntime:noteContextRuntime,
+showNoteContext:(...args)=>noteEditorLoader.peek()?.ui.context.show(...args),
+closeNoteContext:()=>noteEditorLoader.peek()?.ui.context.close(),
+renderNoteSidebar:(...args)=>noteEditorLoader.peek()?.ui.sidebar.render(...args),
+disposeNoteSidebar:box=>noteEditorLoader.peek()?.ui.sidebar.dispose(box),
+refreshNoteChrome:()=>noteEditorLoader.peek()?.ui.chrome.refresh(),
+get mountNoteStatus(){return noteEditorLoader.peek()?.ui.mountNoteStatus},
 get promptDialog(){return promptDialog},
 get $(){return $},
 get activeNoteId(){return noteState.activeNoteId},set activeNoteId(value){noteState.activeNoteId=value},
@@ -726,7 +723,7 @@ import {mountNavigation} from './components/ModeNavigation.tsx';
 import {promptDialog} from './components/PromptDialog.tsx';
 import {workspace,session,route,workspaceStore,sessionStore,routeStore,taskStore,runTask} from './core/store.ts';
 import {createFeatureLoader} from './core/feature-loader.ts';
-const featureHost={mountNoteChrome:()=>noteChromeController.mount(),editorGuard:()=>editorShell.guard(),disposeOriginalAccess:box=>originalAccessController.dispose(box),get discoveryData(){return discoveryData},set discoveryData(value){discoveryData=value},get formatAITime(){return formatAITime},get mountDiscovery(){return mountDiscovery},get renderDiscovery(){return renderDiscovery},get selectDiscoverySource(){return selectDiscoverySource},get topJournalPanel(){return topJournalPanel},get editing(){return editing},get wechatAction(){return wechatAction},get autoBulletinConfig(){return autoBulletinConfig},get bulletinCollection(){return bulletinCollection},set bulletinCollection(value){bulletinCollection=value},get bulletinEditorial(){return bulletinEditorial},get bulletinIsLiterature(){return bulletinIsLiterature},get bulletinItems(){return bulletinItems},get bulletinJournal(){return bulletinJournal},set bulletinJournal(value){bulletinJournal=value},get bulletinPeriod(){return bulletinPeriod},set bulletinPeriod(value){bulletinPeriod=value},get bulletinTopic(){return bulletinTopic},set bulletinTopic(value){bulletinTopic=value},get bulletinTopicOf(){return bulletinTopicOf},get saveAutoBulletin(){return saveAutoBulletin},get syncAutoBulletin(){return syncAutoBulletin},get topJournalFields(){return topJournalFields},get promptDialog(){return promptDialog},
+const featureHost={mountNoteChrome:()=>noteEditorLoader.peek()?.ui.chrome.mount(),editorGuard:()=>editorShell.guard(),disposeOriginalAccess:box=>originalAccessController.dispose(box),get discoveryData(){return discoveryData},set discoveryData(value){discoveryData=value},get formatAITime(){return formatAITime},get mountDiscovery(){return mountDiscovery},get renderDiscovery(){return renderDiscovery},get selectDiscoverySource(){return selectDiscoverySource},get topJournalPanel(){return topJournalPanel},get editing(){return editing},get wechatAction(){return wechatAction},get autoBulletinConfig(){return autoBulletinConfig},get bulletinCollection(){return bulletinCollection},set bulletinCollection(value){bulletinCollection=value},get bulletinEditorial(){return bulletinEditorial},get bulletinIsLiterature(){return bulletinIsLiterature},get bulletinItems(){return bulletinItems},get bulletinJournal(){return bulletinJournal},set bulletinJournal(value){bulletinJournal=value},get bulletinPeriod(){return bulletinPeriod},set bulletinPeriod(value){bulletinPeriod=value},get bulletinTopic(){return bulletinTopic},set bulletinTopic(value){bulletinTopic=value},get bulletinTopicOf(){return bulletinTopicOf},get saveAutoBulletin(){return saveAutoBulletin},get syncAutoBulletin(){return syncAutoBulletin},get topJournalFields(){return topJournalFields},get promptDialog(){return promptDialog},
 get $(){return $},
 get RESEARCH_OBSERVE_MS(){return RESEARCH_OBSERVE_MS},
 get RESEARCH_PENDING_TTL_MS(){return RESEARCH_PENDING_TTL_MS},
@@ -1175,7 +1172,7 @@ function render(allowMotion=false){
  if(pageAnimator)return pageAnimator(update,{animate,kind});
  return update();
 }
-function renderNow(){noteContextController.close(false);noteChromeController.dispose();readingContentController.disposeViews();attachmentInspectorController.dispose();originalAccessController.disposeViews();itemAIController.disposeViews();referencesController.dispose();inspectorRailController.dispose();inspectorController.disposeLibraryInspector();featureViews.invalidate();canvasNoteTrackNavigation();if(canvasRuntime&&!canvasRuntime.matches?.())canvasDispose?.();canvasSyncMemory();if(route.view!==lastRenderedView){previewGeneration++;previewModule?.showLibrary()}disposeAttachmentInfo();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(route.view);modeViews[mode]=route.view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[route.view];document.body.dataset.view=route.view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');if(workspace.data&&route.view==='map'&&canvasRuntime?.reconcile?.(p)){rememberReading();lastRenderedView=route.view;return}canvasDispose?.();p.replaceChildren();p.classList.remove('research-page','project-page');if(!workspace.data)return;if(route.view==='library')library(p);if(route.view==='topics')showProjects(p);if(route.view==='map')map(p);if(route.view==='subscriptions')subscriptions(p);if(route.view==='bulletin')bulletin(p);if(route.view==='journals')legacySubscriptions(p);if(route.view==='wechat')renderWechat(p);if(route.view==='notes')notes(p);if(route.view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==route.view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=route.view}
+function renderNow(){noteEditorLoader.peek()?.ui.context.close(false);noteEditorLoader.peek()?.ui.chrome.dispose();readingContentController.disposeViews();attachmentInspectorController.dispose();originalAccessController.disposeViews();itemAIController.disposeViews();referencesController.dispose();inspectorRailController.dispose();inspectorController.disposeLibraryInspector();featureViews.invalidate();canvasNoteTrackNavigation();if(canvasRuntime&&!canvasRuntime.matches?.())canvasDispose?.();canvasSyncMemory();if(route.view!==lastRenderedView){previewGeneration++;previewModule?.showLibrary()}disposeAttachmentInfo();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(route.view);modeViews[mode]=route.view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[route.view];document.body.dataset.view=route.view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');if(workspace.data&&route.view==='map'&&canvasRuntime?.reconcile?.(p)){rememberReading();lastRenderedView=route.view;return}canvasDispose?.();p.replaceChildren();p.classList.remove('research-page','project-page');if(!workspace.data)return;if(route.view==='library')library(p);if(route.view==='topics')showProjects(p);if(route.view==='map')map(p);if(route.view==='subscriptions')subscriptions(p);if(route.view==='bulletin')bulletin(p);if(route.view==='journals')legacySubscriptions(p);if(route.view==='wechat')renderWechat(p);if(route.view==='notes')notes(p);if(route.view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==route.view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=route.view}
 import {createWebProbeController} from './features/web/navigation.js';
 const webProbeController=createWebProbeController({get session(){return session},get route(){return route},get webProbe(){return webProbe},set webProbe(value){webProbe=value},get webTarget(){return webTarget},get api(){return api},get render(){return render},get showWebPage(){return showWebPage}});
 const WEB_HISTORY_LIMIT=100,WEB_WINDOW_NAME='_blank',WEB_FRAME_SANDBOX='allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads';
