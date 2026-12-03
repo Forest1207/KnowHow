@@ -375,6 +375,7 @@ get librarySaving(){return libraryState.saving},set librarySaving(value){library
 get lock(){return lock},
 get nav(){return nav},
 get render(){return render},
+refreshLibraryList:()=>listController.refreshLibraryList(),
 get renderLibraryResults(){return renderLibraryResults},
 get renderLibraryTags(){return renderLibraryTags},
 get route(){return route},

@@ -11,8 +11,9 @@ export function createListController(runtime) {
     renderLibraryResults(focusIndex);
     if(focusIndex===null&&matchMedia('(max-width: 1000px)').matches)runtime.$('#libraryDetail')?.focus();
   }
-  function renderLibraryResults(focusIndex=null) {
-    runtime.closeReferenceCard();runtime.closeCollectionMenu();runtime.disposeAttachmentInfo();
+  function refreshLibraryList() {renderLibraryResults(null,true)}
+  function renderLibraryResults(focusIndex=null,preserveInspector=false) {
+    runtime.closeReferenceCard();runtime.closeCollectionMenu();
     const w=runtime.$('#workspace');if(!w||!runtime.workspace.data)return;
     const {items,itemIds,terms}=visibleLibraryItems({state:runtime.workspace.data,drafts:runtime.libraryDrafts,session:runtime.session,route:runtime.route,sort:runtime.sort,inCollection:runtime.inCollection});
     if(!items.some(item=>item.id===runtime.route.selected))runtime.route.selected=null;
@@ -24,9 +25,13 @@ export function createListController(runtime) {
     }
     const {list}=surface,scope=surface,token={},data=runtime.workspace.data,revision=runtime.workspace.revision,query=runtime.route.query,tag=runtime.route.tag;
     scope.token=token;
-    const visible=new Map(items.map(item=>[item.id,item]));
-    const current=()=>surface===scope&&scope.token===token&&w.isConnected&&runtime.$('#workspace')===w&&!runtime.session.expired&&owner===runtime.session.user?.id&&epoch===runtime.session.epoch&&runtime.route.view==='library'&&collection===runtime.route.collection&&data===runtime.workspace.data&&revision===runtime.workspace.revision&&query===runtime.route.query&&tag===runtime.route.tag;
+    let visible=new Map(items.map(item=>[item.id,item])),visibleData=data,visibleRevision=revision;
+    const current=()=>surface===scope&&scope.token===token&&w.isConnected&&runtime.$('#workspace')===w&&!runtime.session.expired&&owner===runtime.session.user?.id&&epoch===runtime.session.epoch&&runtime.route.view==='library'&&collection===runtime.route.collection&&query===runtime.route.query&&tag===runtime.route.tag;
     const exists=(id,fileId)=>{
+      if(visibleData!==runtime.workspace.data||visibleRevision!==runtime.workspace.revision) {
+        visibleData=runtime.workspace.data;visibleRevision=runtime.workspace.revision;
+        visible=new Map(visibleLibraryItems({state:visibleData,drafts:runtime.libraryDrafts,session:runtime.session,route:runtime.route,sort:runtime.sort,inCollection:runtime.inCollection}).items.map(item=>[item.id,item]));
+      }
       const item=visible.get(id);
       return Boolean(current()&&item&&(!fileId||(item.attachments||[]).some(file=>file.id===fileId)));
     };
@@ -55,20 +60,26 @@ export function createListController(runtime) {
       emptyText:trash&&!runtime.route.query&&!runtime.route.tag?'回收站是空的':runtime.workspace.data.items.length?'没有匹配的条目':'暂无资料',
       canClear:Boolean(runtime.workspace.data.items.length&&!trash),focus:focusIndex!==null?{id:items[focusIndex]?.id}:null
     });
-    // The inspector remains a separate surface while its feature-specific editors migrate.
-    for(const child of [...w.children])if(child!==list)child.remove();
-    const d=runtime.el('section','detail library-inspector');d.id='libraryDetail';d.tabIndex=-1;d.setAttribute('aria-label','条目详情');
     const item=items.find(row=>row.id===runtime.route.selected);
-    if(item){
-      d.append(runtime.btn('‹ 返回列表',()=>{if(current()){runtime.route.selected=null;renderLibraryResults(0)}},'text-btn library-detail-back'));
-      const file=(item.attachments||[]).find(file=>file.id===runtime.selectedAttachment);
-      if(file)runtime.libraryAttachmentInspector(d,item,file);else runtime.libraryInspector(d,item);
-    }else runtime.append(d,runtime.el('div','library-inspector-empty',items.length?'选择条目查看详情':'此视图中没有条目'));
-    runtime.mountLibraryInspectorRail(d,Boolean(item));w.append(d);
+    const inspectorKey=JSON.stringify([item?.id,item?null:Boolean(items.length),runtime.selectedAttachment,item?.attachments,item?.ai,item?.versions,item?.links,runtime.workspace.data.collections,runtime.libraryDrafts.get(item?.id)?.review]);
+    const keep=scope.inspector?.isConnected&&scope.inspectorKey===inspectorKey&&(scope.inspectorRevision===revision||preserveInspector);
+    if(!keep) {
+      runtime.disposeAttachmentInfo();
+      for(const child of [...w.children])if(child!==list)child.remove();
+      const d=runtime.el('section','detail library-inspector');d.id='libraryDetail';d.tabIndex=-1;d.setAttribute('aria-label','条目详情');
+      if(item){
+        d.append(runtime.btn('‹ 返回列表',()=>{if(!runtime.session.expired&&runtime.session.epoch===epoch&&runtime.session.user?.id===owner&&w.isConnected){runtime.route.selected=null;renderLibraryResults(0)}},'text-btn library-detail-back'));
+        const file=(item.attachments||[]).find(file=>file.id===runtime.selectedAttachment);
+        if(file)runtime.libraryAttachmentInspector(d,item,file);else runtime.libraryInspector(d,item);
+      }else runtime.append(d,runtime.el('div','library-inspector-empty',items.length?'选择条目查看详情':'此视图中没有条目'));
+      runtime.mountLibraryInspectorRail(d,Boolean(item));w.append(d);
+      scope.inspector=d;scope.inspectorKey=inspectorKey;
+    }
+    scope.inspectorRevision=revision;
     for(const selector of ['#libraryAttachButton','#libraryAttachLinkButton']){
       const button=runtime.$(selector);if(button){button.disabled=!runtime.workspace.data.items.some(item=>item.id===runtime.route.selected);button.dataset.uiDisabled=String(button.disabled)}
     }
     runtime.libraryDraftStatus(runtime.route.selected);runtime.rememberReading();
   }
-  return {renderLibraryTags,chooseLibraryItem,renderLibraryResults};
+  return {renderLibraryTags,chooseLibraryItem,renderLibraryResults,refreshLibraryList};
 }

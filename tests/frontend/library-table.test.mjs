@@ -54,4 +54,18 @@ await test('trash and unsaved drafts do not expose destructive row actions',asyn
  f.rows()[0].dispatchEvent(new window.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));assert.deepEqual(f.calls.pop(),['context','a',undefined]);assert.equal(f.calls.length,1);
  f.host.route.collection='all';f.host.route.selected='draft';f.host.libraryDrafts.set('draft',{owner:'u',epoch:1,isNew:true,dirty:true,item:{id:'draft',title:'Draft',tags:[],attachments:[]}});f.controller.renderLibraryResults();await tick();const draft=f.rows().find(row=>row.dataset.itemId==='draft');assert.equal(draft.getAttribute('draggable'),'false');key(draft,'Delete');assert.equal(f.calls.length,1);assert.equal(f.host.$('#libraryAttachButton').disabled,true);
 });
+await test('sorting and saved metadata refresh preserve input selection and collapsed sections',async()=>{
+ const f=fixture();let disposed=0;f.host.disposeAttachmentInfo=()=>disposed++;
+ f.host.libraryInspector=(node,item)=>{const details=f.host.el('details'),input=f.host.el('textarea');input.value=item.title;details.append(input);node.append(details)};
+ f.host.route.selected='a';f.controller.renderLibraryResults();await tick();const inspector=f.host.$('#libraryDetail'),input=f.host.$('textarea');input.focus();input.setSelectionRange(1,3);inspector.scrollTop=24;
+ f.host.sort='title';f.controller.renderLibraryResults();await tick();assert.equal(f.host.$('#libraryDetail'),inspector);assert.equal(f.host.$('textarea'),input);assert.equal(document.activeElement,input);assert.equal(input.selectionStart,1);assert.equal(input.selectionEnd,3);assert.equal(inspector.scrollTop,24);assert.equal(f.host.$('details').open,false);assert.equal(disposed,1);
+ f.host.workspace.data=structuredClone(f.host.workspace.data);f.host.workspace.data.items[0].title='Saved';f.host.workspace.revision++;f.controller.refreshLibraryList();await tick();assert.equal(f.host.$('textarea'),input);assert.equal(document.activeElement,input);assert.equal(f.rows().find(row=>row.dataset.itemId==='a').querySelector('.library-title-text').textContent,'Saved');assert.equal(disposed,1);f.host.sort='author';f.controller.renderLibraryResults();await tick();assert.equal(f.host.$('textarea'),input);
+});
+await test('existing row actions remain usable after a draft save replaces the workspace',async()=>{
+ const f=fixture();f.controller.renderLibraryResults();await tick();const row=f.rows()[0];f.host.workspace.data=structuredClone(f.host.workspace.data);f.host.workspace.revision++;row.click();await tick();assert.equal(f.host.route.selected,'a');
+});
+await test('changed attachments and switching item still replace the inspector',async()=>{
+ const f=fixture();f.host.route.selected='a';f.controller.renderLibraryResults();await tick();const before=f.host.$('#libraryDetail');f.host.workspace.data.items[0].attachments.push({id:'new',name:'New.pdf'});f.controller.refreshLibraryList();await tick();assert.notEqual(f.host.$('#libraryDetail'),before);
+ const next=f.host.$('#libraryDetail');f.rows()[1].click();await tick();assert.notEqual(f.host.$('#libraryDetail'),next);assert.equal(f.host.$('#libraryDetail p').textContent,'Alpha');
+});
 } finally {await rm(temp,{recursive:true,force:true});window.happyDOM.abort()}
