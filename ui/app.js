@@ -1,3 +1,4 @@
+import {renderSidebar,renderHistory} from './features/navigation/Sidebar.jsx';
 import {createFilePicker} from './features/library/file-picker.js';
 const filePicker=createFilePicker({
 get append(){return append},
@@ -949,17 +950,16 @@ function toggleCollectionFold(id,expanded){
   row?.children[0]?.focus();
 }
 function nav(){
-  const history=$('#history');
-  if(history){history.replaceChildren();(workspace.data?.items||[]).slice(0,30).forEach(x=>history.append(btn(x.title,()=>{route.collection='all';route.query='';route.tag='';route.selected=x.id;route.view='library';render()},'history-item'+(route.selected===x.id?' active':''))))}
-  const n=$('#nav');n.replaceChildren();
-  modes[modeOf(route.view)].views.filter(k=>k!=='web'&&k!=='notes').forEach(k=>n.append(iconRow(icons[k],labels[k],()=>{route.view=k;render(true)},route.view===k?'active':'')));
-  if(route.view==='map'&&workspace.data){
-   const heading=el('div','canvas-file-list-heading');heading.append(el('span','','研究白板'));
-   const create=btn('+',()=>{whiteboardForceHome=true;canvasOpen('')},'canvas-file-create');create.setAttribute('aria-label','打开白板列表');create.title='打开白板列表';heading.append(create);n.append(heading);
-   const list=el('div','canvas-file-list');list.setAttribute('aria-label','画布文件');
-   const all=iconRow(icons.map,'研究白板',()=>{whiteboardForceHome=true;canvasOpen('')},!canvasParent?'active':'');all.setAttribute('aria-current',String(!canvasParent));list.append(all);
-   n.append(list);
-  }
+  const owner=session.user?.id,epoch=session.epoch;
+  const current=()=>!session.expired&&session.user?.id===owner&&session.epoch===epoch;
+  renderHistory($('#history'),{items:workspace.data?.items||[],selected:route.selected,onOpen:id=>{
+    if(!current()||!workspace.data?.items.some(item=>item.id===id))return;
+    route.collection='all';route.query='';route.tag='';route.selected=id;route.view='library';render();
+  }});
+  renderSidebar($('#nav'),{views:modes[modeOf(route.view)].views,view:route.view,labels,icons,showBoards:route.view==='map'&&Boolean(workspace.data),boardHome:!canvasParent,
+    onNavigate:key=>{if(current()){route.view=key;render(true)}},
+    onBoards:()=>{if(current()){whiteboardForceHome=true;canvasOpen('')}}
+  });
   const c=$('#collections');c.replaceChildren();
   const inLibrary=route.view==='library',visibleRows=workspace.data&&(!inLibrary||!libraryCollectionsFolded)?collectionTreeRows():[],parents=new Set((workspace.data?.collections||[]).map(row=>row.parentId).filter(Boolean)),counts=new Map();
   for(const item of liveItems())for(const id of new Set(item.collectionIds||[]))counts.set(id,(counts.get(id)||0)+1);
