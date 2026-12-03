@@ -7,11 +7,12 @@ import {build} from 'esbuild';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 const temp=await mkdtemp(new URL('../../.frontend-project-records-',import.meta.url).pathname);
-await build({entryPoints:['ui/features/projects/records.js'],outdir:temp,bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
+await build({entryPoints:['ui/features/projects/records.js','ui/features/projects/analysis.js'],outdir:temp,bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
 import {createProjectEditors} from '../../ui/features/projects/editors.js';
-import {createProjectAnalysis} from '../../ui/features/projects/analysis.js';
+
 const window=new Window();globalThis.window=window;globalThis.document=window.document;globalThis.MutationObserver=window.MutationObserver;
 const {createProjectRecords}=await import(pathToFileURL(temp+'/records.js'));
+const {createProjectAnalysis}=await import(pathToFileURL(temp+'/analysis.js'));
 const tick=()=>new Promise(resolve=>setTimeout(resolve,20));
 async function waitFor(predicate){for(let i=0;i<100;i++){if(predicate())return;await tick()}assert.ok(predicate(),'React view did not settle')}
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {resolve,reject,promise}};
@@ -52,5 +53,36 @@ await test('record content is escaped, compact records omit sources, and cleanup
 });
 await test('linked literature retains reading and acquisition controls with cleanup',async()=>{
  const f=recordFixture(),item={id:'paper',title:'Paper'};let disposed=0;f.host.liveItems=()=>[item];f.host.oaControl=()=>dom.el('span','','Get original');f.host.disposeOriginalAccess=()=>disposed++;f.data.records[0]={id:'record',questionId:'question',kind:'item',sourceId:'paper'};f.data.reading=[{itemId:'paper',status:'阅读中'}];f.show();await waitFor(()=>f.parent.querySelector('button'));assert.match(f.parent.textContent,/Get original/);f.button('阅读中').click();assert.deepEqual(f.calls[0],['reading',f.topic,item]);assert.equal(f.button('编辑'),undefined);assert.ok(f.button('解除关联'));f.controller.disposeRecords();await tick();assert.equal(disposed,1);
+});
+
+function analysisFixture(){
+ const f=recordFixture();f.host.projectTab='analysis';f.data.records.push({id:'evidence',questionId:'question',kind:'evidence',text:'Evidence',sources:[]});
+ f.host.projectKinds.evidence='证据';f.host.projectModel.STANCES=['支持','反对'];
+ f.host.projectModel.evidenceAnalysis=()=>({assessmentStale:true,warnings:['<img src=x>'],groups:{支持:[f.data.records[1]],反对:[]}});
+ f.host.researchNavigationBlocked=()=>false;f.host.researchFromTopic=topic=>f.calls.push(['topic',topic]);f.host.researchRefresh=()=>f.calls.push(['refresh',f.host.researchQuestion]);
+ const controller=createProjectAnalysis(f.host,{renderProjectRecord:f.controller.renderProjectRecord,projectAssessmentEditor:(...args)=>f.calls.push(['assess',...args])});
+ return {...f,analysis:controller,showAnalysis:()=>controller.renderProjectAnalysis(f.parent,f.topic)};
+}
+await test('analysis groups evidence with real record cards and escapes warning and assessment text',async()=>{
+ const f=analysisFixture();f.data.records[0].assessment={rating:'中',rationale:'<script>rationale</script>',limitations:'Limited',resolution:'Different samples'};const dispose=f.showAnalysis();await waitFor(()=>f.parent.querySelector('[data-record-id="evidence"] button'));
+ assert.equal(f.parent.querySelector('img,script'),null);assert.match(f.parent.textContent,/材料已变化，待复核/);assert.match(f.parent.textContent,/判断依据：<script>rationale<\/script>/);assert.equal(f.parent.querySelectorAll('.project-evidence-column').length,1);assert.equal(f.parent.querySelector('.project-evidence-column h4').textContent,'支持');dispose();await tick();
+});
+await test('analysis updates keep unchanged evidence controls and focus, then release nested roots',async()=>{
+ const f=analysisFixture(),dispose=f.showAnalysis();await waitFor(()=>f.parent.querySelector('[data-record-id="evidence"] button'));const row=f.parent.querySelector('[data-record-id="evidence"]'),button=row.querySelector('button');button.focus();f.showAnalysis();await tick();assert.equal(f.parent.querySelector('[data-record-id="evidence"]'),row);assert.equal(document.activeElement,button);dispose();await waitFor(()=>row.childNodes.length===0);
+});
+await test('analysis uses current claims and refuses removed or reassigned claims',async()=>{
+ const f=analysisFixture(),dispose=f.showAnalysis();await waitFor(()=>f.button('评估结论'));const latest={...f.data.records[0],text:'Latest'};f.data.records[0]=latest;f.button('评估结论').click();assert.deepEqual(f.calls[0],['assess',f.topic,latest]);latest.questionId='other';f.button('评估结论').click();assert.deepEqual(f.calls[1],['notify','结论已变化，请刷新后重试']);f.data.questions=[];f.button('AI 分析此问题').click();assert.deepEqual(f.calls[2],['notify','研究问题已移除']);dispose();
+});
+await test('analysis prompt binds question and refreshes once with complete prompt',async()=>{
+ const f=analysisFixture(),dispose=f.showAnalysis();await waitFor(()=>f.button('AI 分析此问题'));f.button('AI 分析此问题').click();assert.deepEqual(f.host.draftProjectChat,{id:'project',questionId:'question'});assert.equal(f.calls.filter(call=>call[0]==='refresh').length,1);assert.match(f.calls[1][1],/请分析当前研究问题的证据/);dispose();
+});
+await test('analysis actions respect navigation, session changes, busy state and AI blocking',async()=>{
+ for(const change of [f=>f.host.projectPage='other',f=>f.host.projectTab='outputs',f=>f.host.route.view='library',f=>f.host.session.epoch++,f=>f.host.session.expired=true,f=>f.host.workspace.busy=true]){
+  const f=analysisFixture(),dispose=f.showAnalysis();await waitFor(()=>f.button('评估结论'));change(f);f.button('评估结论').click();f.button('AI 分析项目证据').click();assert.deepEqual(f.calls,[]);dispose();
+ }
+ const f=analysisFixture(),dispose=f.showAnalysis();await waitFor(()=>f.button('AI 分析项目证据'));f.host.researchNavigationBlocked=()=>true;f.button('AI 分析项目证据').click();assert.deepEqual(f.calls,[]);dispose();
+});
+await test('analysis empty states and removal cleanup remain usable',async()=>{
+ const f=analysisFixture();f.data.records=[];const dispose=f.showAnalysis();await waitFor(()=>f.parent.textContent.includes('暂无结论'));f.data.questions=[];f.showAnalysis();await waitFor(()=>f.parent.textContent.includes('尚无研究问题'));const root=f.parent.firstChild;f.parent.remove();await waitFor(()=>root.childNodes.length===0);dispose();
 });
 }finally{document.body.replaceChildren();await tick();await rm(temp,{recursive:true,force:true});window.happyDOM.abort()}
