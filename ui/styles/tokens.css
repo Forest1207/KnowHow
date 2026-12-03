@@ -51,12 +51,34 @@
   --danger: #b42318;
   --danger-border: #b42318;
 
+  --accent: #2563a8;
+  --accent-soft: #eaf2fc;
+  --success: #247348;
+  --warning: #916000;
+  --focus-ring: var(--accent);
+
+  /* Window surfaces: opaque fallback, translucent enhancement in windows.css. */
+  --win-backdrop: rgb(15 23 42 / .22);
+  --win-bg: #fafafa;
+  --win-glass: rgb(250 250 250 / .94);
+  --win-titlebar: linear-gradient(#fff9, #ededed80);
+  --win-border: rgb(0 0 0 / .14);
+  --win-ring: inset 0 1px 0 rgb(255 255 255 / .8);
+  --win-shadow: 0 24px 80px rgb(0 0 0 / .2), 0 4px 16px rgb(0 0 0 / .08);
+
+  --z-base: 1;
+  --z-sticky: 10;
+  --z-dock: 20;
+  --z-popover: 30;
+  --z-window: 50;
+  --z-toast: 80;
+
   /* Typography */
   --font-sans: Inter, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
-  --text-2xs: 0.875rem;
-  --text-xs: 0.875rem;
-  --text-sm: 0.875rem;
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
   --text-base: 14px;
   --text-md: 15px;
   --text-lg: 16px;
@@ -95,4 +117,16 @@
   --button: #ececec;
   --button-text: #171717;
   --danger: #ffb4ab;
+  --danger-border: #ffb4ab;
+  --accent: #8abfff;
+  --accent-soft: #24354b;
+  --success: #8ad4a6;
+  --warning: #f0cc78;
+  --win-backdrop: rgb(0 0 0 / .5);
+  --win-bg: #262626;
+  --win-glass: rgb(38 38 38 / .95);
+  --win-titlebar: linear-gradient(#ffffff0d, #00000012);
+  --win-border: rgb(255 255 255 / .18);
+  --win-ring: inset 0 1px 0 rgb(255 255 255 / .08);
+  --win-shadow: 0 24px 80px rgb(0 0 0 / .55), 0 4px 16px rgb(0 0 0 / .2);
 }

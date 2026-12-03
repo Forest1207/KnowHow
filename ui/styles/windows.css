@@ -1,0 +1,96 @@
+/* Shared floating windows. Native dialogs retain their top-layer and focus behavior. */
+dialog,
+dialog.workbench-dialog,
+dialog.search-dialog {
+  background: var(--win-bg);
+  color: var(--ink);
+  border: 1px solid var(--win-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--win-ring), var(--win-shadow);
+}
+
+dialog::backdrop,
+dialog.workbench-dialog::backdrop,
+dialog.search-dialog::backdrop {
+  background: var(--win-backdrop);
+}
+
+@supports (backdrop-filter: blur(20px)) {
+  dialog,
+  dialog.workbench-dialog,
+  dialog.search-dialog {
+    background: var(--win-glass);
+    backdrop-filter: blur(20px);
+  }
+}
+
+.modal-head,
+.workbench-dialog .dialog-head {
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--win-titlebar);
+}
+
+.modal-head h2,
+.workbench-dialog .dialog-head h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
+}
+
+.modal-head button[aria-label],
+.workbench-dialog .dialog-head button {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--win-border);
+  border-radius: 50%;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.workbench-dialog .dialog-head { margin-bottom: 16px; }
+.workbench-dialog .dialog-actions {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.search-dialog .search-box { background: var(--win-titlebar); }
+.search-dialog .search-row.active {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--win-border);
+}
+.search-dialog .search-row mark {
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+.search-dialog .search-box kbd { font-size: var(--text-xs); }
+
+/* Loaded after feature styles so local outline resets cannot hide keyboard focus. */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible,
+.search-box input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  dialog,
+  dialog.workbench-dialog,
+  dialog.search-dialog {
+    background: var(--win-bg);
+    backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .search-dialog .search-row.active { outline: 2px solid Highlight; }
+}
