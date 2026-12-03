@@ -1,3 +1,19 @@
+import {createLibraryFileActions} from './features/library/file-actions.js';
+const libraryFileActions=createLibraryFileActions({
+get promptDialog(){return promptDialog},
+get api(){return api},
+get libraryDrafts(){return libraryDrafts},
+get libraryUndoStack(){return libraryUndoStack},set libraryUndoStack(value){libraryUndoStack=value},
+get lock(){return lock},
+get notify(){return notify},
+get pendingAttachmentCleanup(){return pendingAttachmentCleanup},set pendingAttachmentCleanup(value){pendingAttachmentCleanup=value},
+get render(){return render},
+get route(){return route},
+get selectedAttachment(){return selectedAttachment},set selectedAttachment(value){selectedAttachment=value},
+get session(){return session},
+get verifyLibraryMutation(){return verifyLibraryMutation},
+get workspace(){return workspace},
+});
 import {createSearchController} from './features/search/controller.js';
 
 
@@ -987,36 +1003,9 @@ async function redoLibraryChange(){
  }finally{libraryUndoBusy=false;canvasRuntime?.refreshHistory?.()}
 }
 function restoreLibraryItem(id){return updateLibraryItem(id,x=>{delete x.deletedAt},'已恢复')}
-async function purgeLibraryItems(ids){
- if(workspace.busy||session.expired||!workspace.data||!Array.isArray(ids)||(!ids.length&&!pendingAttachmentCleanup))return false;
- const owner=session.user?.id,expectedRevision=workspace.revision,targets=[...new Set(ids)];
- if(targets.some(id=>!workspace.data.items.some(x=>x.id===id&&x.deletedAt))){notify('删除范围已变化，请重新查看回收站',true);return false}
- const one=targets.length===1&&workspace.data.items.find(x=>x.id===targets[0]);
- if(targets.length&&!confirm(one?'彻底删除“'+(one.title||'未命名条目')+'”及其未被其他条目使用的附件？此操作无法撤销。':'彻底删除回收站中的 '+targets.length+' 个条目及其未被其他条目使用的附件？此操作无法撤销。'))return false;
- if(session.expired||session.user?.id!==owner||workspace.revision!==expectedRevision)return false;
- lock(true);
- try{
-  const result=await api('/api/trash/purge',{method:'POST',body:JSON.stringify({itemIds:targets,revision:expectedRevision,confirmed:true})});
-  if(session.expired||session.user?.id!==owner)return false;
-  const verified=await verifyLibraryMutation(result,owner);
-  workspace.data=verified.state;workspace.revision=verified.revision;pendingAttachmentCleanup=Number.isInteger(verified.cleanupPending)&&verified.cleanupPending>=0?verified.cleanupPending:Number.isInteger(result.cleanupPending)&&result.cleanupPending>=0?result.cleanupPending:result.complete===true?0:-1;
-  for(const id of targets)libraryDrafts.delete(id);
-  render();notify(pendingAttachmentCleanup?'条目已移除，部分附件尚未清理完成，请在回收站重试清理。':'已彻底删除',pendingAttachmentCleanup!==0);return !pendingAttachmentCleanup;
- }catch(error){notify(error.message+' 请刷新回收站核实清理状态。',true);return false}finally{lock(false)}
-}
-async function moveLibraryAttachment(attachmentId,fromItemId,toItemId){if(workspace.busy||session.expired||!workspace.data)return false;const owner=session.user?.id,target=workspace.data.items.find(x=>x.id===toItemId);lock(true);try{const result=await api('/api/attachments/move',{method:'POST',body:JSON.stringify({attachmentId,fromItemId,toItemId,revision:workspace.revision})});if(session.expired||session.user?.id!==owner)return false;const verified=await verifyLibraryMutation(result,owner);workspace.data=verified.state;workspace.revision=verified.revision;if(selectedAttachment===attachmentId)route.selected=toItemId;render();notify('附件已移到“'+(target?.title||'未命名条目')+'”');return true}catch(e){notify(e.message,true);return false}finally{lock(false)}}
-async function deleteLibraryAttachment(item,attachment){
- if(workspace.busy||session.expired||!workspace.data)return false;
- const owner=session.user?.id,expectedRevision=workspace.revision;
- if(!confirm('将附件“'+(attachment.name||attachment.filename||'附件')+'”移到回收站？恢复后作为独立文件。'))return false;
- if(session.expired||session.user?.id!==owner||workspace.revision!==expectedRevision)return false;
- libraryUndoStack=[];lock(true);
- try{
-  const result=await api('/api/attachments/delete',{method:'POST',body:JSON.stringify({attachmentId:attachment.id,itemId:item.id,revision:expectedRevision})});
-  if(session.expired||session.user?.id!==owner)return false;
-  const verified=await verifyLibraryMutation(result,owner);workspace.data=verified.state;workspace.revision=verified.revision;route.selected=item.id;selectedAttachment=null;render();notify('附件已移到回收站');return true;
- }catch(e){notify('附件移动结果尚未核实，请刷新资料库后查看回收站。',true);return false}finally{lock(false)}
-}
+function purgeLibraryItems(...args){return libraryFileActions.purgeLibraryItems(...args)}
+function moveLibraryAttachment(...args){return libraryFileActions.moveLibraryAttachment(...args)}
+function deleteLibraryAttachment(...args){return libraryFileActions.deleteLibraryAttachment(...args)}
 function title(name,sub,action){return append(el('div','titleline'),el('h1','',name),action)}
 function empty(){return el('div','empty')}
 let lastRenderedView=null,lastRenderedPage=null,pageAnimator=null,motionCards=[];

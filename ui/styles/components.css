@@ -8,3 +8,5 @@
 .workbench-dialog input{width:100%;font:inherit}
 .workbench-dialog .dialog-actions{display:flex;gap:.5rem;justify-content:flex-end;margin-top:1.5rem}
 .workbench-task-status{font-size:.875rem;color:var(--muted)}
+.workbench-dialog button.danger{color:var(--danger);border:1px solid var(--danger-border);border-radius:var(--radius-sm);padding:8px 14px}
+.workbench-dialog button.danger:hover{background:var(--soft)}
