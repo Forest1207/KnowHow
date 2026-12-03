@@ -2,8 +2,13 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
 import * as dom from '../../ui/core/dom.js';
-import {createEditorShell} from '../../ui/components/editor-controller.js';
-const window=new Window();globalThis.document=window.document;globalThis.FormData=window.FormData;
+import {build} from 'esbuild';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+const temp=await mkdtemp(new URL('../../.frontend-editor-shell-',import.meta.url).pathname);
+await build({entryPoints:['ui/components/editor-controller.js'],outdir:temp,bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
+const window=new Window();globalThis.window=window;globalThis.document=window.document;globalThis.FormData=window.FormData;
+const {createEditorShell}=await import(pathToFileURL(temp+'/editor-controller.js'));
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};
 function fixture(){
  document.body.innerHTML='<dialog id="editor"><form id="editForm"><h2 id="modalTitle"></h2><button id="closeEditor" type="button">×</button><div id="fields"></div><div class="modal-actions"><button id="cancelEditor" type="button">取消</button><button id="saveEditor">保存</button></div></form></dialog>';
@@ -11,6 +16,7 @@ function fixture(){
  const controller=createEditorShell(host);controller.bind();
  return {host,controller,dialog:document.querySelector('dialog'),submit:()=>document.querySelector('form').onsubmit({preventDefault(){}})};
 }
+try{
 await test('editor fields preserve native names/types and submit a FormData snapshot',async()=>{
  const f=fixture();let data;f.controller.openEditor('编辑',async value=>{data=value});const input=f.controller.field('title','标题','Draft');assert.equal(input.type,'text');assert.equal(input.value,'Draft');await f.submit();assert.equal(data.get('title'),'Draft');assert.equal(document.querySelector('form').getAttribute('aria-busy'),'false');
 });
@@ -31,4 +37,13 @@ await test('closed or previous-account editor ignores late failures and cannot s
 await test('cancel and Escape retain return-to-reading behavior except while saving',()=>{
  const f=fixture();let returns=0;f.controller.openEditor('编辑',()=>{});f.host.editorReturn=()=>returns++;document.querySelector('#cancelEditor').click();assert.equal(returns,1);const event=new window.Event('cancel',{cancelable:true});f.dialog.dispatchEvent(event);assert.equal(event.defaultPrevented,true);assert.equal(returns,2);f.host.workspace.busy=true;document.querySelector('#cancelEditor').click();assert.equal(f.dialog.open,false);assert.equal(returns,2);
 });
-window.happyDOM.abort();
+await test('React fields retain native constraints and programmatic changes in FormData',async()=>{
+ const f=fixture();let data;f.controller.openEditor('Fields',async value=>{data=value});const text=f.controller.field('body','正文','First\nSecond','textarea',true);text.required=true;text.maxLength=300;text.rows=8;text.value='Edited\nText';const url=f.controller.field('url','网址','https://example.org','url');url.readOnly=true;assert.equal(text.closest('label').className,'wide');assert.equal(text.getAttribute('rows'),'8');assert.equal(text.getAttribute('maxlength'),'300');assert.equal(text.required,true);assert.equal(url.readOnly,true);await f.submit();assert.equal(data.get('body'),'Edited\nText');assert.equal(data.get('url'),'https://example.org');f.dialog.close();
+});
+await test('close events clean old fields without clearing a replacement dialog',()=>{
+ const f=fixture();f.controller.openEditor('Old',()=>{});const old=f.controller.field('old','旧字段','Old');f.dialog.close();f.controller.openEditor('New',()=>{});const next=f.controller.field('next','新字段','New');f.dialog.dispatchEvent(new window.Event('close'));assert.equal(old.isConnected,false);assert.equal(next.isConnected,true);assert.equal(next.value,'New');f.dialog.close();f.dialog.dispatchEvent(new window.Event('close'));assert.equal(next.isConnected,false);assert.equal(f.controller.guard()(),false);
+});
+await test('IME composition suppresses accidental submit and resets for a replacement form',async()=>{
+ const f=fixture();let calls=0;f.controller.openEditor('IME',()=>calls++);const input=f.controller.field('title','标题','');input.dispatchEvent(new window.CompositionEvent('compositionstart',{bubbles:true}));const key=new window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true});input.dispatchEvent(key);assert.equal(key.defaultPrevented,true);await f.submit();assert.equal(calls,0);input.dispatchEvent(new window.CompositionEvent('compositionend',{bubbles:true}));await f.submit();assert.equal(calls,1);input.dispatchEvent(new window.CompositionEvent('compositionstart',{bubbles:true}));f.controller.openEditor('New',()=>calls++);await f.submit();assert.equal(calls,2);f.dialog.close();
+});
+}finally{await rm(temp,{recursive:true,force:true});window.happyDOM.abort()}
