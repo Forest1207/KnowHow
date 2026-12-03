@@ -1241,3 +1241,7 @@ body[data-view=map] .canvas-viewport{height:calc(100dvh - 190px);min-height:420p
 .library-conflict-fields dd > span {font-size:var(--text-xs);color:var(--muted)}
 .library-conflict-fields pre {margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:var(--text-sm)}
 .library-conflict-actions {display:flex;flex-wrap:wrap;gap:8px}
+
+/* React hosts preserve the attachment inspector's native section layout. */
+.library-attachment-component{display:contents}
+.library-info-section>.library-attachment-component>.hint{font-size:var(--text-sm);margin:0 0 12px;padding-left:28px}

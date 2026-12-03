@@ -1,3 +1,21 @@
+import {createAttachmentInspectorController} from './features/library/AttachmentInspector.jsx';
+const attachmentInspectorController=createAttachmentInspectorController({
+get session(){return session},
+get workspace(){return workspace},
+get route(){return route},
+get el(){return el},
+get safeURL(){return safeURL},
+get routeToBrowser(){return routeToBrowser},
+get previewAttachment(){return previewAttachment},
+get identifyAttachment(){return identifyAttachment},
+get chooseAttachmentParent(){return chooseAttachmentParent},
+get deleteLibraryAttachment(){return deleteLibraryAttachment},
+get mountLibraryAttachment(){return mountLibraryAttachment},
+get openAttachmentParentSection(){return openAttachmentParentSection},
+get referencesSection(){return referencesSection},
+get renderLibraryResults(){return renderLibraryResults},
+get selectedAttachment(){return selectedAttachment},set selectedAttachment(value){selectedAttachment=value}
+});
 import {createOriginalAccessController} from './features/library/original-access.js';
 const originalAccessController=createOriginalAccessController({
 get session(){return session},
@@ -367,7 +385,7 @@ import {createListController} from './features/library/list.js';
 const listController=createListController({
 refreshInspectorMetrics:item=>{inspectorController.refreshInspectorMetrics(item);referencesController.refreshReferences()},
 disposeReferences:()=>referencesController.dispose(),
-disposeLibraryInspector:()=>inspectorController.disposeLibraryInspector(),
+disposeLibraryInspector:()=>{attachmentInspectorController.dispose();inspectorController.disposeLibraryInspector()},
 get $(){return $},
 get TRASH(){return TRASH},
 get append(){return append},
@@ -1184,7 +1202,7 @@ function render(allowMotion=false){
  if(pageAnimator)return pageAnimator(update,{animate,kind});
  return update();
 }
-function renderNow(){originalAccessController.disposeViews();itemAIController.disposeViews();referencesController.dispose();inspectorRailController.dispose();inspectorController.disposeLibraryInspector();featureViews.invalidate();canvasNoteTrackNavigation();if(canvasRuntime&&!canvasRuntime.matches?.())canvasDispose?.();canvasSyncMemory();if(route.view!==lastRenderedView){previewGeneration++;previewModule?.showLibrary()}disposeAttachmentInfo();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(route.view);modeViews[mode]=route.view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[route.view];document.body.dataset.view=route.view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');if(workspace.data&&route.view==='map'&&canvasRuntime?.reconcile?.(p)){rememberReading();lastRenderedView=route.view;return}canvasDispose?.();p.replaceChildren();p.classList.remove('research-page','project-page');if(!workspace.data)return;if(route.view==='library')library(p);if(route.view==='topics')showProjects(p);if(route.view==='map')map(p);if(route.view==='subscriptions')subscriptions(p);if(route.view==='bulletin')bulletin(p);if(route.view==='journals')legacySubscriptions(p);if(route.view==='wechat')renderWechat(p);if(route.view==='notes')notes(p);if(route.view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==route.view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=route.view}
+function renderNow(){attachmentInspectorController.dispose();originalAccessController.disposeViews();itemAIController.disposeViews();referencesController.dispose();inspectorRailController.dispose();inspectorController.disposeLibraryInspector();featureViews.invalidate();canvasNoteTrackNavigation();if(canvasRuntime&&!canvasRuntime.matches?.())canvasDispose?.();canvasSyncMemory();if(route.view!==lastRenderedView){previewGeneration++;previewModule?.showLibrary()}disposeAttachmentInfo();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(route.view);modeViews[mode]=route.view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[route.view];document.body.dataset.view=route.view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');if(workspace.data&&route.view==='map'&&canvasRuntime?.reconcile?.(p)){rememberReading();lastRenderedView=route.view;return}canvasDispose?.();p.replaceChildren();p.classList.remove('research-page','project-page');if(!workspace.data)return;if(route.view==='library')library(p);if(route.view==='topics')showProjects(p);if(route.view==='map')map(p);if(route.view==='subscriptions')subscriptions(p);if(route.view==='bulletin')bulletin(p);if(route.view==='journals')legacySubscriptions(p);if(route.view==='wechat')renderWechat(p);if(route.view==='notes')notes(p);if(route.view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==route.view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=route.view}
 const WEB_HISTORY_LIMIT=100,WEB_WINDOW_NAME='_blank',WEB_FRAME_SANDBOX='allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads';
 let webHistory={entries:[],index:-1},webWindow=null,webProbe=0;
 function webTarget(){return webHistory.index<0?null:webHistory.entries[webHistory.index]}
@@ -1314,15 +1332,14 @@ let bulletinPeriod='month',bulletinTopic='',bulletinJournal='',bulletinCollectio
 function bulletin(container){featureViews.render('bulletin','bulletin',container)}
 
 let selectedAttachment=null,attachmentInfoDispose=null,attachmentInfoGeneration=0,libraryInspectorCollapsed=false;
-function attachmentDisplayTitle(attachment){const name=attachment.name||attachment.filename||'附件';return name.replace(/\.(pdf|png|jpe?g|md|markdown|txt)$/i,'')||name}
-function attachmentDate(value){if(!value)return '未提供';const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleString('zh-CN',{hour12:false}):'未提供'}
-async function mountLibraryAttachment(host,attachment,pages){
- const generation=++attachmentInfoGeneration;
+async function mountLibraryAttachment(host,attachment,pages,visible=()=>true){
+ const generation=++attachmentInfoGeneration,owner=session.user?.id,epoch=session.epoch;
+ const current=()=>generation===attachmentInfoGeneration&&host.isConnected&&visible()&&!session.expired&&session.user?.id===owner&&session.epoch===epoch;
  try{
   if(session.expired||!session.user){if(pages)pages.textContent='未读取';return}
-  previewModule=await import('/attachment-preview.mjs');if(generation!==attachmentInfoGeneration)return;
-  attachmentInfoDispose=previewModule.mountAttachmentInfo(host,attachment,{userId:session.user.id,onExpired:expireSession,onOpen:()=>previewAttachment(attachment),onMetadata:value=>{if(generation===attachmentInfoGeneration&&pages)pages.textContent=Number.isInteger(value.numPages)&&value.numPages>0?String(value.numPages):'未读取'},onError:()=>{if(generation===attachmentInfoGeneration&&pages)pages.textContent='未读取'}})
- }catch(error){if(generation===attachmentInfoGeneration){if(pages)pages.textContent='未读取';host.append(el('p','hint',error.message||'预览暂不可用，请下载查看'))}}
+  previewModule=await import('/attachment-preview.mjs');if(!current())return;
+  attachmentInfoDispose=previewModule.mountAttachmentInfo(host,attachment,{userId:owner,onExpired:()=>{if(current())expireSession()},onOpen:()=>{if(current())previewAttachment(attachment)},onMetadata:value=>{if(current()&&pages)pages.textContent=Number.isInteger(value.numPages)&&value.numPages>0?String(value.numPages):'未读取'},onError:()=>{if(current()&&pages)pages.textContent='未读取'}})
+ }catch(error){if(current()){if(pages)pages.textContent='未读取';host.append(el('p','hint',error.message||'预览暂不可用，请下载查看'))}}
 }
 function openAttachmentParentSection(item,label,field){
  selectedAttachment=null;libraryInspectorCollapsed=false;renderLibraryResults();
@@ -1330,45 +1347,7 @@ function openAttachmentParentSection(item,label,field){
  if(section){section.open=true;section.scrollIntoView?.({block:'start'})}
  if(field)$('#libraryField-'+field)?.focus();
 }
-function libraryAttachmentInspector(parent,item,attachment){
- const name=attachment.name||attachment.filename||'附件',isLink=attachment.kind==='link',isPDF=!isLink&&/\.pdf$/i.test(name);
- parent.dataset.attachment='true';parent.append(el('h2','library-record-heading',attachmentDisplayTitle(attachment)));
- const section=el('details','library-info-section library-attachment-information');section.open=true;section.append(el('summary','','附件信息'));
- let pages=null,thumb=null;
- if(isLink){section.append(el('p','library-attachment-url',attachment.url),webLink('打开网页',attachment.url))}
- else{
-  thumb=el('div','library-file-thumbnail');thumb.setAttribute('aria-label','文件首页预览');section.append(thumb);
-  const metadata=el('dl','metadata library-attachment-metadata');
-  const add=(label,value)=>{const valueNode=el('dd','',value);append(metadata,el('dt','',label),valueNode);return valueNode};
-  add('标题',attachmentDisplayTitle(attachment));add('文件名',name);
-  if(isPDF)pages=add('页数','读取中…');
-  add('修改日期',attachmentDate(attachment.updatedAt));
-  add('已索引','未建立全文索引');
-  section.append(metadata);
-  const actions=el('div','library-attachment-actions');actions.append(btn('预览',()=>previewAttachment(attachment),'text-btn'));
-  if(isPDF)actions.append(btn('检索文献信息',()=>identifyAttachment(item,attachment),'text-btn'));
-  if(liveItems().some(x=>x.id!==item.id))actions.append(btn('移动…',()=>chooseAttachmentParent(item,attachment),'text-btn'));
-  actions.append(btn('删除附件…',()=>deleteLibraryAttachment(item,attachment),'text-btn'));
-  const download=el('a','text-btn','下载');download.href='/api/attachments/'+encodeURIComponent(attachment.id);download.download=name;actions.append(download);section.append(actions);
-  const facts=el('details','library-file-facts');facts.append(el('summary','','文件详情'));const details=el('dl','metadata');
-  for(const[label,value]of [['大小',Number.isFinite(attachment.size)?Math.ceil(attachment.size/1024)+' KB':null],['类型',attachment.mime||attachment.type],['上传日期',attachment.createdAt?attachmentDate(attachment.createdAt):null]])if(value)append(details,el('dt','',label),el('dd','',value));
-  facts.append(details);section.append(facts)
- }
- parent.append(section);
- const groups=[
-  {label:'文库和分类',values:(item.collectionIds||[]).map(id=>workspace.data.collections.find(c=>c.id===id)?.name).filter(Boolean),target:'收藏集'},
-  {label:(item.tags||[]).length+' 个标签',values:item.tags||[],target:'标签',field:'tags'},
-  {label:(item.links||[]).length+' 个相关',values:(item.links||[]).map(relation=>workspace.data.topics.find(t=>t.id===relation.topic)?.title).filter(Boolean),target:'关联'}
- ];
- for(const group of groups){
-  const detail=el('details','library-info-section'),summary=el('summary','',group.label);summary.title=group.target==='关联'?'所属条目的知识域关联':'所属条目的'+group.target;
-  const edit=btn('＋',event=>{event?.preventDefault?.();event?.stopPropagation?.();openAttachmentParentSection(item,group.target,group.field)},'library-section-add');edit.setAttribute('aria-label','编辑所属条目的'+group.target);edit.title='编辑所属条目的'+group.target;summary.append(edit);detail.append(summary);
-  if(group.values.length)group.values.forEach(value=>detail.append(el('p','library-section-value',value)));else detail.append(el('p','hint','所属条目暂无'+group.target));parent.append(detail)
- }
- parent.append(referencesSection(item,{open:true}));
- parent.append(btn('‹ '+item.title,()=>{selectedAttachment=null;renderLibraryResults()},'text-btn library-parent-return'));
- if(thumb)mountLibraryAttachment(thumb,attachment,pages)
-}
+function libraryAttachmentInspector(...args){return attachmentInspectorController.libraryAttachmentInspector(...args)}
 function mountLibraryInspectorRail(...args){return inspectorRailController.mountLibraryInspectorRail(...args)}
 
 function libraryDraft(...args){return draftsController.libraryDraft(...args)}
