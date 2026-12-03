@@ -5,7 +5,7 @@ import {createResearchMessages} from './messages.js';
 import {createResearchSession} from './session-controller.js';
 import {createConversationActions} from './conversation-actions.js';
 import {createProcessView,updateLiveProcess} from './process-view.js';
-import {mountHistoryPanel} from './HistoryPanel.tsx';
+import {createResearchHistory} from './history-controller.js';
 import {researchSourceText} from './citation-model.mjs';
 import {createCitationView} from './citations.js';
 // Feature lifecycle and shared state are supplied explicitly by the workbench.
@@ -21,12 +21,8 @@ const {researchOpenCitation,researchAnswerBody,researchCitation}=createCitationV
 const chrome=createResearchChrome(host,{get restoreResearchConversation(){return restoreResearchConversation},get researchPendingIsStale(){return researchPendingIsStale},get recoverResearchPending(){return recoverResearchPending},get researchProcessPanel(){return researchProcessPanel}});
 function subscriptions(p){renderResearch(p)}
 
-function renderResearchSidebar(){
- let panel=host.$('#researchHistoryPanel');if(!panel){panel=host.el('section','research-history-panel');panel.id='researchHistoryPanel';panel.setAttribute('aria-label','对话记录');host.$('.sidebar-scroll')?.prepend(panel)}
- const rows=host.researchHistory.slice();if(host.researchConversation?.id&&!rows.some(row=>row.id===host.researchConversation.id))rows.unshift(host.researchConversation);
- const run=action=>void Promise.resolve().then(action).catch(error=>host.notify(error.message,true));
- mountHistoryPanel(panel,{rows,selectedId:host.researchConversation?.id,query:host.researchHistoryQuery,project:host.researchHistoryProject,topics:host.workspace.data.topics,navigationBlocked:host.researchNavigationBlocked(),pending:host.researchPending,loading:host.researchLoading,hasMore:host.researchHistoryNext!==null,icon:host.icons.notes,onNew:host.newResearchConversation,onRefresh:()=>run(()=>loadResearchHistory(false)),onQuery:value=>{host.researchHistoryQuery=value;clearTimeout(host.researchSearchTimer);host.researchSearchTimer=setTimeout(()=>run(()=>researchHistorySearch()),300)},onProject:value=>{host.researchHistoryProject=value;run(()=>researchHistorySearch())},onOpen:id=>run(()=>restoreResearchConversation(id)),onHit:(conversationId,turnId)=>run(async()=>{const owner=host.session.user?.id;await restoreResearchConversation(conversationId);if(!host.session.expired&&host.session.user?.id===owner&&host.researchConversation?.id===conversationId)await researchSelectBranch(turnId)}),onMore:()=>run(()=>researchHistorySearch(true))});
-}
+const history=createResearchHistory(host,{get restoreResearchConversation(){return restoreResearchConversation},get researchSelectBranch(){return researchSelectBranch},get loadResearchHistory(){return loadResearchHistory},get researchHistorySearch(){return researchHistorySearch}});
+function renderResearchSidebar(){history.render()}
 
 function renderResearch(p){
  if(host.researchOwner!==(host.session.user?.id||null))host.resetResearch();p.classList.add('research-page');

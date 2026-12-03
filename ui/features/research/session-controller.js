@@ -1,6 +1,7 @@
 import {createEventDecoder} from './event-stream.mjs';
 // Session transport and recovery are independent of the view components.
 export function createResearchSession(host,ports){
+let historySequence=0;
 async function pollResearchProgress(epoch,owner,requestId,id){
  const current=()=>host.researchPending&&researchRequestCurrent(epoch,owner,requestId,id);
  if(!current())return;
@@ -96,8 +97,28 @@ async function watchResearchJob(job){
 }
 async function restoreResearchJob(id,epoch,owner){try{const result=await host.api('/api/research/jobs?conversationId='+encodeURIComponent(id),{cache:'no-store'});if(!researchCurrent(epoch,owner)||host.researchConversation?.id!==id)return false;if(result.job&&['queued','running','stopping'].includes(result.job.status)){host.researchRetry={requestId:result.job.requestId,question:host.researchConversation.pending?.question||result.job.question||''};void watchResearchJob(result.job);return true}return false}catch(error){if(researchCurrent(epoch,owner))host.researchError=error.message;return false}}
 async function stopResearchJob(){const job=host.researchActiveJob,epoch=host.researchEpoch,owner=host.session.user?.id;if(!job)return;try{await host.api('/api/research/jobs/'+job.id+'/cancel',{method:'POST',body:'{}'});if(researchCurrent(epoch,owner)&&host.researchActiveJob?.id===job.id){host.researchActiveJob.phase='正在停止';ports.updateResearchJobView()}}catch(error){if(researchCurrent(epoch,owner)&&host.researchActiveJob?.id===job.id)host.notify(error.message,true)}}
-async function researchHistorySearch(append=false){const epoch=host.researchEpoch,owner=host.session.user?.id,query=host.researchHistoryQuery,project=host.researchHistoryProject;const result=await host.api('/api/research/conversations?q='+encodeURIComponent(query)+'&project='+encodeURIComponent(project)+'&offset='+(append?host.researchHistoryNext||0:0));if(!researchCurrent(epoch,owner)||query!==host.researchHistoryQuery||project!==host.researchHistoryProject)return;host.researchHistory=append?[...host.researchHistory,...result.conversations]:result.conversations;host.researchHistoryNext=result.nextOffset;const focused=document.activeElement?.id==='researchHistoryQuery',caret=document.activeElement?.selectionStart;ports.renderResearchSidebar();if(focused){const input=host.$('#researchHistoryQuery');input?.focus();if(typeof caret==='number')input?.setSelectionRange(caret,caret)}}
-async function loadResearchHistory(restore=false){if(host.researchLoading||host.researchPending||host.session.expired)return;const epoch=host.researchEpoch,owner=host.session.user?.id;host.researchLoading=true;host.researchRefresh();let saved='';try{const result=await host.api('/api/research/conversations',{cache:'no-store'});if(!researchCurrent(epoch,owner))return;if(!Array.isArray(result.conversations))throw Error('对话列表响应不完整');host.researchHistory=result.conversations;if(restore&&!host.researchConversation){try{saved=localStorage.getItem(host.researchStorageKey())||''}catch{}}}catch(error){if(researchCurrent(epoch,owner))host.researchError='读取历史失败：'+error.message}finally{if(researchCurrent(epoch,owner)){host.researchLoading=false;host.researchRefresh()}}if(saved&&researchCurrent(epoch,owner))await restoreResearchConversation(saved)}
+async function researchHistorySearch(append=false){
+ const sequence=++historySequence,epoch=host.researchEpoch,owner=host.session.user?.id,sessionEpoch=host.session.epoch,query=host.researchHistoryQuery,project=host.researchHistoryProject;
+ const current=()=>sequence===historySequence&&host.session.epoch===sessionEpoch&&researchCurrent(epoch,owner)&&query===host.researchHistoryQuery&&project===host.researchHistoryProject;
+ let result;try{result=await host.api('/api/research/conversations?q='+encodeURIComponent(query)+'&project='+encodeURIComponent(project)+'&offset='+(append?host.researchHistoryNext||0:0))}catch(error){if(current())throw error;return}
+ if(!current())return;
+ if(!Array.isArray(result.conversations))throw Error('对话列表响应不完整');
+ host.researchHistory=append?[...host.researchHistory,...result.conversations.filter(row=>!host.researchHistory.some(existing=>existing.id===row.id))]:result.conversations;host.researchHistoryNext=result.nextOffset;
+ const focused=document.activeElement?.id==='researchHistoryQuery',caret=document.activeElement?.selectionStart;ports.renderResearchSidebar();
+ if(focused){const input=host.$('#researchHistoryQuery');input?.focus();if(typeof caret==='number')input?.setSelectionRange(caret,caret)}
+}
+async function loadResearchHistory(restore=false){
+ if(host.researchLoading||host.researchPending||host.session.expired)return;
+ const sequence=++historySequence,epoch=host.researchEpoch,owner=host.session.user?.id,sessionEpoch=host.session.epoch,current=()=>host.session.epoch===sessionEpoch&&researchCurrent(epoch,owner);
+ host.researchLoading=true;host.researchRefresh();let saved='';
+ try{
+  const result=await host.api('/api/research/conversations',{cache:'no-store'});if(!current()||sequence!==historySequence)return;
+  if(!Array.isArray(result.conversations))throw Error('对话列表响应不完整');host.researchHistory=result.conversations;
+  if(restore&&!host.researchConversation){try{saved=localStorage.getItem(host.researchStorageKey())||''}catch{}}
+ }catch(error){if(current()&&sequence===historySequence)host.researchError='读取历史失败：'+error.message}
+ finally{if(current()){host.researchLoading=false;host.researchRefresh()}}
+ if(saved&&current()&&sequence===historySequence&&host.route.view==='subscriptions')await restoreResearchConversation(saved);
+}
 async function restoreResearchConversation(id){
  if(host.researchNavigationBlocked()||host.session.expired)return;
  if(host.researchStage==='responding'&&id===(host.researchConversation?.id||'chat-'+host.researchRetry?.requestId))return;

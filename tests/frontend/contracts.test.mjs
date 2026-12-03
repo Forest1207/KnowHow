@@ -9,7 +9,7 @@ await build({entryPoints:['ui/core/store.ts','ui/core/feature-loader.ts','ui/com
 const store=await import(pathToFileURL(temp+'/core/store.js'));
 const {createFeatureLoader}=await import(pathToFileURL(temp+'/core/feature-loader.js'));
 const window=new Window({url:'https://knowhow.test'});
-for(const key of ['document','HTMLElement','HTMLDialogElement','Event','KeyboardEvent','MouseEvent'])globalThis[key]=window[key];
+for(const key of ['MutationObserver','document','HTMLElement','HTMLDialogElement','Event','KeyboardEvent','MouseEvent'])globalThis[key]=window[key];
 globalThis.window=window;
 const tick=()=>new Promise(resolve=>setTimeout(resolve,30));
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve}};

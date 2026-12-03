@@ -1,13 +1,9 @@
-import {useLayoutEffect,useRef,useState} from 'react';
+import {useRef,useState} from 'react';
+import {AnswerStyle} from './AnswerStyle.jsx';
 import {flushSync} from 'react-dom';
 import {mountReact} from '../../core/react-mount.jsx';
 
-function AnswerStyle({create,current}){
- const ref=useRef(null);
- useLayoutEffect(()=>{const node=create(current);ref.current.append(node);return()=>node.remove()},[create,current]);
- return <div ref={ref} style={{display:'contents'}}/>;
-}
-function Composer({host,ports,current,answerStylePicker}){
+function Composer({host,ports,current}){
  const [draft,setDraft]=useState(host.researchQuestion),[menu,setMenu]=useState(host.researchMenu||'');
  const fileInput=useRef(null),composing=useRef(false);
  const run=action=>{if(current())action()};
@@ -36,19 +32,19 @@ function Composer({host,ports,current,answerStylePicker}){
     <div className="research-menu-wrap research-model-wrap"><button type="button" id="researchModel" className="research-model" aria-label="AI 模型" aria-expanded={menu==='model'} disabled={host.researchPending} onClick={()=>run(()=>{const next=menu==='model'?'':'model';changeMenu(next);if(next)ports.loadResearchProviders()})}>{active?active.model:'选择模型'}</button>
      {menu==='model'&&<div className="research-menu">{!host.researchProviders?<p className="hint">正在读取…</p>:<>{host.researchProviders.filter(p=>p.hasKey).map((p,i)=><button type="button" key={p.id||i} className={'research-menu-item'+(p.active?' active':'')} onClick={()=>run(()=>ports.switchResearchProvider(p))}><span className="research-menu-label">{p.model}</span><span className="research-menu-value">{p.name+(p.active?' ✓':'')}</span></button>)}{!host.researchProviders.some(p=>p.hasKey)&&<p className="hint">还没有可用的 AI 服务</p>}</>}<button type="button" className="research-menu-item research-menu-manage" onClick={()=>run(()=>{changeMenu('');window.openSettingsPanel?.('ai')})}>管理 AI 服务…</button></div>}
     </div>
-    <AnswerStyle create={answerStylePicker} current={current}/>
+    <AnswerStyle host={host} current={current}/>
    </details>
    <button type="button" id="aiResearchSearch" className="send-button" disabled={disabled} aria-label={host.researchActiveJob?'停止生成':'发送消息并使用配置的模型'} onClick={()=>run(()=>host.researchActiveJob?ports.stopResearchJob():ports.aiResearchSearch())}>{host.researchActiveJob?'■':host.researchPending?'…':'↑'}</button>
   </div>
  </section>;
 }
-export function mountComposer(dock,host,ports,answerStylePicker){
+export function mountComposer(dock,host,ports){
  const owner=host.session.user?.id,epoch=host.session.epoch,researchEpoch=host.researchEpoch,conversation=host.researchConversation?.id;
  let disposed=false,connected=false;
  const current=()=>!disposed&&dock.isConnected&&!host.session.expired&&host.session.user?.id===owner&&host.session.epoch===epoch&&host.researchEpoch===researchEpoch&&host.researchConversation?.id===conversation&&(!host.route||host.route.view==='subscriptions');
  let unmount;
  // The native refresh restores selection immediately after render returns.
- flushSync(()=>{unmount=mountReact(dock,<Composer host={host} ports={ports} current={current} answerStylePicker={answerStylePicker}/>)});
+ flushSync(()=>{unmount=mountReact(dock,<Composer host={host} ports={ports} current={current}/>)});
  const observer=new MutationObserver(records=>{if(records.some(record=>[...record.addedNodes].some(node=>node===dock||node.contains?.(dock))))connected=true;if(dock.isConnected){connected=true;return}if(connected){disposed=true;observer.disconnect();unmount()}});
  observer.observe(document.body,{childList:true,subtree:true});
 }
