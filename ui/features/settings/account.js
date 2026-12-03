@@ -4,9 +4,9 @@ function accountMethodsMessage(message,error=false){const node=runtime.$('#login
 function clearAccountLinkPasswords(){for(const id of ['accountLinkPassword','accountLinkRepeat']){const node=runtime.$('#'+id);if(node)node.value=''}if(runtime.$('#accountLinkConfirm'))runtime.$('#accountLinkConfirm').checked=false}
 function clearAccountLinkDraft(){clearAccountLinkPasswords();runtime.accountLinkDraft=null;for(const id of ['accountLinkEmail','accountLinkCandidateEmail']){const node=runtime.$('#'+id);if(node){node.value='';node.textContent=''}}if(runtime.$('#accountLinkError'))runtime.$('#accountLinkError').hidden=true}
 function renderAccountLoginMethods(){
- const area=runtime.$('#loginMethodsContent');if(!area)return;
+ const area=runtime.$('#loginMethodsContent');if(!area)return;const owner=runtime.session.user?.id,epoch=runtime.session.epoch,data=runtime.accountLoginMethods,current=()=>area.isConnected&&!runtime.session.expired&&runtime.session.user?.id===owner&&runtime.session.epoch===epoch&&runtime.accountLoginMethods===data;
  runtime.disableControl(runtime.$('#refreshLoginMethods'),runtime.accountMethodsLoading||runtime.accountLinkBusy);
- runtime.mountAccountMethods(area,{data:runtime.accountLoginMethods,loading:runtime.accountMethodsLoading,busy:runtime.workspace.busy||runtime.accountLinkBusy||runtime.session.expired,onLink:openAccountLink,canNavigate:()=>!runtime.workspace.busy&&!runtime.accountLinkBusy&&!runtime.session.expired});
+ runtime.mountAccountMethods(area,{data:runtime.accountLoginMethods,loading:runtime.accountMethodsLoading,busy:runtime.workspace.busy||runtime.accountLinkBusy||runtime.session.expired,onLink:provider=>{if(current())openAccountLink(provider)},canNavigate:()=>current()&&!runtime.workspace.busy&&!runtime.accountLinkBusy&&!runtime.session.expired});
 }
 async function loadAccountLoginMethods(){
  if(!runtime.$('#loginMethodsContent')||!runtime.session.user||runtime.session.expired||runtime.accountLinkBusy)return false;
@@ -18,7 +18,7 @@ async function loadAccountLoginMethods(){
   if(!Array.isArray(data.methods)||!data.methods.every(method=>['chatgpt','password'].includes(method.provider)&&typeof method.email==='string')||!['chatgpt','password'].includes(data.currentMethod)||typeof data.email!=='string'||!data.email||typeof data.passwordAccountExists!=='boolean'||data.chatgptSignInPath!=='/signin-with-chatgpt?return_to=%2F%23link-chatgpt'||(data.chatgptCandidate!==null&&(!data.chatgptCandidate||typeof data.chatgptCandidate.subject!=='string'||!data.chatgptCandidate.subject||typeof data.chatgptCandidate.email!=='string'||!data.chatgptCandidate.email)))throw Error('登录方式响应不完整，请刷新后重试');
   runtime.accountLoginMethods=data;return true;
  }catch(error){if(current())accountMethodsMessage(error.message,true);return false}
- finally{if(request===runtime.accountMethodsRequest){runtime.accountMethodsLoading=false;if(current())renderAccountLoginMethods()}}
+ finally{if(current()){runtime.accountMethodsLoading=false;renderAccountLoginMethods()}}
 }
 function openAccountLink(provider){
  if(!['password','chatgpt'].includes(provider)||runtime.workspace.busy||runtime.accountLinkBusy||runtime.accountMethodsLoading||runtime.session.expired||!runtime.accountLoginMethods||!runtime.session.user||runtime.accountLoginMethods.methods.some(method=>method.provider===provider))return;

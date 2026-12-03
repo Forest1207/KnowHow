@@ -1,4 +1,4 @@
-import {createRoot,type Root} from 'react-dom/client';
+import {renderPanel} from '../../core/react-panel';
 type Provider='chatgpt'|'password';
 type LoginMethods={methods:{provider:Provider;email:string}[];currentMethod:Provider;chatgptCandidate:unknown;chatgptSignInPath:string};
 type AccountProps={data:LoginMethods|null;loading:boolean;busy:boolean;onLink:(provider:Provider)=>void;canNavigate:()=>boolean};
@@ -17,7 +17,5 @@ export function InvitationList({invitations,busy,status,formatTime,onRevoke}:Inv
  if(!invitations.length)return <p className="invitation-list-empty">暂无邀请</p>;
  return <>{invitations.map(invitation=>{const label=status(invitation);return <div key={invitation.id} className="invitation-record"><div className="invitation-record-info"><div className="invitation-record-email">{invitation.email}</div><p className="hint">{label} · {formatTime(invitation.expiresAt)} 到期</p></div>{label==='待接受'&&<button type="button" className="outline" disabled={busy} onClick={()=>onRevoke(invitation)}>撤销</button>}</div>})}</>;
 }
-const roots=new WeakMap<HTMLElement,Root>();
-function rootFor(host:HTMLElement){let root=roots.get(host);if(!root){root=createRoot(host);roots.set(host,root)}return root}
-export function mountAccountMethods(host:HTMLElement,props:AccountProps){rootFor(host).render(<AccountMethods {...props}/>)}
-export function mountInvitations(host:HTMLElement,props:InvitationProps){host.setAttribute('aria-busy',String(props.busy));rootFor(host).render(<InvitationList {...props}/>)}
+export function mountAccountMethods(host:HTMLElement,props:AccountProps){return renderPanel(host,current=><AccountMethods {...props} onLink={provider=>{if(current())props.onLink(provider)}} canNavigate={()=>current()&&props.canNavigate()}/>)}
+export function mountInvitations(host:HTMLElement,props:InvitationProps){host.setAttribute('aria-busy',String(props.busy));return renderPanel(host,current=><InvitationList {...props} onRevoke={invitation=>{if(current())props.onRevoke(invitation)}}/>)}
