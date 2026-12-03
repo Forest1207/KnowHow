@@ -26,6 +26,19 @@ await test('late feature load cannot paint another route or account',async()=>{
 await test('feature factory failure is retryable and successful module is cached',async()=>{
  let calls=0;const host=document.createElement('main');document.body.appendChild(host);const loader=createFeatureLoader({library:async()=>({createFeature:()=>{if(++calls===1)throw Error('factory failed');return {draw:el=>{el.textContent='ready'}}}})},{});loader.render('library','draw',host);await tick();assert.ok(host.querySelector('button'));host.querySelector('button').click();await tick();assert.equal(host.textContent,'ready');await loader.load('library');assert.equal(calls,2);host.remove();
 });
+await test('old feature retries cannot load after scope changes or invalidation',async()=>{
+ for(const change of ['scope','invalidate','detach']){
+  let scope='one',loads=0;const host=document.createElement('main');document.body.append(host);const loader=createFeatureLoader({page:async()=>{loads++;throw Error('offline')}},{},()=>scope);loader.render('page','draw',host);await tick();const retry=host.querySelector('button');assert.ok(retry);
+  if(change==='scope')scope='two';else if(change==='invalidate')loader.invalidate();else host.remove();retry.click();await tick();assert.equal(loads,1);loader.invalidate();host.remove();
+ }
+});
+await test('feature render failures show a React retry without reloading a cached factory',async()=>{
+ let loads=0,draws=0;const host=document.createElement('main');document.body.append(host);const loader=createFeatureLoader({page:async()=>{loads++;return {createFeature:()=>({draw:node=>{if(++draws===1)throw Error('draw failed');node.textContent='ready'}})}}},{});
+ loader.render('page','draw',host);await tick();assert.match(host.textContent,/页面暂时无法加载/);assert.equal(host.querySelector('[role=status]').getAttribute('aria-live'),'polite');host.querySelector('button').click();await tick();assert.equal(host.textContent,'ready');assert.equal(loads,1);assert.equal(draws,2);loader.invalidate();host.remove();
+});
+await test('invalidating a pending feature releases its status and prevents late painting',async()=>{
+ const wait=deferred();let draws=0;const host=document.createElement('main');document.body.append(host);const loader=createFeatureLoader({page:()=>wait.promise},{});loader.render('page','draw',host);await tick();const status=host.firstElementChild;loader.invalidate();assert.equal(status.childElementCount,0);assert.equal(status.isConnected,false);wait.resolve({createFeature:()=>({draw:()=>draws++})});await tick();assert.equal(draws,0);assert.equal(host.childElementCount,0);host.remove();
+});
 await test('React navigation retains button identity and supports keyboard selection',async()=>{
  const {mountNavigation}=await import(pathToFileURL(temp+'/components/ModeNavigation.js'));const host=document.createElement('nav');document.body.appendChild(host);const modes={organize:{label:'资料',views:['library']},research:{label:'研究',views:['research']}};const props={modes,icons:{organize:'',research:''},onNavigate:key=>{store.route.view=modes[key].views[0]}};mountNavigation(host,props);await tick();const first=host.firstElementChild;first.focus();first.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));await tick();assert.equal(host.children[1].getAttribute('aria-selected'),'true');assert.equal(document.activeElement,host.children[1]);mountNavigation(host,props);await tick();assert.equal(host.firstElementChild,first);host.remove();
 });
