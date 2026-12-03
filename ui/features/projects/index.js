@@ -1,3 +1,4 @@
+import {createProjectCollections} from './collections.js';
 import {createProjectHome} from './home.js';
 import {createProjectOutputs} from './outputs.js';
 import {createProjectCanvas} from './canvas.js';
@@ -13,6 +14,8 @@ const {localProjectDay,recordTitle,renderProjectRecord,disposeRecords}=createPro
 const {createProject,projectQuestionEditor,projectDelete,linkProjectSource,projectReadingEditor,projectAssessmentEditor}=createProjectEditors(host,{});
 
 const {renderDirectory,renderHeader,renderOverview}=createProjectHome(host,{get createProject(){return createProject},get askProject(){return askProject},get renderProjectRecord(){return renderProjectRecord}});
+
+const {renderSources,renderTasks}=createProjectCollections(host,{get projectReadingEditor(){return projectReadingEditor},get renderProjectRecord(){return renderProjectRecord},get recordTitle(){return recordTitle}});
 
 function showProjects(p){
  disposeRecords();
@@ -37,11 +40,9 @@ function showProjects(p){
    }
   }
  }else if(host.projectTab==='sources'){
-  const ids=host.projectModel.projectItemIds(host.workspace.data,t);p.append(host.el('p','hint',`已读 ${stats.read}/${stats.total} 篇；同一文献跨问题只统计一次。`));for(const id of ids){const item=host.liveItems().find(i=>i.id===id),row=host.el('article','panel');row.append(host.btn(item.title,()=>host.openProjectSource({kind:'item',sourceId:id}),'text-btn'),host.btn(data.reading.find(r=>r.itemId===id)?.status||'未读',()=>projectReadingEditor(t,item),'outline'),host.oaControl(item));p.append(row)}
-  const notes=new Map(data.records.filter(r=>r.kind==='note').map(r=>[r.sourceId,r]));for(const r of notes.values()){const row=host.el('article','panel');row.append(host.el('strong','','笔记'),host.btn(recordTitle(r),()=>host.openProjectSource(r),'text-btn'));p.append(row)}if(!ids.length&&!notes.size)p.append(host.empty('暂无关联资料','在研究问题下关联文献或笔记。'));
+  renderSources(p,t,data,stats);
  }else if(host.projectTab==='analysis'){renderProjectAnalysis(p,t)}else if(host.projectTab==='canvas'){renderProjectCanvas(p,t)}else if(host.projectTab==='outputs'){renderProjectOutputs(p,t)}else{
-  const filter=host.el('select');filter.setAttribute('aria-label','任务筛选');for(const [value,label]of [['all','全部任务'],['open','未完成'],['overdue','已逾期']])filter.add(new Option(label,value));filter.value=host.projectTaskFilter;filter.onchange=()=>{host.projectTaskFilter=filter.value;host.render()};p.append(filter);
-  for(const status of host.projectModel.TASK_STATUSES){const section=host.block(p,status),records=data.records.filter(r=>r.kind==='task'&&r.status===status&&(host.projectTaskFilter==='all'||(!['已完成','已取消'].includes(r.status)&&(host.projectTaskFilter!=='overdue'||r.dueDate&&r.dueDate<today)))).sort((a,b)=>(a.dueDate||'9999').localeCompare(b.dueDate||'9999'));for(const r of records){section.append(host.el('p','hint',data.questions.find(q=>q.id===r.questionId)?.text||''));renderProjectRecord(section,t,data.questions.find(q=>q.id===r.questionId),r)}if(!records.length)section.append(host.el('p','hint','暂无任务'))}
+  renderTasks(p,t,data,today);
  }
 }
 

@@ -9,7 +9,7 @@ function Sources({sources,host}) {
  },[sources,host]);
  return <div className="project-record-sources" ref={ref}/>;
 }
-function OriginalAccess({item,host}) {
+export function OriginalAccess({item,host}) {
  const ref=useRef(null);
  useLayoutEffect(()=>{
   const control=host.oaControl(item);ref.current.append(control);
