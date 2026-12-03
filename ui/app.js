@@ -634,8 +634,8 @@ const noteSidebarController=createNoteSidebarController({
 });
 import {createNoteContextController} from './features/notes/ContextMenu.jsx';
 const noteContextController=createNoteContextController({get session(){return session},get route(){return route},get noteDraft(){return noteState.noteDraft},get noteMenu(){return noteState.noteMenu},set noteMenu(value){noteState.noteMenu=value},get el(){return el}});
-import {createEditorController} from './features/notes/editor.js';
-const editorController=createEditorController({
+import {createNoteEditorLoader} from './features/notes/lazy-editor.js';
+const noteEditorRuntime={
 showNoteContext:(...args)=>noteContextController.show(...args),
 closeNoteContext:()=>noteContextController.close(),
 renderNoteSidebar:(...args)=>noteSidebarController.render(...args),
@@ -688,7 +688,8 @@ get session(){return session},
 get uid(){return uid},
 get workspace(){return workspace},
 get workspaceResponseCanAdvance(){return workspaceResponseCanAdvance},
-});
+};
+const noteEditorLoader=createNoteEditorLoader(noteEditorRuntime);
 import {createMarkdownViewController} from './features/notes/markdownView.js';
 const markdownViewController=createMarkdownViewController({
 get append(){return append},
@@ -902,7 +903,7 @@ get whiteboardTarget(){return whiteboardTarget},set whiteboardTarget(value){whit
 get workspace(){return workspace},
 get workspaceResponseCanAdvance(){return workspaceResponseCanAdvance},
 };
-const featureViews=createFeatureLoader({journals:()=>import('./features/journals/index.js'),wechat:()=>import('./features/wechat/index.js'),bulletin:()=>import('./features/bulletin/index.js'),web:()=>import('./features/web/index.js'),notes:()=>import('./features/notes/index.js'),research:()=>import('./features/research/index.js'),library:()=>import('./features/library/index.js'),projects:()=>import('./features/projects/index.js'),whiteboard:()=>import('./features/whiteboard/index.js')},featureHost,()=>session.epoch+':'+session.expired+':'+route.view);
+const featureViews=createFeatureLoader({journals:()=>import('./features/journals/index.js'),wechat:()=>import('./features/wechat/index.js'),bulletin:()=>import('./features/bulletin/index.js'),web:()=>import('./features/web/index.js'),notes:async()=>{await noteEditorLoader.load();return import('./features/notes/index.js')},research:()=>import('./features/research/index.js'),library:()=>import('./features/library/index.js'),projects:()=>import('./features/projects/index.js'),whiteboard:()=>import('./features/whiteboard/index.js')},featureHost,()=>session.epoch+':'+session.expired+':'+route.view);
 import React from 'react';
 import { mountReact } from './core/react-mount.jsx';
 import { ProviderPanel } from './components/ProviderPanel.jsx';
@@ -996,7 +997,7 @@ function saveAutoBulletin(...args){return bulletinSettingsController.saveAutoBul
 function flushBulletinSave(...args){return bulletinSettingsController.flushBulletinSave(...args)}
 function autoBulletinConfig(...args){return bulletinSettingsController.autoBulletinConfig(...args)}
 function mutate(...args){return workspaceMutations.mutate(...args)}
-async function init(){clearMessages();lock(true);try{await checkSession();const d=await api('/api/state');if(!d.state||d.revision===undefined)throw Error('无法读取有效云端资料库');workspace.data=d.state;workspace.revision=d.revision;pendingAttachmentCleanup=Number.isInteger(d.cleanupPending)&&d.cleanupPending>=0?d.cleanupPending:d.cleanupPending===null?-1:0;$('#cloudBadge').textContent='已连接';restoreReading();restoreNoteDraft();render();restoreReaderDocument()}catch(e){$('#cloudBadge').textContent='未连接';notify(e.message,true);const p=el('div','panel');append(p,el('h2','','暂时无法打开云端资料库'),btn('重新连接',init));$('#content').replaceChildren(p)}finally{lock(false)}if(workspace.data&&!session.expired){await handleAccountLinkReturn();if(globalThis.localStorage)setTimeout(()=>void syncAutoBulletin(),800)}}
+async function init(){clearMessages();lock(true);try{await checkSession();const d=await api('/api/state');if(!d.state||d.revision===undefined)throw Error('无法读取有效云端资料库');workspace.data=d.state;workspace.revision=d.revision;pendingAttachmentCleanup=Number.isInteger(d.cleanupPending)&&d.cleanupPending>=0?d.cleanupPending:d.cleanupPending===null?-1:0;$('#cloudBadge').textContent='已连接';restoreReading();await restoreNoteDraft();render();restoreReaderDocument()}catch(e){$('#cloudBadge').textContent='未连接';notify(e.message,true);const p=el('div','panel');append(p,el('h2','','暂时无法打开云端资料库'),btn('重新连接',init));$('#content').replaceChildren(p)}finally{lock(false)}if(workspace.data&&!session.expired){await handleAccountLinkReturn();if(globalThis.localStorage)setTimeout(()=>void syncAutoBulletin(),800)}}
 let libraryCollectionsFolded=false;const foldedCollections=new Set();
 function collectionTreeRows(includeFolded=false){const rows=[],children=new Map();for(const c of workspace.data.collections){const key=c.parentId||null;if(!children.has(key))children.set(key,[]);children.get(key).push(c)}const visit=(parentId,depth)=>{for(const c of children.get(parentId)||[]){rows.push({...c,depth});if(includeFolded||!foldedCollections.has(c.id))visit(c.id,depth+1)}};visit(null,0);return rows}
 function collectionSubtreeIds(id){const ids=new Set([id]);for(let n=0;n<workspace.data.collections.length;n++)for(const c of workspace.data.collections)if(ids.has(c.parentId))ids.add(c.id);return ids}
@@ -1229,70 +1230,70 @@ function noteTable(...args){return markdownViewController.noteTable(...args)}
 function noteList(...args){return markdownViewController.noteList(...args)}
 function toggleNoteTask(...args){return markdownViewController.toggleNoteTask(...args)}
 function noteBlockView(...args){return markdownViewController.noteBlockView(...args)}
-function openNoteDraft(...args){return editorController.openNoteDraft(...args)}
-function normalizeNoteBlocks(...args){return editorController.normalizeNoteBlocks(...args)}
-function activateNoteBlock(...args){return editorController.activateNoteBlock(...args)}
-function leaveNoteBlock(...args){return editorController.leaveNoteBlock(...args)}
-function noteSetBlocks(...args){return editorController.noteSetBlocks(...args)}
-function noteCaretFromPoint(...args){return editorController.noteCaretFromPoint(...args)}
-function noteBlockClass(...args){return editorController.noteBlockClass(...args)}
-function fitNoteInput(...args){return editorController.fitNoteInput(...args)}
-function noteComposing(...args){return editorController.noteComposing(...args)}
-function noteEditorCurrent(...args){return editorController.noteEditorCurrent(...args)}
-function bindNoteComposition(...args){return editorController.bindNoteComposition(...args)}
-function renderNoteBody(...args){return editorController.renderNoteBody(...args)}
-function noteWrap(...args){return editorController.noteWrap(...args)}
-function noteShortcut(...args){return editorController.noteShortcut(...args)}
-function noteKey(...args){return editorController.noteKey(...args)}
-function cacheNoteDraft(...args){return editorController.cacheNoteDraft(...args)}
-function restoreNoteDraft(...args){return editorController.restoreNoteDraft(...args)}
-function retryOfflineNote(...args){return editorController.retryOfflineNote(...args)}
+function openNoteDraft(...args){return noteEditorLoader.peek()?.openNoteDraft(...args)}
+function normalizeNoteBlocks(...args){return noteEditorLoader.peek()?.normalizeNoteBlocks(...args)}
+function activateNoteBlock(...args){return noteEditorLoader.peek()?.activateNoteBlock(...args)}
+function leaveNoteBlock(...args){return noteEditorLoader.peek()?.leaveNoteBlock(...args)}
+function noteSetBlocks(...args){return noteEditorLoader.peek()?.noteSetBlocks(...args)}
+function noteCaretFromPoint(...args){return noteEditorLoader.peek()?.noteCaretFromPoint(...args)}
+function noteBlockClass(...args){return noteEditorLoader.peek()?.noteBlockClass(...args)}
+function fitNoteInput(...args){return noteEditorLoader.peek()?.fitNoteInput(...args)}
+function noteComposing(...args){return noteEditorLoader.peek()?.noteComposing(...args)}
+function noteEditorCurrent(...args){return noteEditorLoader.peek()?.noteEditorCurrent(...args)}
+function bindNoteComposition(...args){return noteEditorLoader.peek()?.bindNoteComposition(...args)}
+function renderNoteBody(...args){return noteEditorLoader.peek()?.renderNoteBody(...args)}
+function noteWrap(...args){return noteEditorLoader.peek()?.noteWrap(...args)}
+function noteShortcut(...args){return noteEditorLoader.peek()?.noteShortcut(...args)}
+function noteKey(...args){return noteEditorLoader.peek()?.noteKey(...args)}
+function cacheNoteDraft(...args){return noteEditorLoader.peek()?.cacheNoteDraft(...args)}
+function restoreNoteDraft(){return noteEditorLoader.restore()}
+function retryOfflineNote(...args){return noteEditorLoader.peek()?.retryOfflineNote(...args)}
 globalThis.addEventListener?.('online',retryOfflineNote);
-function noteChanged(...args){return editorController.noteChanged(...args)}
-function noteRecordSame(...args){return editorController.noteRecordSame(...args)}
-function saveNote(...args){return editorController.saveNote(...args)}
-function refreshNoteConflict(...args){return editorController.refreshNoteConflict(...args)}
-function keepMyNote(...args){return editorController.keepMyNote(...args)}
-function loadCloudNote(...args){return editorController.loadCloudNote(...args)}
-function noteStatus(...args){return editorController.noteStatus(...args)}
-function noteEntries(...args){return editorController.noteEntries(...args)}
+function noteChanged(...args){return noteEditorLoader.peek()?.noteChanged(...args)}
+function noteRecordSame(...args){return noteEditorLoader.peek()?.noteRecordSame(...args)}
+function saveNote(...args){return noteEditorLoader.peek()?.saveNote(...args)}
+function refreshNoteConflict(...args){return noteEditorLoader.peek()?.refreshNoteConflict(...args)}
+function keepMyNote(...args){return noteEditorLoader.peek()?.keepMyNote(...args)}
+function loadCloudNote(...args){return noteEditorLoader.peek()?.loadCloudNote(...args)}
+function noteStatus(...args){return noteEditorLoader.peek()?.noteStatus(...args)}
+function noteEntries(...args){return noteEditorLoader.peek()?.noteEntries(...args)}
 
-function renderNoteList(...args){return editorController.renderNoteList(...args)}
+function renderNoteList(...args){return noteEditorLoader.peek()?.renderNoteList(...args)}
 
-function noteHeadings(...args){return editorController.noteHeadings(...args)}
-function scrollToNoteBlock(...args){return editorController.scrollToNoteBlock(...args)}
-function drawNoteOutline(...args){return editorController.drawNoteOutline(...args)}
-function noteScrollSpy(...args){return editorController.noteScrollSpy(...args)}
+function noteHeadings(...args){return noteEditorLoader.peek()?.noteHeadings(...args)}
+function scrollToNoteBlock(...args){return noteEditorLoader.peek()?.scrollToNoteBlock(...args)}
+function drawNoteOutline(...args){return noteEditorLoader.peek()?.drawNoteOutline(...args)}
+function noteScrollSpy(...args){return noteEditorLoader.peek()?.noteScrollSpy(...args)}
 window.addEventListener?.('scroll',()=>{closeNoteMenu();if(noteState.noteSpyFrame)return;noteState.noteSpyFrame=(globalThis.requestAnimationFrame||setTimeout)(()=>{noteState.noteSpyFrame=0;noteScrollSpy()})},{passive:true});
-function drawNoteItems(...args){return editorController.drawNoteItems(...args)}
+function drawNoteItems(...args){return noteEditorLoader.peek()?.drawNoteItems(...args)}
 
-function closeNoteMenu(...args){return editorController.closeNoteMenu(...args)}
-function noteBody(...args){return editorController.noteBody(...args)}
-function noteMenuItem(...args){return editorController.noteMenuItem(...args)}
-function noteMenuSep(...args){return editorController.noteMenuSep(...args)}
-function noteSubMenu(...args){return editorController.noteSubMenu(...args)}
-function showNoteMenu(...args){return editorController.showNoteMenu(...args)}
-function openNoteMenu(...args){return editorController.openNoteMenu(...args)}
+function closeNoteMenu(...args){return noteEditorLoader.peek()?.closeNoteMenu(...args)}
+function noteBody(...args){return noteEditorLoader.peek()?.noteBody(...args)}
+function noteMenuItem(...args){return noteEditorLoader.peek()?.noteMenuItem(...args)}
+function noteMenuSep(...args){return noteEditorLoader.peek()?.noteMenuSep(...args)}
+function noteSubMenu(...args){return noteEditorLoader.peek()?.noteSubMenu(...args)}
+function showNoteMenu(...args){return noteEditorLoader.peek()?.showNoteMenu(...args)}
+function openNoteMenu(...args){return noteEditorLoader.peek()?.openNoteMenu(...args)}
 const noteMod=/Mac|iPhone|iPad/.test(globalThis.navigator?.platform||'')?'⌘':'Ctrl+';
-function noteBlockKind(...args){return editorController.noteBlockKind(...args)}
-function noteBlockText(...args){return editorController.noteBlockText(...args)}
-function noteFormatBlock(...args){return editorController.noteFormatBlock(...args)}
-function setNoteBlockKind(...args){return editorController.setNoteBlockKind(...args)}
+function noteBlockKind(...args){return noteEditorLoader.peek()?.noteBlockKind(...args)}
+function noteBlockText(...args){return noteEditorLoader.peek()?.noteBlockText(...args)}
+function noteFormatBlock(...args){return noteEditorLoader.peek()?.noteFormatBlock(...args)}
+function setNoteBlockKind(...args){return noteEditorLoader.peek()?.setNoteBlockKind(...args)}
 const noteTemplates={table:['| 列 1 | 列 2 |\n| --- | --- |\n|  |  |',2],code:['```\n\n```',4],math:['$$\n\n$$',3],hr:['---',0]};
-function insertNoteBlock(...args){return editorController.insertNoteBlock(...args)}
-function noteEditText(...args){return editorController.noteEditText(...args)}
-function noteClipboard(...args){return editorController.noteClipboard(...args)}
+function insertNoteBlock(...args){return noteEditorLoader.peek()?.insertNoteBlock(...args)}
+function noteEditText(...args){return noteEditorLoader.peek()?.noteEditText(...args)}
+function noteClipboard(...args){return noteEditorLoader.peek()?.noteClipboard(...args)}
 
-function openNoteEditMenu(...args){return editorController.openNoteEditMenu(...args)}
-function copyNoteText(...args){return editorController.copyNoteText(...args)}
-function exportNoteFile(...args){return editorController.exportNoteFile(...args)}
-function duplicateNote(...args){return editorController.duplicateNote(...args)}
-function deleteNote(...args){return editorController.deleteNote(...args)}
-function flushNote(...args){return editorController.flushNote(...args)}
-function switchNote(...args){return editorController.switchNote(...args)}
-function newNote(...args){return editorController.newNote(...args)}
-function toggleNoteSource(...args){return editorController.toggleNoteSource(...args)}
-function openNoteDraftBlocks(...args){return editorController.openNoteDraftBlocks(...args)}
+function openNoteEditMenu(...args){return noteEditorLoader.peek()?.openNoteEditMenu(...args)}
+function copyNoteText(...args){return noteEditorLoader.peek()?.copyNoteText(...args)}
+function exportNoteFile(...args){return noteEditorLoader.peek()?.exportNoteFile(...args)}
+function duplicateNote(...args){return noteEditorLoader.peek()?.duplicateNote(...args)}
+function deleteNote(...args){return noteEditorLoader.peek()?.deleteNote(...args)}
+function flushNote(){return noteEditorLoader.flush()}
+function switchNote(...args){return noteEditorLoader.run('switchNote',...args)}
+function newNote(...args){return noteEditorLoader.run('newNote',...args)}
+function toggleNoteSource(...args){return noteEditorLoader.peek()?.toggleNoteSource(...args)}
+function openNoteDraftBlocks(...args){return noteEditorLoader.peek()?.openNoteDraftBlocks(...args)}
 
 function notes(container){featureViews.render('notes','notes',container)}
 let bulletinPeriod='month',bulletinTopic='',bulletinJournal='',bulletinCollection='';
