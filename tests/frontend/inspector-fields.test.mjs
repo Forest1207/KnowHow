@@ -39,7 +39,7 @@ await test('disposing composing fields removes listeners without saving partial 
  const f=fixture();const input=f.fields.field(f.parent,'title','标题');fire(input,'compositionstart');fire(input,'blur');f.fields.dispose();assert.equal(f.draft.composing,false);fire(input,'compositionend');fire(input,'input');fire(input,'blur');assert.deepEqual(f.calls,[]);assert.equal(f.parent.querySelector('input'),null);
 });
 await test('collection checkboxes merge against the latest draft membership',()=>{
- const f=fixture({collectionIds:['a']});f.host.workspace={data:{collections:[{id:'a',name:'A'},{id:'b',name:'<img src=x>'}]}};f.fields.collections(f.parent);const boxes=[...f.parent.querySelectorAll('input')];assert.equal(boxes[0].checked,true);assert.equal(boxes[1].checked,false);assert.equal(f.parent.querySelector('img'),null);
+ const f=fixture({collectionIds:['a']});f.host.workspace={data:{collections:[{id:'a',name:'A'},{id:'b',name:'<img src=x>'}]}};f.fields.collections(f.parent);assert.equal(f.parent.querySelector('[role=group]').getAttribute('aria-label'),'所属收藏集');const boxes=[...f.parent.querySelectorAll('input')];assert.equal(boxes[0].checked,true);assert.equal(boxes[1].checked,false);assert.equal(f.parent.querySelector('img'),null);
  f.draft.item.collectionIds=['a','external'];boxes[1].click();assert.deepEqual(f.draft.item.collectionIds,['a','external','b']);assert.equal(f.calls.at(-1)[0],'save');f.fields.dispose();
 });
 await test('removed collections and previous-session checkboxes cannot submit',()=>{

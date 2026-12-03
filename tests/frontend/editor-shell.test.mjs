@@ -55,17 +55,4 @@ await test('updating select options retains focus, handlers and rejects disposed
 await test('nested evidence selects remain inside their fieldset and are cleaned on close',()=>{
  const f=fixture();f.controller.openEditor('Evidence',()=>{});const area=document.createElement('fieldset');document.querySelector('#fields').append(area);const select=f.controller.selectField('stance:claim','论述',[['支持','支持'],['反对','反对']], '反对',area);assert.equal(select.closest('fieldset'),area);assert.equal(select.value,'反对');f.dialog.close();f.dialog.dispatchEvent(new window.Event('close'));assert.equal(select.isConnected,false);
 });
-await test('collection checkboxes submit the current multi-selection with safe accessible labels',async()=>{
- const f=fixture();let data;f.controller.openEditor('Collections',form=>{data=form});
- const group=f.controller.checkboxField('collections','所属收藏集（可多选）',[['a','Alpha'],['b','<img src=x>'],['c','Gamma']],['a','c']);
- assert.equal(group.getAttribute('role'),'group');assert.equal(group.getAttribute('aria-label'),'所属收藏集（可多选）');assert.equal(group.querySelector('img'),null);
- const inputs=group.querySelectorAll('input');inputs[0].click();inputs[1].click();await f.submit();assert.deepEqual(data.getAll('collections'),['b','c']);
- inputs[1].click();inputs[2].click();await f.submit();assert.deepEqual(data.getAll('collections'),[]);f.dialog.close();
-});
-await test('replacement editors reset checkbox drafts and late close events preserve the new group',async()=>{
- const f=fixture();let data;f.controller.openEditor('Old',()=>{});const old=f.controller.checkboxField('collections','Collections',[[1,'One']], [1]);
- old.querySelector('input').click();f.dialog.close();f.controller.openEditor('New',form=>{data=form});const next=f.controller.checkboxField('collections','Collections',[[1,'One']], [1]);
- f.dialog.dispatchEvent(new window.Event('close'));assert.equal(old.isConnected,false);assert.equal(next.isConnected,true);assert.equal(next.querySelector('input').checked,true);await f.submit();assert.deepEqual(data.getAll('collections'),['1']);
- f.dialog.close();f.dialog.dispatchEvent(new window.Event('close'));assert.equal(next.isConnected,false);
-});
 }finally{await rm(temp,{recursive:true,force:true});window.happyDOM.abort()}

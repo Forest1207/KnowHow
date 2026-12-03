@@ -46,5 +46,5 @@ export function createEditorShell(host) {
     host.$('#cancelEditor').onclick = () => {if (!host.workspace.busy && host.editorReturn) host.editorReturn(); else host.$('#editor').close()};
     host.$('#editor').addEventListener('cancel', event => {if (!host.workspace.busy && host.editorReturn) {event.preventDefault(); host.editorReturn()}});
   }
-  return {openEditor, field, checkboxField:fields.checkboxField, selectField:fields.selectField, updateSelectOptions:fields.updateSelectOptions, bind, guard};
+  return {openEditor, field, selectField:fields.selectField, updateSelectOptions:fields.updateSelectOptions, bind, guard};
 }

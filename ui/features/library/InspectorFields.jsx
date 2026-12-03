@@ -64,7 +64,7 @@ export function createInspectorFields(host,draft) {
     mount(container,<TypeField value={item.type||'文献'} {...{options,actions}}/>);
   }
   function collections(parent) {
-    const container=host.el('div','library-collection-options');parent.append(container);
+    const container=host.el('div','library-collection-options');container.setAttribute('role','group');container.setAttribute('aria-label','所属收藏集');parent.append(container);
     mount(container,<CollectionFields options={host.workspace.data.collections} {...{draft,actions}}/>);
   }
   function dispose(){disposed=true;for(const container of containers)unmountReact(container);containers.length=0}
