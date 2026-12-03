@@ -99,7 +99,7 @@ async function retryOfflineNote(){
  }
  cacheNoteDraft(draft);
 }
-function noteChanged(sourceBody){if(!runtime.noteDraft)return;runtime.noteDraft.body=typeof sourceBody==='string'?sourceBody:runtime.noteSource?(runtime.noteDraft.blocks[0]??''):runtime.noteJoin(runtime.noteDraft.blocks);runtime.noteDraft.dirty=runtime.noteDraft.body!==(runtime.noteDraft.isNew?'':runtime.noteDraft.base.body);runtime.noteDraft.generation++;cacheNoteDraft(runtime.noteDraft);if(!runtime.noteDraft.conflict&&!runtime.noteDraft.needsRefresh)runtime.noteDraft.error='';noteStatus();drawNoteItems();drawNoteOutline();const wt=runtime.$('#noteWindowTitle');if(wt)wt.textContent=runtime.noteTitle(runtime.noteDraft.body);globalThis.clearTimeout?.(runtime.noteTimer);if(runtime.noteDraft.dirty&&!noteComposing())runtime.noteTimer=setTimeout(()=>saveNote(),800)}
+function noteChanged(sourceBody){if(!runtime.noteDraft)return;runtime.noteDraft.body=typeof sourceBody==='string'?sourceBody:runtime.noteSource?(runtime.noteDraft.blocks[0]??''):runtime.noteJoin(runtime.noteDraft.blocks);runtime.noteDraft.dirty=runtime.noteDraft.body!==(runtime.noteDraft.isNew?'':runtime.noteDraft.base.body);runtime.noteDraft.generation++;cacheNoteDraft(runtime.noteDraft);if(!runtime.noteDraft.conflict&&!runtime.noteDraft.needsRefresh)runtime.noteDraft.error='';noteStatus();drawNoteItems();drawNoteOutline();runtime.refreshNoteChrome?.();globalThis.clearTimeout?.(runtime.noteTimer);if(runtime.noteDraft.dirty&&!noteComposing())runtime.noteTimer=setTimeout(()=>saveNote(),800)}
 function noteRecordSame(a,b){return Boolean(a&&b)&&['id','body','createdAt','updatedAt'].every(key=>a[key]===b[key])}
 async function saveNote(){
  const draft=runtime.noteDraft;if(noteComposing(draft))return false;
@@ -152,7 +152,7 @@ async function loadCloudNote(){
 }
 function noteStatus(){
  const box=runtime.$('#noteStatus'),d=runtime.noteDraft;if(!box||!d)return;
- const actions=[],add=(label,run)=>actions.push({label,run:()=>{if(runtime.noteDraft===d&&!runtime.session.expired&&d.owner===runtime.session.user?.id&&d.epoch===runtime.session.epoch)run()}});
+ const actions=[],add=(label,run)=>actions.push({label,run:()=>{if(box.isConnected&&runtime.route.view==='notes'&&runtime.noteDraft===d&&!runtime.session.expired&&d.owner===runtime.session.user?.id&&d.epoch===runtime.session.epoch)run()}});
  if(d.error&&d.needsRefresh)add('重试核对',()=>refreshNoteConflict(d));
  else if(d.error&&d.conflict){add('保留我的版本',keepMyNote);add('载入云端版本',loadCloudNote)}
  else if(d.error)add('重试',()=>{d.error='';saveNote()});

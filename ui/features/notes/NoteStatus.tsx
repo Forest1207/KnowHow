@@ -5,3 +5,5 @@ export function NoteStatus({text,error,count,actions}:NoteStatusProps){
 }
 const roots=new WeakMap<HTMLElement,Root>();
 export function mountNoteStatus(host:HTMLElement,props:NoteStatusProps){let root=roots.get(host);if(!root){root=createRoot(host);roots.set(host,root)}root.render(<NoteStatus {...props}/>)}
+
+export function disposeNoteStatus(host:HTMLElement){const root=roots.get(host);if(root){root.unmount();roots.delete(host)}}

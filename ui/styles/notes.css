@@ -697,3 +697,4 @@ body[data-view=notes] #content {
     font-size: 15px;
   }
 }
+.note-mode-control{display:contents}
