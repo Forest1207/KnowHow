@@ -1,3 +1,4 @@
+import {createSignOutController} from './features/settings/sign-out.js';
 import {createLibraryFileActions} from './features/library/file-actions.js';
 const libraryFileActions=createLibraryFileActions({
 get promptDialog(){return promptDialog},
@@ -2813,7 +2814,11 @@ function initProviderUI(...args){return providersController.initProviderUI(...ar
 initProviderUI();
 
 function clearPendingInvite(){try{sessionStorage.removeItem('zhiyu-pending-invite-v1')}catch{}try{const url=new URL(location.href),fragment=new URLSearchParams(url.hash.slice(1));if(fragment.has('invite')||url.searchParams.has('invite')){fragment.delete('invite');url.searchParams.delete('invite');url.hash=fragment.toString();history.replaceState(null,'',url.pathname+url.search+url.hash)}}catch{}}
-const signOut=$('#signOut');if(signOut)signOut.addEventListener('click',async e=>{e.preventDefault();if(workspace.busy){notify('请等待当前操作结束后再退出',true);return}if((document.querySelector('dialog[open]')||canvasHasUnsavedDrafts())&&!confirm('退出后未保存的内容会丢失。确定退出？'))return;closeAttachmentPreview();lock(true);try{await api('/api/auth/sign-out',{method:'POST',body:JSON.stringify({})},true);canvasDrafts.clear();canvasEdgeDrafts.clear();clearPendingInvite();clearWebReader();window.top.location.href=signOut.href}catch(error){notify(error.message||'退出未完成，请重试',true)}finally{lock(false)}});
+const signOutController=createSignOutController({workspace,session,api,lock,notify,promptDialog,
+hasUnsaved:()=>Boolean(document.querySelector('dialog[open]')||canvasHasUnsavedDrafts()||noteState.noteDraft?.dirty||noteState.noteDraft?.error||[...libraryDrafts.values()].some(draft=>draft.dirty)),
+clearLocalState(){closeAttachmentPreview();canvasDrafts.clear();canvasEdgeDrafts.clear();libraryDrafts.clear();globalThis.clearTimeout?.(noteState.noteTimer);noteState.noteTimer=null;noteState.noteDraft=null;clearPendingInvite();clearWebReader()},
+navigate(destination){window.top.location.href=destination}});
+const signOut=$('#signOut');if(signOut)signOut.addEventListener('click',event=>{event.preventDefault();void signOutController.signOut(signOut.href)});
 
 let invitationBusy=false,invitationRequest=0;
 function invitationMessage(...args){return invitationsController.invitationMessage(...args)}
