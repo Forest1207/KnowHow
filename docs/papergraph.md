@@ -19,3 +19,19 @@ The compact/full views, UI, and standalone exporter come from upstream.
 A fresh checkout fetches and verifies the pinned Pyodide distribution from npm
 in `node scripts/sync-ui.mjs` (also run by the app build). The deployment
 packages those exact runtime bytes; subsequent builds reuse verified assets.
+
+## Generation recovery
+
+Missing paper IDs, absent graph collections, and null collection entries are
+returned as repair diagnostics instead of throwing before the review pass.
+The review receives the original frozen coverage and authoritative spans;
+it runs at most once, and its output must still pass the same validator.
+A failed review never becomes a displayed or cached graph. Reader failures
+include the current generation stage and preserve provider/configuration
+errors instead of reporting an unrelated workspace-save conflict.
+
+Run `node --test scripts/test-papergraph-repair.mjs` for recovery regressions.
+Browser verification uses a three-page PDF built from the pinned upstream
+CC0 synthetic fixture, fixture model responses, the real PDF.js extraction
+and Python validator, Chinese localization, local cache, viewer/source bridge,
+and HTML/ZIP export. Fixture responses do not verify a live provider call.

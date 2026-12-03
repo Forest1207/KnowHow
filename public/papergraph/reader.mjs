@@ -93,6 +93,7 @@ export async function generateEvidenceGraph({pdf,attachment,signal,progress,open
  const chunks=batchesOf(source), all=chunks.flat(), validIDs=new Set(all.map(getId));const known=new Set(), plans=[], inventories=[];
  const limitations=['Extracted from the PDF text layer; images, figure marks, and complex table layout were not independently extracted.'];
  if(unreadable.length)limitations.push('Pages without extractable text: '+unreadable.join(', '));
+ progress('连接 AI 服务');
  const model=await openModel(signal);
  for(const [i,entries] of chunks.entries()){
   active(signal);progress('梳理覆盖范围 '+(i+1)+' / '+chunks.length);
@@ -112,8 +113,15 @@ export async function generateEvidenceGraph({pdf,attachment,signal,progress,open
  if(!spans.length||jsonSize(payload)>maxSynthesis)limit('证据清单过大，无法在不丢失有效出处的情况下合并。请分开分析正文与补充材料。');
  const allowed=new Set(spans.map(getId));
  function verifyGraph(graph){
-  if(graph?.paper?.paper_id!==paper_id)limit('证据图未绑定到当前论文');
-  if(!Array.isArray(graph.evidence_spans))limit('证据图缺少原文引用');
+  const errors=[];
+  const problem=(code,path,message)=>errors.push({code,path,message});
+  if(!graph||typeof graph!=='object'||Array.isArray(graph))return {valid:false,errors:[{code:'graph_object_required',path:'$',message:'Return the complete graph as a JSON object.'}]};
+  if(graph.paper?.paper_id!==paper_id)problem('paper_id_mismatch','paper.paper_id','Use the supplied paper_id: '+paper_id);
+  for(const key of ['evidence_spans','nodes','edges','gaps','provenance_routes','contribution_groups','headline_scan','result_region_scan']){
+   if(!Array.isArray(graph[key]))problem('collection_required',key,'Expected an array of objects.');
+   else graph[key].forEach((row,i)=>{if(!row||typeof row!=='object'||Array.isArray(row))problem('object_required',key+'['+i+']','Expected an object, not null or a primitive.');});
+  }
+  if(errors.length)return {valid:false,errors};
   const problems=graph.evidence_spans.filter(e=>arr(e?.source_span_ids).some(id=>!allowed.has(id)));
   if(problems.length)return {valid:false,errors:problems.map(e=>({code:'source_not_in_synthesis',path:String(e.id),message:'Citation references evidence not supplied to the synthesis stage.'}))};
   if(graph.extraction&&typeof graph.extraction==='object'){
@@ -220,6 +228,7 @@ export function attachPapergraph({work,resource,attachment,owner,openModel,locat
  }
  async function run(operation='generate'){
   if(controller||disposed)return;
+  let phase=operation==='generate'?'准备生成':'导出';
   const current=new AbortController(), {signal}=current;controller=current;refresh();
   try{
    if(operation==='package'){
@@ -234,11 +243,11 @@ export function attachPapergraph({work,resource,attachment,owner,openModel,locat
     if(typeof html!=='string'||!html.startsWith('<!doctype html>'))throw Error('证据图未通过导出校验');
     downloadGraphFile('papergraph.html',html,'text/html');status.textContent='';return;
    }
-   const bundle=await generateEvidenceGraph({pdf:resource.pdf,attachment,signal,openModel,progress:detail=>{status.textContent=detail}});
+   const bundle=await generateEvidenceGraph({pdf:resource.pdf,attachment,signal,openModel,progress:detail=>{phase=detail;status.textContent=detail}});
    signal.throwIfAborted();show(bundle);
    const {source,locations,...small}=bundle;
    try{await storedGraph(key(),small)}catch{if(!signal.aborted)status.textContent='已生成，未能保存到本机。可导出保留。'}
-  }catch(error){if(!signal.aborted)status.textContent=error.message||'生成证据图失败'}
+  }catch(error){if(!signal.aborted)status.textContent=phase+'失败：'+(error.message||'请重试')}
   finally{if(controller===current)controller=null;refresh()}
  }
  const title=make('div','','papergraph-title');title.append(make('strong','证据图'),make('span',attachment.name||attachment.filename||'当前文献'));
