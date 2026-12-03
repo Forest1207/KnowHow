@@ -9,6 +9,9 @@ function EditorSelect({label,name,options,value,onReady}){
  const ref=useRef(null);useLayoutEffect(()=>{onReady(ref.current)},[onReady]);
  return <>{label}<select ref={ref} name={name} defaultValue={String(value??options[0]?.[0]??'')}>{options.map(([key,text],index)=><option key={String(key)+':'+index} value={String(key)}>{text}</option>)}</select></>;
 }
+function EditorCheckboxes({name,label,options,values}){
+ return <><div className="hint">{label}</div><div className="checks">{options.map(([value,text])=><label className="check" key={String(value)}><input type="checkbox" name={name} value={String(value)} defaultChecked={values.includes(String(value))}/><span>{text}</span></label>)}</div></>;
+}
 function EditorError({message}){const ref=useRef(null);useLayoutEffect(()=>{ref.current?.focus()},[]);return <p ref={ref} id="editorError" className="notice-box form-error" role="alert" tabIndex={-1}>{message}</p>}
 export function createEditorFields(host){
  const roots=new Set(),selects=new Map();let errorRoot=null;
@@ -25,6 +28,12 @@ export function createEditorFields(host){
   flushSync(()=>mountReact(wrapper,<EditorSelect {...record} onReady={node=>{select=node}}/>));
   select.value=String(value??options[0]?.[0]??'');selects.set(select,record);return select;
  }
+ function checkboxField(name,label,options,values=[]){
+  const wrapper=host.el('div','wide');wrapper.setAttribute('role','group');wrapper.setAttribute('aria-label',label);
+  host.$('#fields').append(wrapper);roots.add(wrapper);
+  flushSync(()=>mountReact(wrapper,<EditorCheckboxes {...{name,label,options}} values={values.map(String)}/>));
+  return wrapper;
+ }
  function updateSelectOptions(select,options,value){
   const record=selects.get(select);if(!record||!record.wrapper.isConnected)return false;
   const selected=value===undefined?select.value:String(value);Object.assign(record,{options,value:selected});
@@ -36,5 +45,5 @@ export function createEditorFields(host){
   flushSync(()=>mountReact(errorRoot,<EditorError message={message}/>));
  }
  function dispose(){clearError();for(const root of roots){unmountReact(root);root.remove()}roots.clear();selects.clear()}
- return {field,selectField,updateSelectOptions,clearError,showError,dispose};
+ return {field,checkboxField,selectField,updateSelectOptions,clearError,showError,dispose};
 }
