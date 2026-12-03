@@ -1,3 +1,12 @@
+import {createLibraryContextController} from './features/library/ContextMenu.jsx';
+const libraryContextController=createLibraryContextController({
+get session(){return session},
+get workspace(){return workspace},
+get el(){return el},
+get libraryGlyph(){return libraryGlyph},
+get libraryNavigationKey(){return libraryNavigationKey},
+get notify(){return notify},
+});
 import {createReadingContentController} from './features/library/ReadingContent.jsx';
 const readingContentController=createReadingContentController({get session(){return session},get el(){return el},get noteLines(){return noteLines}});
 import {createAttachmentInspectorController} from './features/library/AttachmentInspector.jsx';
@@ -971,10 +980,11 @@ async function mutate(next,message='已保存到云端',{restoreCanvasGroupIndex
  }catch(e){libraryUndoStack=[];notify(e.status===409?e.message:'保存结果尚未核实，请刷新资料库后查看。',true);return false}finally{lock(false);canvasRuntime?.refreshHistory?.()}
 }
 async function init(){clearMessages();lock(true);try{await checkSession();const d=await api('/api/state');if(!d.state||d.revision===undefined)throw Error('无法读取有效云端资料库');workspace.data=d.state;workspace.revision=d.revision;pendingAttachmentCleanup=Number.isInteger(d.cleanupPending)&&d.cleanupPending>=0?d.cleanupPending:d.cleanupPending===null?-1:0;$('#cloudBadge').textContent='已连接';restoreReading();restoreNoteDraft();render();restoreReaderDocument()}catch(e){$('#cloudBadge').textContent='未连接';notify(e.message,true);const p=el('div','panel');append(p,el('h2','','暂时无法打开云端资料库'),btn('重新连接',init));$('#content').replaceChildren(p)}finally{lock(false)}if(workspace.data&&!session.expired){await handleAccountLinkReturn();if(globalThis.localStorage)setTimeout(()=>void syncAutoBulletin(),800)}}
-let collectionMenu=null,collectionMenuReturn=null,libraryCollectionsFolded=false;const foldedCollections=new Set();
+let libraryCollectionsFolded=false;const foldedCollections=new Set();
 function collectionTreeRows(includeFolded=false){const rows=[],children=new Map();for(const c of workspace.data.collections){const key=c.parentId||null;if(!children.has(key))children.set(key,[]);children.get(key).push(c)}const visit=(parentId,depth)=>{for(const c of children.get(parentId)||[]){rows.push({...c,depth});if(includeFolded||!foldedCollections.has(c.id))visit(c.id,depth+1)}};visit(null,0);return rows}
 function collectionSubtreeIds(id){const ids=new Set([id]);for(let n=0;n<workspace.data.collections.length;n++)for(const c of workspace.data.collections)if(ids.has(c.parentId))ids.add(c.id);return ids}
-function closeCollectionMenu(restoreFocus=false){const origin=collectionMenuReturn;collectionMenu?.remove?.();collectionMenu=null;collectionMenuReturn=null;if(restoreFocus)origin?.focus?.()}
+function closeCollectionMenu(...args){return libraryContextController.closeCollectionMenu(...args)}
+
 async function verifyLibraryMutation(result,owner){
  if(session.expired||session.user?.id!==owner)throw Error('登录状态已变化，请重新打开资料库核实');
  if(!result?.state||!['items','topics','edges','collections','subscriptions','runs'].every(key=>Array.isArray(result.state[key]))||!Number.isSafeInteger(result.revision)||result.revision<0)throw Error('保存响应不完整，请刷新');
@@ -987,39 +997,7 @@ function collectionCommand(...args){return collectionController.collectionComman
 function collectionEdit(...args){return collectionController.collectionEdit(...args)}
 function confirmCollectionDelete(...args){return collectionController.confirmCollectionDelete(...args)}
 function isContextKey(event){return event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'}
-function showLibraryContext(event,label,entries,origin=event?.currentTarget){
- event?.preventDefault?.();event?.stopPropagation?.();closeCollectionMenu();
- const owner=session.user?.id,openedRevision=workspace.revision,menu=el('div','collection-context library-context-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label',label);menu.tabIndex=-1;collectionMenuReturn=origin?.tagName?.toLowerCase()==='div'?origin.querySelector?.('button')||origin:origin;
- function fill(panel,rows,parentButton=null){
-  const buttons=[];
-  for(const entry of rows){
-   if(!entry){const line=el('div','library-context-separator');line.setAttribute('role','separator');panel.append(line);continue}
-   const button=btn('',()=>{},'library-context-item'+(entry.danger?' library-danger':''));button.setAttribute('role','menuitem');button.tabIndex=-1;
-   append(button,libraryGlyph(entry.icon||'file'),el('span','library-context-label',entry.label));
-   button.onfocus=()=>{for(const sibling of panel.children)if(sibling._closeSub&&sibling.children[0]!==button)sibling._closeSub()};
-   button.disabled=Boolean(entry.disabled||workspace.busy||session.expired);button.dataset.uiDisabled=String(button.disabled);buttons.push(button);
-   if(entry.children){
-    const group=el('div','library-context-group'),sub=el('div','library-context-submenu');sub.setAttribute('role','menu');sub.setAttribute('aria-label',entry.label);sub.hidden=true;button.setAttribute('aria-haspopup','menu');button.setAttribute('aria-expanded','false');button.append(el('span','library-context-arrow','›'));
-    const open=focus=>{if(button.disabled)return;for(const sibling of panel.children)if(sibling!==group&&sibling._closeSub)sibling._closeSub();sub.hidden=false;button.setAttribute('aria-expanded','true');const anchor=button.getBoundingClientRect?.(),box=sub.getBoundingClientRect?.();if(anchor&&box){const vw=window.innerWidth,vh=window.innerHeight,left=anchor.right+box.width<=vw-8?anchor.right-2:anchor.left-box.width+2;sub.style.left=Math.max(8,Math.min(left,vw-box.width-8))+'px';sub.style.top=Math.max(8,Math.min(anchor.top-6,vh-box.height-8))+'px'}if(focus)sub._buttons.find(b=>!b.disabled)?.focus()};
-    group._closeSub=()=>{sub.hidden=true;button.setAttribute('aria-expanded','false')};button._openSub=open;button._closeSub=group._closeSub;button.onclick=()=>open(true);group.onmouseenter=()=>open(false);group.onmouseleave=group._closeSub;fill(sub,entry.children,button);append(group,button,sub);panel.append(group)
-   }else{button.onclick=()=>{if(button.disabled||workspace.busy||session.expired||owner!==session.user?.id)return;if(workspace.revision!==openedRevision){closeCollectionMenu(true);notify('资料已变化，请重新打开菜单',true);return}closeCollectionMenu(true);entry.action?.()};panel.append(button)}
-  }
-  panel._buttons=buttons;
-  panel.onkeydown=e=>{
-   const enabled=buttons.filter(b=>!b.disabled),index=enabled.indexOf(e.target);
-   if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();e.stopPropagation?.();const next=e.key==='Home'?0:e.key==='End'?enabled.length-1:e.key==='ArrowDown'?(index+1)%enabled.length:(index<0?enabled.length-1:(index-1+enabled.length)%enabled.length);enabled[next]?.focus()}
-   else if(e.key==='ArrowRight'&&e.target?._openSub){e.preventDefault();e.stopPropagation?.();e.target._openSub(true)}
-   else if(e.key==='ArrowLeft'&&parentButton){e.preventDefault();e.stopPropagation?.();parentButton._closeSub();parentButton.focus()}
-   else if(e.key==='Escape'){e.preventDefault();e.stopPropagation?.();closeCollectionMenu(true)}
-   else if(e.key==='Tab'){closeCollectionMenu(true)}
-  };
- }
- fill(menu,entries);document.body.append(menu);collectionMenu=menu;
- const anchor=origin?.getBoundingClientRect?.(),rect=menu.getBoundingClientRect?.(),width=rect?.width||250,height=rect?.height||entries.length*34;
- const x=event?.clientX||anchor?.left||8,y=event?.clientY||anchor?.bottom||8;
- menu.setAttribute('style','left:'+Math.max(8,Math.min(x,(window.innerWidth||1000)-width-8))+'px;top:'+Math.max(8,Math.min(y,(window.innerHeight||700)-height-8))+'px');
- (menu._buttons.find(b=>!b.disabled)||menu).focus();return menu
-}
+function showLibraryContext(...args){return libraryContextController.showLibraryContext(...args)}
 function openCollectionContext(event,id){
  showLibraryContext(event,'分类操作',[
   {label:'新建子分类…',icon:'folder-add',action:()=>collectionEdit('create',id)},
@@ -1062,7 +1040,6 @@ function openLibraryItemContext(event,id,attachmentId=null){
  }
  return showLibraryContext(event,attachment?'附件操作':'条目操作',entries,origin)
 }
-document.addEventListener('pointerdown',event=>{if(collectionMenu&&!collectionMenu.contains(event.target))closeCollectionMenu()});
 function toggleCollectionFold(id,expanded){
   const wasExpanded=id==='all'?!libraryCollectionsFolded:!foldedCollections.has(id);
   const next=expanded??!wasExpanded;
