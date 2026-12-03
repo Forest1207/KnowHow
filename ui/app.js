@@ -1,3 +1,41 @@
+import {createFeedback} from './components/feedback.js';
+import {mountAccountMethods,mountInvitations} from './features/settings/AccountPanels.tsx';
+import {createAccountController} from './features/settings/account.js';
+const accountController=createAccountController({
+get mountAccountMethods(){return mountAccountMethods},
+get $(){return $},
+get accountLinkBusy(){return accountLinkBusy},set accountLinkBusy(value){accountLinkBusy=value},
+get accountLinkDraft(){return accountLinkDraft},set accountLinkDraft(value){accountLinkDraft=value},
+get accountLoginMethods(){return accountLoginMethods},set accountLoginMethods(value){accountLoginMethods=value},
+get accountMethodsLoading(){return accountMethodsLoading},set accountMethodsLoading(value){accountMethodsLoading=value},
+get accountMethodsRequest(){return accountMethodsRequest},set accountMethodsRequest(value){accountMethodsRequest=value},
+get api(){return api},
+get append(){return append},
+get btn(){return btn},
+get checkSession(){return checkSession},
+get disableControl(){return disableControl},
+get el(){return el},
+get lock(){return lock},
+get notify(){return notify},
+get session(){return session},
+get workspace(){return workspace},
+});
+import {createInvitationsController} from './features/settings/invitations.js';
+const invitationsController=createInvitationsController({
+get mountInvitations(){return mountInvitations},
+get promptDialog(){return promptDialog},
+get $(){return $},
+get api(){return api},
+get append(){return append},
+get btn(){return btn},
+get el(){return el},
+get formatAITime(){return formatAITime},
+get invitationBusy(){return invitationBusy},set invitationBusy(value){invitationBusy=value},
+get invitationRequest(){return invitationRequest},set invitationRequest(value){invitationRequest=value},
+get notify(){return notify},
+get session(){return session},
+get workspace(){return workspace},
+});
 import {noteState} from './features/notes/state.ts';
 import {mountNoteStatus} from './features/notes/NoteStatus.tsx';
 import {createEditorController} from './features/notes/editor.js';
@@ -331,9 +369,7 @@ function restoreReading(){try{if(!session.user?.id||!workspace.data)return;const
 
 
 
-let feedbackTimer=null,feedbackSequence=0;
-function clearMessages(){feedbackSequence++;globalThis.clearTimeout?.(feedbackTimer);feedbackTimer=null;for(const id of ['#error','#notice']){const node=$(id);if(node){try{node.hidePopover?.()}catch{}node.hidden=true}}document.querySelectorAll('.dialog-error').forEach(x=>x.remove())}
-function notify(t,error=false){clearMessages();if(!t)return;const sequence=feedbackSequence,e=$(error?'#error':'#notice');e.textContent=t;e.className='feedback-toast';e.setAttribute('popover','manual');e.setAttribute('aria-live',error?'assertive':'polite');const close=btn('',clearMessages,'feedback-close');close.setAttribute('aria-label','关闭提示');e.append(close);const host=document.querySelector('dialog[open]')||document.body;host.append(e);e.hidden=false;try{e.showPopover?.()}catch{}feedbackTimer=setTimeout(()=>{if(sequence===feedbackSequence)clearMessages()},error?6000:3000);feedbackTimer?.unref?.()}
+const {notify,clearMessages}=createFeedback();
 
 const busyReadControls='#modeSwitch button,#nav button,#collections .collection,#collections .collection-toggle,#history button,#libraryTags button,#libraryTrash,#menuToggle,#closeSidebar,#sidebarShade,#homeButton,.table-sort,.attachment-count,.library-file-row button,.library-pane-toggle,.library-parent-return,.detail-tabs button,.library-filter-options button,.feedback-close,.wb-back-button,#closeEditor,#cancelEditor,#quickSearch,#closeSearch,.search-row,.reader-toolbar button';
 const operationDisabled=new Map();
@@ -351,7 +387,7 @@ document.addEventListener('submit',event=>{if(workspace.busy&&!event.target.clos
 function libraryNavigationKey(){return JSON.stringify([route.view,route.collection,route.selected,selectedAttachment,route.query,route.tag,route.detailTab])}
 
 
-function expireSession(){oaJobs.clear();canvasShapeCapability=null;canvasDispose?.();canvasCloseNoteDialog();session.epoch++;clearTimeout(autoBulletinSaveTimer);pendingBulletinSave=null;bulletinDirty=false;autoBulletin=null;clearWebReader();globalThis.clearTimeout?.(noteState.noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();session.expired=true;canvasImportSyncMemory();const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
+function expireSession(){oaJobs.clear();canvasShapeCapability=null;canvasDispose?.();canvasCloseNoteDialog();session.epoch++;clearTimeout(autoBulletinSaveTimer);pendingBulletinSave=null;bulletinDirty=false;autoBulletin=null;clearWebReader();globalThis.clearTimeout?.(noteState.noteTimer);closeAttachmentPreview();closeCollectionMenu();closeMacFilePicker();resetResearch();session.expired=true;accountController.resetAccount();invitationsController.resetInvitations();canvasImportSyncMemory();const banner=$('#sessionNotice');if(banner)banner.hidden=false;const label=$('#accountLabel');if(label)label.textContent='登录已失效';}
 async function checkSession(){const d=await api('/api/session',{},true);if(!d.user?.id)throw Error('无法确认登录状态');if(session.user&&session.user.id!==d.user.id){expireSession();throw Error('登录账号已变化，请重新打开页面后继续')}session.user=d.user;session.expired=false;const banner=$('#sessionNotice');if(banner)banner.hidden=true;for(const [id,value] of [['accountName',d.user.displayName],['accountLabel',d.user.displayName],['accountEmail',d.user.email],['settingsAccountName',d.user.displayName],['settingsAccountEmail',d.user.email],['accountMethod',d.user.method==='password'?'邮箱和密码':'ChatGPT'],['accountRole',d.user.role==='owner'?'所有者':'成员']]){const node=$('#'+id);if(node)node.textContent=value||'—'}for(const id of ['openInvitations','ownerInvitationRow']){const node=$('#'+id);if(node)node.hidden=d.user.role!=='owner'}clearPendingInvite();return d.user}
 function sessionRequestCurrent(epoch,owner){return epoch===session.epoch&&(!owner||owner===session.user?.id)}
 const {api}=createApiClient(apiHost);
@@ -2959,104 +2995,28 @@ function clearPendingInvite(){try{sessionStorage.removeItem('zhiyu-pending-invit
 const signOut=$('#signOut');if(signOut)signOut.addEventListener('click',async e=>{e.preventDefault();if(workspace.busy){notify('请等待当前操作结束后再退出',true);return}if((document.querySelector('dialog[open]')||canvasHasUnsavedDrafts())&&!confirm('退出后未保存的内容会丢失。确定退出？'))return;closeAttachmentPreview();lock(true);try{await api('/api/auth/sign-out',{method:'POST',body:JSON.stringify({})},true);canvasDrafts.clear();canvasEdgeDrafts.clear();clearPendingInvite();clearWebReader();window.top.location.href=signOut.href}catch(error){notify(error.message||'退出未完成，请重试',true)}finally{lock(false)}});
 
 let invitationBusy=false,invitationRequest=0;
-function invitationMessage(text,error=false){const node=$('#invitationMessage');if(node)node.hidden=true;if(text)notify(text,error)}
-function invitationLock(value){invitationBusy=value;const dialog=$('#invitations');dialog?.setAttribute('aria-busy',String(value));document.querySelectorAll('#invitations button,#invitations input').forEach(node=>{node.disabled=value});if($('#createInvitation'))$('#createInvitation').textContent=value?'请稍候…':'创建邀请链接'}
-function hideInvitationLink(){const field=$('#invitationUrl');if(field)field.value='';if($('#invitationResult'))$('#invitationResult').hidden=true}
-function invitationStatus(invitation){if(invitation.revokedAt||invitation.status==='revoked')return'已撤销';if(invitation.usedAt||invitation.redeemedAt||invitation.status==='used'||invitation.status==='redeemed')return'已使用';const expires=new Date(invitation.expiresAt).getTime();if(invitation.status==='expired'||(Number.isFinite(expires)&&expires<=Date.now()))return'已过期';return'待接受'}
-function renderInvitations(invitations){const list=$('#invitationList');list.replaceChildren();if(!invitations.length){list.append(el('p','invitation-list-empty','暂无邀请'));return}invitations.forEach(invitation=>{const row=el('div','invitation-record'),info=el('div','invitation-record-info'),status=invitationStatus(invitation);append(info,el('div','invitation-record-email',invitation.email),el('p','hint',status+' · '+formatAITime(invitation.expiresAt)+' 到期'));row.append(info);if(status==='待接受')row.append(btn('撤销',()=>revokeInvitation(invitation),'outline'));list.append(row)})}
-async function loadInvitations(){if(invitationBusy||session.user?.role!=='owner')return;const request=++invitationRequest;invitationLock(true);try{const data=await api('/api/invitations');if(request!==invitationRequest)return;if(!Array.isArray(data.invitations))throw Error('无法读取邀请记录，请重试');renderInvitations(data.invitations)}catch(error){if(request===invitationRequest)invitationMessage(error.message,true)}finally{if(request===invitationRequest)invitationLock(false)}}
-function openInvitations(){if(workspace.busy||session.user?.role!=='owner')return;$('#accountMenu').hidden=true;$('#accountButton').setAttribute('aria-expanded','false');$('#settings').close();invitationMessage('');hideInvitationLink();$('#invitationForm').reset();$('#invitations').showModal();loadInvitations()}
-async function createInvitation(event){event.preventDefault();if(workspace.busy||invitationBusy||session.user?.role!=='owner')return;if(!$('#invitationForm').reportValidity())return;const email=$('#invitationEmail').value.trim();if(!$('#invitationConfirm').checked)return;invitationMessage('');hideInvitationLink();invitationLock(true);let created=false;try{const data=await api('/api/invitations',{method:'POST',body:JSON.stringify({email,confirmed:true})});const url=new URL(data.url,location.origin);if(url.origin!==location.origin||url.protocol!==location.protocol||!new URLSearchParams(url.hash.slice(1)).get('invite'))throw Error('邀请链接格式异常，请刷新记录。');$('#invitationUrl').value=url.href;$('#invitationExpiry').textContent='有效期至 '+formatAITime(data.expiresAt);$('#invitationResult').hidden=false;$('#invitationConfirm').checked=false;invitationMessage('邀请链接已创建');created=true}catch(error){invitationMessage(error.message,true)}finally{invitationLock(false)}if(created)await loadInvitations()}
-async function revokeInvitation(invitation){if(workspace.busy||invitationBusy||session.user?.role!=='owner')return;if(!confirm('撤销发送给 '+invitation.email+' 的邀请？该链接将无法再使用。'))return;invitationMessage('');invitationLock(true);let revoked=false;try{await api('/api/invitations/revoke',{method:'POST',body:JSON.stringify({id:invitation.id})});hideInvitationLink();invitationMessage('邀请已撤销');revoked=true}catch(error){invitationMessage(error.message,true)}finally{invitationLock(false)}if(revoked)await loadInvitations()}
-function initInvitations(){if(!$('#invitationForm'))return;$('#openInvitations').onclick=$('#settingsInvitations').onclick=openInvitations;$('#invitationForm').onsubmit=createInvitation;$('#refreshInvitations').onclick=()=>{invitationMessage('');loadInvitations()};$('#closeInvitations').onclick=()=>{if(!invitationBusy)$('#invitations').close()};$('#invitations').addEventListener('cancel',event=>{if(invitationBusy)event.preventDefault()});$('#invitations').addEventListener('close',()=>{hideInvitationLink();$('#invitationForm').reset();invitationMessage('')});$('#dismissInvitation').onclick=hideInvitationLink;$('#invitationEmail').oninput=()=>{$('#invitationConfirm').checked=false};$('#copyInvitation').onclick=async()=>{const input=$('#invitationUrl');if(!input.value)return;try{await navigator.clipboard.writeText(input.value);invitationMessage('邀请链接已复制')}catch{input.focus();input.select();invitationMessage('请复制已选中的邀请链接')}}}
+function invitationMessage(...args){return invitationsController.invitationMessage(...args)}
+function invitationLock(...args){return invitationsController.invitationLock(...args)}
+function hideInvitationLink(...args){return invitationsController.hideInvitationLink(...args)}
+function invitationStatus(...args){return invitationsController.invitationStatus(...args)}
+function renderInvitations(...args){return invitationsController.renderInvitations(...args)}
+function loadInvitations(...args){return invitationsController.loadInvitations(...args)}
+function openInvitations(...args){return invitationsController.openInvitations(...args)}
+function createInvitation(...args){return invitationsController.createInvitation(...args)}
+function revokeInvitation(...args){return invitationsController.revokeInvitation(...args)}
+function initInvitations(...args){return invitationsController.initInvitations(...args)}
 initInvitations();
 let accountLoginMethods=null,accountMethodsLoading=false,accountMethodsRequest=0,accountLinkDraft=null,accountLinkBusy=false;
-function accountMethodsMessage(message,error=false){const node=$('#loginMethodsMessage');if(node)node.hidden=true;if(message)notify(message,error)}
-function clearAccountLinkPasswords(){for(const id of ['accountLinkPassword','accountLinkRepeat']){const node=$('#'+id);if(node)node.value=''}if($('#accountLinkConfirm'))$('#accountLinkConfirm').checked=false}
-function clearAccountLinkDraft(){clearAccountLinkPasswords();accountLinkDraft=null;for(const id of ['accountLinkEmail','accountLinkCandidateEmail']){const node=$('#'+id);if(node){node.value='';node.textContent=''}}if($('#accountLinkError'))$('#accountLinkError').hidden=true}
-function renderAccountLoginMethods(){
- const area=$('#loginMethodsContent');if(!area)return;area.replaceChildren();disableControl($('#refreshLoginMethods'),accountMethodsLoading||accountLinkBusy);
- if(accountMethodsLoading){area.append(el('p','hint','正在读取登录方式…'));return}
- if(!accountLoginMethods)return;
- const linked=new Set(accountLoginMethods.methods.map(method=>method.provider));
- for(const provider of ['chatgpt','password']){
-  const method=accountLoginMethods.methods.find(item=>item.provider===provider),row=el('div','account-login-method'),info=el('div');
-  append(info,el('span','',provider==='password'?'邮箱和密码':'ChatGPT'));if(method?.email)info.append(el('p','hint',method.email));
-  append(row,info,el('span','pill',method?'已关联':'未关联'));area.append(row);
- }
- const actions=el('div','account-login-actions');
- if(accountLoginMethods.currentMethod==='chatgpt'&&!linked.has('password'))actions.append(btn('添加邮箱和密码',()=>openAccountLink('password'),'outline'));
- if(accountLoginMethods.currentMethod==='password'&&!linked.has('chatgpt')){
-  if(accountLoginMethods.chatgptCandidate)actions.append(btn('关联 ChatGPT',()=>openAccountLink('chatgpt'),'outline'));
-  else{const signIn=el('a','outline','关联 ChatGPT');signIn.id='linkChatgptSignIn';signIn.href=accountLoginMethods.chatgptSignInPath;signIn.target='_top';signIn.onclick=event=>{if(workspace.busy||accountLinkBusy||session.expired)event.preventDefault()};actions.append(signIn)}
- }
- if(actions.children.length)area.append(actions);
-}
-async function loadAccountLoginMethods(){
- if(!$('#loginMethodsContent')||!session.user||session.expired||accountLinkBusy)return false;
- const request=++accountMethodsRequest;accountMethodsLoading=true;accountLoginMethods=null;accountMethodsMessage('');renderAccountLoginMethods();
- try{
-  const data=await api('/api/account/login-methods',{cache:'no-store'});
-  if(request!==accountMethodsRequest)return false;
-  if(!Array.isArray(data.methods)||!data.methods.every(method=>['chatgpt','password'].includes(method.provider)&&typeof method.email==='string')||!['chatgpt','password'].includes(data.currentMethod)||typeof data.email!=='string'||!data.email||typeof data.passwordAccountExists!=='boolean'||data.chatgptSignInPath!=='/signin-with-chatgpt?return_to=%2F%23link-chatgpt'||(data.chatgptCandidate!==null&&(!data.chatgptCandidate||typeof data.chatgptCandidate.subject!=='string'||!data.chatgptCandidate.subject||typeof data.chatgptCandidate.email!=='string'||!data.chatgptCandidate.email)))throw Error('登录方式响应不完整，请刷新后重试');
-  accountLoginMethods=data;return true;
- }catch(error){if(request===accountMethodsRequest)accountMethodsMessage(error.message,true);return false}
- finally{if(request===accountMethodsRequest){accountMethodsLoading=false;renderAccountLoginMethods()}}
-}
-function openAccountLink(provider){
- if(!['password','chatgpt'].includes(provider)||workspace.busy||accountLinkBusy||accountMethodsLoading||session.expired||!accountLoginMethods||!session.user||accountLoginMethods.methods.some(method=>method.provider===provider))return;
- const data=accountLoginMethods;if(provider==='password'&&data.currentMethod!=='chatgpt'||provider==='chatgpt'&&(data.currentMethod!=='password'||!data.chatgptCandidate))return;
- clearAccountLinkDraft();accountLinkDraft={provider,memberId:session.user.id,email:data.email,passwordAccountExists:data.passwordAccountExists,chatgptCandidate:provider==='chatgpt'?{...data.chatgptCandidate}:null};
- const passwordLink=provider==='password',newPassword=passwordLink&&!data.passwordAccountExists;
- $('#accountLinkTitle').textContent=passwordLink?'添加邮箱和密码':'关联 ChatGPT';
- $('#accountLinkEmail').value=data.email;
- $('#accountLinkIntro').textContent=passwordLink?(newPassword?'为当前账户设置密码，以后可使用此邮箱和密码登录。':'此邮箱已有密码账户。请输入该账户的现有密码。'):'请核对待关联的 ChatGPT 账户，并输入当前邮箱账户的密码验证身份。';
- $('#accountLinkPasswordLabel').textContent=newPassword?'设置密码':passwordLink?'现有密码':'当前邮箱账户的密码';
- $('#accountLinkPasswordHint').textContent=newPassword?'使用 12–128 个字符。':'密码只用于此次身份验证。';
- $('#accountLinkPassword').minLength=newPassword?12:1;$('#accountLinkPassword').autocomplete=newPassword?'new-password':'current-password';
- $('#accountLinkRepeatField').hidden=!passwordLink;$('#accountLinkRepeat').required=passwordLink;$('#accountLinkRepeat').minLength=newPassword?12:1;$('#accountLinkRepeat').autocomplete=newPassword?'new-password':'current-password';
- $('#accountLinkCandidate').hidden=passwordLink;$('#accountLinkCandidateEmail').textContent=passwordLink?'':data.chatgptCandidate.email;
- $('#accountLinkConfirmText').textContent=passwordLink?'我确认启用此邮箱和密码登录':'我确认将上方 ChatGPT 账户关联到当前账户';
- $('#submitAccountLink').textContent=passwordLink?'确认启用':'确认关联';$('#accountLink').showModal();$('#accountLinkPassword').focus();
-}
-function accountLinkLock(value){accountLinkBusy=value;lock(value);$('#accountLink')?.setAttribute('aria-busy',String(value));document.querySelectorAll('#accountLink input,#accountLink button').forEach(node=>node.disabled=value);disableControl($('#refreshLoginMethods'),value||accountMethodsLoading)}
-async function submitAccountLink(event){
- event.preventDefault();if(workspace.busy||accountLinkBusy)return;
- const draft=accountLinkDraft;if(!draft){clearAccountLinkPasswords();return}
- const errorNode=$('#accountLinkError');errorNode.hidden=true;let submitted=false,saved=false;
- try{
-  if(session.expired||!session.user||session.user.id!==draft.memberId)throw Error('当前账户已变化，请重新登录后再关联');
-  const password=$('#accountLinkPassword').value,repeat=$('#accountLinkRepeat').value;
-  if(!password||password.length>128||(draft.provider==='password'&&!draft.passwordAccountExists&&password.length<12))throw Error(draft.provider==='password'&&!draft.passwordAccountExists?'密码需为 12–128 个字符':'请输入有效的现有密码');
-  if(draft.provider==='password'&&password!==repeat)throw Error('两次输入的密码不一致，请重新填写');
-  if(!$('#accountLinkConfirm').checked)throw Error('请先确认关联后的登录方式和资料库');
-  const payload={password,confirmed:true,...(draft.provider==='chatgpt'?{expectedChatgptId:draft.chatgptCandidate.subject}:{})};
-  clearAccountLinkPasswords();accountLinkLock(true);submitted=true;
-  await api('/api/account/link-'+draft.provider,{method:'POST',body:JSON.stringify(payload)});saved=true;
-  await checkSession();
-  $('#accountLink').close();clearAccountLinkDraft();
- }catch(error){const prefix=saved?'关联已提交，请刷新确认。':'';notify(prefix+(prefix?' ':'')+error.message,true)}
- finally{clearAccountLinkPasswords();if(submitted)accountLinkLock(false)}
- if(saved&&!session.expired&&!accountLinkDraft){const verified=await loadAccountLoginMethods();if(verified&&accountLoginMethods.methods.some(method=>method.provider===draft.provider))accountMethodsMessage('登录方式已关联，可访问当前同一份资料库');else accountMethodsMessage('关联已提交，请刷新查看。',true)}
-}
-async function handleAccountLinkReturn(){
- if(typeof location==='undefined'||location.hash!=='#link-chatgpt'||!session.user||session.expired||!window.openSettingsPanel)return;
- window.openSettingsPanel('account');try{history.replaceState(null,'',location.pathname+location.search)}catch{}
- if(await loadAccountLoginMethods()){if(accountLoginMethods.currentMethod==='password'&&accountLoginMethods.chatgptCandidate&&!accountLoginMethods.methods.some(method=>method.provider==='chatgpt'))openAccountLink('chatgpt');else if(accountLoginMethods.methods.some(method=>method.provider==='chatgpt'))accountMethodsMessage('ChatGPT 登录方式已关联')}
-}
-function initAccountLinking(){
- if(!$('#accountLinkForm'))return;
- $('#accountLinkForm').onsubmit=submitAccountLink;
- $('#closeAccountLink').onclick=$('#cancelAccountLink').onclick=()=>{if(!accountLinkBusy){clearAccountLinkDraft();$('#accountLink').close()}};
- $('#accountLink').addEventListener('cancel',event=>{if(accountLinkBusy)event.preventDefault();else clearAccountLinkDraft()});
- $('#accountLink').addEventListener('close',clearAccountLinkDraft);
- $('#accountLinkPassword').oninput=$('#accountLinkRepeat').oninput=()=>{$('#accountLinkConfirm').checked=false};
- $('#refreshLoginMethods').onclick=()=>{if(!workspace.busy)loadAccountLoginMethods()};
- document.querySelector('[data-setting="account"]')?.addEventListener('click',()=>loadAccountLoginMethods());
- $('#openSettings')?.addEventListener('click',()=>loadAccountLoginMethods());
- document.addEventListener('DOMContentLoaded',()=>{if(!workspace.busy&&!accountLinkBusy)return handleAccountLinkReturn()});
- window.addEventListener?.('hashchange',()=>{if(!workspace.busy&&!accountLinkBusy)handleAccountLinkReturn()});
-}
+function accountMethodsMessage(...args){return accountController.accountMethodsMessage(...args)}
+function clearAccountLinkPasswords(...args){return accountController.clearAccountLinkPasswords(...args)}
+function clearAccountLinkDraft(...args){return accountController.clearAccountLinkDraft(...args)}
+function renderAccountLoginMethods(...args){return accountController.renderAccountLoginMethods(...args)}
+function loadAccountLoginMethods(...args){return accountController.loadAccountLoginMethods(...args)}
+function openAccountLink(...args){return accountController.openAccountLink(...args)}
+function accountLinkLock(...args){return accountController.accountLinkLock(...args)}
+function submitAccountLink(...args){return accountController.submitAccountLink(...args)}
+function handleAccountLinkReturn(...args){return accountController.handleAccountLinkReturn(...args)}
+function initAccountLinking(...args){return accountController.initAccountLinking(...args)}
 initAccountLinking();
 
 let discoveryData=null,discoverySelection=new Set(),discoveryQuery='',discoverySource='',discoveryType='',discoveryJournal='',discoveryFrom='',discoveryUntil='',discoveryLoad=0;

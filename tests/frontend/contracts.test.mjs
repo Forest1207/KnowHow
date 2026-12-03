@@ -5,7 +5,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {Window} from 'happy-dom';
 const temp=await mkdtemp(new URL('../../.frontend-test-',import.meta.url).pathname);
-await build({entryPoints:['ui/core/store.ts','ui/core/feature-loader.ts','ui/components/ModeNavigation.tsx','ui/components/PromptDialog.tsx'],outdir:temp,bundle:true,splitting:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
+await build({entryPoints:['ui/core/store.ts','ui/core/feature-loader.ts','ui/components/ModeNavigation.tsx','ui/components/PromptDialog.tsx','ui/features/settings/AccountPanels.tsx'],outdir:temp,bundle:true,splitting:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
 const store=await import(pathToFileURL(temp+'/core/store.js'));
 const {createFeatureLoader}=await import(pathToFileURL(temp+'/core/feature-loader.js'));
 const window=new Window({url:'https://knowhow.test'});
@@ -34,5 +34,17 @@ await test('prompt cancels when account changes',async()=>{
 });
 await test('API discards responses from previous account and preserves conflict metadata',async()=>{
  const {createApiClient}=await import('../../ui/core/api.js');globalThis.File=window.File;const session={user:{id:'a'},epoch:1,expired:false};const host={session,sessionRequestCurrent:(epoch,owner)=>epoch===session.epoch&&owner===session.user.id,expireSession:()=>{session.expired=true}};const {api}=createApiClient(host);const wait=deferred();globalThis.fetch=()=>wait.promise;const pending=api('/api/research/conversations');session.epoch++;wait.resolve(new Response('{}'));await assert.rejects(pending,/登录/);globalThis.fetch=async()=>new Response(JSON.stringify({code:'revision_conflict'}),{status:409});await assert.rejects(api('/api/state'),error=>error.status===409&&error.code==='revision_conflict');globalThis.fetch=async()=>new Response('{}',{status:401});await assert.rejects(api('/api/session'));assert.equal(session.expired,true);
+});
+await test('React account and invitation panels reflect actions and busy state',async()=>{
+ const {mountAccountMethods,mountInvitations}=await import(pathToFileURL(temp+'/features/settings/AccountPanels.js'));
+ const account=document.createElement('div'),invites=document.createElement('div');document.body.append(account,invites);let chosen='';
+ const data={methods:[{provider:'chatgpt',email:'test@example.test'}],currentMethod:'chatgpt',chatgptCandidate:null,chatgptSignInPath:'/signin-with-chatgpt?return_to=%2F%23link-chatgpt'};
+ mountAccountMethods(account,{data,loading:false,busy:false,onLink:provider=>{chosen=provider},canNavigate:()=>true});await tick();assert.equal(account.querySelectorAll('.account-login-method').length,2);account.querySelector('button').click();assert.equal(chosen,'password');
+ const invitation={id:'test-invite',email:'invite@example.test',expiresAt:'2099-01-01'};const props={invitations:[invitation],busy:true,status:()=> '待接受',formatTime:value=>value,onRevoke:()=>{chosen='revoked'}};
+ mountInvitations(invites,props);await tick();assert.equal(invites.querySelector('button').disabled,true);const button=invites.querySelector('button');mountInvitations(invites,{...props,busy:false});await tick();assert.equal(invites.querySelector('button'),button);button.click();assert.equal(chosen,'revoked');account.remove();invites.remove();
+});
+await test('notification timeout and dismissal never hide a newer notification',async()=>{
+ const {createFeedback}=await import('../../ui/components/feedback.js');const notice=document.createElement('div'),error=document.createElement('div');notice.id='notice';error.id='error';document.body.append(notice,error);const scheduled=[];const feedback=createFeedback({document,setTimer:fn=>{scheduled.push(fn);return scheduled.length},clearTimer:()=>{}});
+ feedback.notify('first');feedback.notify('second',true);scheduled[0]();assert.equal(error.hidden,false);assert.ok(error.textContent.includes('second'));error.querySelector('button').click();assert.equal(error.hidden,true);feedback.dispose();notice.remove();error.remove();
 });
 }finally{await window.happyDOM.close();await rm(temp,{recursive:true,force:true})}
