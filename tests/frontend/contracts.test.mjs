@@ -32,6 +32,13 @@ await test('React navigation retains button identity and supports keyboard selec
 await test('prompt cancels when account changes',async()=>{
  const {promptDialog}=await import(pathToFileURL(temp+'/components/PromptDialog.js'));const pending=promptDialog({title:'重命名',value:'研究'});await tick();assert.ok(document.querySelector('dialog'));store.session.epoch++;await tick();assert.equal(await pending,null);await tick();assert.equal(document.querySelector('dialog'),null);
 });
+await test('prompt leaves the modal layer before resolving its result',async()=>{
+ const {promptDialog}=await import(pathToFileURL(temp+'/components/PromptDialog.js'));
+ const pending=promptDialog({title:'继续操作',confirmLabel:'继续'});await tick();
+ const dialog=document.querySelector('dialog.workbench-dialog');assert.equal(dialog.open,true);
+ dialog.querySelector('form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+ assert.equal(await pending,'confirmed');assert.equal(dialog.open,false);await tick();
+});
 await test('API discards responses from previous account and preserves conflict metadata',async()=>{
  const {createApiClient}=await import('../../ui/core/api.js');globalThis.File=window.File;const session={user:{id:'a'},epoch:1,expired:false};const host={session,sessionRequestCurrent:(epoch,owner)=>epoch===session.epoch&&owner===session.user.id,expireSession:()=>{session.expired=true}};const {api}=createApiClient(host);const wait=deferred();globalThis.fetch=()=>wait.promise;const pending=api('/api/research/conversations');session.epoch++;wait.resolve(new Response('{}'));await assert.rejects(pending,/登录/);globalThis.fetch=async()=>new Response(JSON.stringify({code:'revision_conflict'}),{status:409});await assert.rejects(api('/api/state'),error=>error.status===409&&error.code==='revision_conflict');globalThis.fetch=async()=>new Response('{}',{status:401});await assert.rejects(api('/api/session'));assert.equal(session.expired,true);
 });

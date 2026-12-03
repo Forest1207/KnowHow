@@ -11,5 +11,5 @@ function PromptDialog({options,done}:{options:Options;done:(value:string|null)=>
 export function promptDialog(options:Options):Promise<string|null>{
  settle?.(null);
  if(!host){host=document.createElement('div');host.dataset.allowWhileBusy='true';document.body.appendChild(host);root=createRoot(host)}
- return new Promise(resolve=>{const done=(value:string|null)=>{if(settle!==done)return;settle=null;root!.render(null);resolve(value)};settle=done;root!.render(<PromptDialog key={crypto.randomUUID()} options={options} done={done}/>)});
+ return new Promise(resolve=>{const done=(value:string|null)=>{if(settle!==done)return;settle=null;host?.querySelector<HTMLDialogElement>('dialog')?.close();root!.render(null);resolve(value)};settle=done;root!.render(<PromptDialog key={crypto.randomUUID()} options={options} done={done}/>)});
 }

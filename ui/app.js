@@ -1,3 +1,22 @@
+import {createCanvasImportActions} from './features/canvas/import-actions.js';
+const canvasImportActions=createCanvasImportActions({
+get promptDialog(){return promptDialog},
+get canvasImportAttempt(){return canvasImportAttempt},set canvasImportAttempt(value){canvasImportAttempt=value},
+get canvasImportAttemptCurrent(){return canvasImportAttemptCurrent},
+get canvasImportDismiss(){return canvasImportDismiss},
+get canvasImportPaint(){return canvasImportPaint},
+get canvasImportPaintAttempt(){return canvasImportPaintAttempt},
+get canvasImportPlanCurrent(){return canvasImportPlanCurrent},
+get canvasImportPreview(){return canvasImportPreview},
+get canvasImportReady(){return canvasImportReady},
+get canvasImportSubmit(){return canvasImportSubmit},
+get canvasImportSupported(){return canvasImportSupported},
+get canvasImportVisible(){return canvasImportVisible},
+get canvasOpen(){return canvasOpen},
+get canvasParent(){return canvasParent},set canvasParent(value){canvasParent=value},
+get canvasRuntime(){return canvasRuntime},set canvasRuntime(value){canvasRuntime=value},
+get notify(){return notify},
+});
 import {createSignOutController} from './features/settings/sign-out.js';
 import {createLibraryFileActions} from './features/library/file-actions.js';
 const libraryFileActions=createLibraryFileActions({
@@ -2364,25 +2383,10 @@ async function canvasImportRecover(modal,attempt){
  }catch(error){if(current()){attempt.status='uncertain';attempt.error=error.message||'核实失败，请稍后再次读取。'}}
  finally{if(canvasImportAttemptCurrent(attempt)&&attempt.checkToken===token){attempt.checkToken=null;if(attempt.status==='checking')attempt.status='uncertain';canvasImportPaintAttempt(attempt)}}
 }
-function canvasImportReconsider(modal,attempt){
- if(!canvasImportAttemptCurrent(attempt)||attempt.status!=='retry')return;
- if(!canvasImportPlanCurrent(modal,attempt.plan,attempt.base)){attempt.status='uncertain';attempt.error='资料或草稿已变化，请先再次只读核实。';canvasImportPaintAttempt(attempt);return}
- if(!confirm('以原 ID 和原计划再次提交？若期间资料变化，保存会被拒绝。'))return;
- if(!canvasImportAttemptCurrent(attempt)||attempt.status!=='retry'||!canvasImportPlanCurrent(modal,attempt.plan,attempt.base))return;
- void canvasImportSubmit(modal,attempt)
-}
-function canvasImportReview(modal,attempt,repreview){
- if(!canvasImportVisible(modal)||!canvasImportAttemptCurrent(attempt)||!canvasImportReady(modal)||(repreview?!canvasImportSupported()||attempt.status!=='advanced':attempt.status!=='review'&&!(attempt.status==='uncertain'&&attempt.checked)))return;
- if(!confirm(repreview?'此前保存仍无法确认。确认已核查画布，并重新预览？新计划可能造成重复。':'确认已人工核查并结束此批核实？此前保存仍无法确认，刷新后也没有防重复记录。'))return;
- if(!canvasImportVisible(modal)||!canvasImportAttemptCurrent(attempt)||!canvasImportReady(modal))return;
- const source=attempt.source;canvasImportAttempt=null;modal.source=null;modal.sourceToken=null;modal.preview=null;modal.base=null;modal.status='choose';modal.error='';
- if(repreview&&source&&canvasParent===attempt.parentId){modal.source=source;modal.sourceToken=source.token;canvasImportPreview(modal,source)}else canvasImportPaint(modal)
-}
-function canvasImportReset(modal,attempt){if(!canvasImportVisible(modal)||!canvasImportAttemptCurrent(attempt)||attempt.status!=='present'||!canvasImportReady(modal)||!canvasImportSupported())return;canvasImportAttempt=null;modal.status='choose';modal.error='';canvasImportPaint(modal);modal.input.focus()}
-function canvasImportLocate(modal,attempt){
- if(!canvasImportVisible(modal)||!canvasImportAttemptCurrent(attempt)||attempt.status!=='present'||!canvasImportReady(modal))return;
- const ids=attempt.ids,parentId=attempt.parentId;canvasImportDismiss();if(canvasParent!==parentId)canvasOpen(parentId);if(!canvasRuntime?.locateImported?.(ids))notify('导入内容当前不可定位，请在目标画布查看',true)
-}
+function canvasImportReconsider(...args){return canvasImportActions.canvasImportReconsider(...args)}
+function canvasImportReview(...args){return canvasImportActions.canvasImportReview(...args)}
+function canvasImportReset(...args){return canvasImportActions.canvasImportReset(...args)}
+function canvasImportLocate(...args){return canvasImportActions.canvasImportLocate(...args)}
 
 // Standalone Markdown remains in state.notes. Canvas records contain only its ID.
 const canvasNoteLinkAttempts=new Map();
