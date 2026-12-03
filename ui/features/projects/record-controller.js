@@ -32,7 +32,7 @@ function projectRecordEditor(t,q,kind,existing=null,ai=null){
   }
   if(kind==='evidence'){
    const area=runtime.el('fieldset','wide project-stance-fields');area.append(runtime.el('legend','','针对结论的立场'));const selects=[];
-   for(const claim of claims){const label=runtime.el('label','',claim.text),select=runtime.el('select');select.name='stance:'+claim.id;for(const value of ['不关联',...runtime.projectModel.STANCES])select.add(new Option(value,value));select.value=existing?.links?.find(l=>l.claimId===claim.id)?.stance||'不关联';label.append(select);area.append(label);selects.push([claim.id,select])}
+   for(const claim of claims){const select=runtime.projectSelectField('stance:'+claim.id,claim.text,['不关联',...runtime.projectModel.STANCES].map(value=>[value,value]),existing?.links?.find(link=>link.claimId===claim.id)?.stance||'不关联',area);selects.push([claim.id,select])}
    if(!claims.length)area.append(runtime.el('p','hint','尚无结论，证据将保留在“待分类”。建立结论后可编辑关联。'));runtime.$('#fields').append(area);readLinks=()=>selects.filter(([,s])=>s.value!=='不关联').map(([claimId,s])=>({claimId,stance:s.value}));
   }
  });
@@ -47,7 +47,7 @@ function saveProjectAnswer(turn,citations){
   projectRecordEditor(t,q,kind,null,{turn,citations,conversationId});
  });
  projectSelect=runtime.projectSelectField('project','研究项目',projects.map(t=>[t.id,t.title]),binding?.id||projects[0].id);questionSelect=runtime.projectSelectField('question','研究问题',[],'');
- const refresh=()=>{questionSelect.replaceChildren();for(const q of runtime.projectData(runtime.currentProject(projectSelect.value)).questions)questionSelect.add(new Option(q.text,q.id));if(projectSelect.value===binding?.id&&binding.questionId)questionSelect.value=binding.questionId};projectSelect.onchange=refresh;refresh();
+ const refresh=()=>{const questions=runtime.projectData(runtime.currentProject(projectSelect.value)).questions,selected=projectSelect.value===binding?.id&&binding.questionId?binding.questionId:questions[0]?.id||'';runtime.updateSelectOptions(questionSelect,questions.map(question=>[question.id,question.text]),selected)};projectSelect.onchange=refresh;refresh();
  const kind=runtime.projectSelectField('kind','保存为',[...Object.entries(runtime.projectKinds).slice(0,3),['report','研究成果'],['outline','综述提纲']],'claim');if(!citations.length)kind.querySelector('option[value=evidence]').disabled=true;runtime.$('#saveEditor').textContent='继续核对内容与来源';
 }
 function projectOutputEditor(t,kind,existing=null){

@@ -5,9 +5,13 @@ function EditorField({label,name,value,type,onReady}){
  const ref=useRef(null);useLayoutEffect(()=>{onReady(ref.current)},[onReady]);
  return <>{label}{type==='textarea'?<textarea ref={ref} name={name} defaultValue={value??''}/>:<input ref={ref} name={name} type={type} defaultValue={value??''}/>}</>;
 }
+function EditorSelect({label,name,options,value,onReady}){
+ const ref=useRef(null);useLayoutEffect(()=>{onReady(ref.current)},[onReady]);
+ return <>{label}<select ref={ref} name={name} defaultValue={String(value??options[0]?.[0]??'')}>{options.map(([key,text],index)=><option key={String(key)+':'+index} value={String(key)}>{text}</option>)}</select></>;
+}
 function EditorError({message}){const ref=useRef(null);useLayoutEffect(()=>{ref.current?.focus()},[]);return <p ref={ref} id="editorError" className="notice-box form-error" role="alert" tabIndex={-1}>{message}</p>}
 export function createEditorFields(host){
- const roots=new Set();let errorRoot=null;
+ const roots=new Set(),selects=new Map();let errorRoot=null;
  function clearError(){if(errorRoot){unmountReact(errorRoot);errorRoot.remove();errorRoot=null}}
  function field(name,label,value='',type='text',wide=false){
   const wrapper=host.el('label',wide?'wide':'');host.$('#fields').append(wrapper);roots.add(wrapper);let input;
@@ -15,10 +19,22 @@ export function createEditorFields(host){
   flushSync(()=>mountReact(wrapper,<EditorField {...{name,label,value,type}} onReady={node=>{input=node}}/>));
   return input;
  }
+ function selectField(name,label,options,value,parent=null){
+  const wrapper=host.el('label');(parent||host.$('#fields')).append(wrapper);roots.add(wrapper);let select;
+  const record={wrapper,name,label,options,value};
+  flushSync(()=>mountReact(wrapper,<EditorSelect {...record} onReady={node=>{select=node}}/>));
+  select.value=String(value??options[0]?.[0]??'');selects.set(select,record);return select;
+ }
+ function updateSelectOptions(select,options,value){
+  const record=selects.get(select);if(!record||!record.wrapper.isConnected)return false;
+  const selected=value===undefined?select.value:String(value);Object.assign(record,{options,value:selected});
+  flushSync(()=>mountReact(record.wrapper,<EditorSelect {...record} onReady={()=>{}}/>));
+  select.value=selected;return true;
+ }
  function showError(message){
   clearError();errorRoot=host.el('div');const form=host.$('#editForm');form.insertBefore(errorRoot,form.querySelector('.modal-actions'));
   flushSync(()=>mountReact(errorRoot,<EditorError message={message}/>));
  }
- function dispose(){clearError();for(const root of roots){unmountReact(root);root.remove()}roots.clear()}
- return {field,clearError,showError,dispose};
+ function dispose(){clearError();for(const root of roots){unmountReact(root);root.remove()}roots.clear();selects.clear()}
+ return {field,selectField,updateSelectOptions,clearError,showError,dispose};
 }

@@ -13,7 +13,7 @@ function projectEditor(titleText,projectId,key,makeOperation,fill){
   saving=true;freeze(true);runtime.lock(true);errorBox.textContent='';
   try{const d=await runtime.api('/api/projects/'+encodeURIComponent(projectId),{method:'PATCH',body:JSON.stringify(payload)});if(!sessionCurrent())return;adopt(d);finish()}
   catch(error){if(current()){if([400,404,410,413].includes(error.status))receipt=null;errorBox.textContent=error.message;reloadButton.hidden=false;retryButton.hidden=!receipt;}else if(sessionCurrent())runtime.notify(error.message,true)}
-  finally{runtime.lock(false);saving=false;if(current()){freeze(false);if(receipt)for(const i of runtime.$('#fields').querySelectorAll('input,textarea,select'))i.disabled=true;stash()}}
+  finally{if(sessionCurrent())runtime.lock(false);saving=false;if(current()){freeze(false);if(receipt)for(const i of runtime.$('#fields').querySelectorAll('input,textarea,select'))i.disabled=true;stash()}}
  }
  async function submit(form){
   if(!current()||saving)return;if(receipt){await send(receipt);return}const operation=makeOperation(form),fingerprint=JSON.stringify(operation);
@@ -31,7 +31,7 @@ function projectEditor(titleText,projectId,key,makeOperation,fill){
    errorBox.textContent='已载入最新项目。请对照下方云端内容核对草稿，再明确保存。';
    let comparison=runtime.$('#projectConflictComparison');if(!comparison){comparison=runtime.el('details','wide');comparison.id='projectConflictComparison';comparison.append(runtime.el('summary','','查看最新云端问题与记录'),runtime.el('pre'));runtime.$('#fields').append(comparison)}comparison.lastChild.textContent=JSON.stringify(live,null,2);
    retryButton.hidden=true;
-  }catch(e){if(current())errorBox.textContent=e.message}finally{runtime.lock(false);saving=false;if(current()){freeze(false);if(receipt)for(const i of runtime.$('#fields').querySelectorAll('input,textarea,select'))i.disabled=true;stash()}}
+  }catch(e){if(current())errorBox.textContent=e.message}finally{if(sessionCurrent())runtime.lock(false);saving=false;if(current()){freeze(false);if(receipt)for(const i of runtime.$('#fields').querySelectorAll('input,textarea,select'))i.disabled=true;stash()}}
  },'outline');reloadButton.hidden=true;
  retryButton=runtime.btn('重试原操作',()=>{if(receipt)void send(receipt)},'outline');retryButton.hidden=true;
  const draftValues=()=>JSON.stringify([...runtime.$('#fields').querySelectorAll('[name]')].map(i=>[i.name,i.value]));

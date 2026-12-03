@@ -370,6 +370,7 @@ get sessionRequestCurrent(){return sessionRequestCurrent},
 });
 import {createProjectRecordController} from './features/projects/record-controller.js';
 const projectRecordController=createProjectRecordController({
+updateSelectOptions:(...args)=>editorShell.updateSelectOptions(...args),
 get $(){return $},
 get btn(){return btn},
 get currentProject(){return currentProject},
@@ -1407,7 +1408,7 @@ let projectPage='',draftProjectChat=null,projectTab='overview',projectModel=null
 const projectStatuses=['未开始','研究中','已有结论','仍有争议'];
 const projectKinds={claim:'结论',evidence:'证据',task:'下一步任务',item:'文献',note:'笔记'};
 const projectLevelLabels={metadata:'仅元数据',abstract:'摘要',fulltext_passages:'全文摘录',webpage:'网页摘录',user_note:'用户笔记',user_excerpt:'用户选取的 PDF 摘录',legacy:'历史来源（范围未记录）'};
-function projectSelectField(name,label,options,value){const input=selectField(name,label,options,value);input.setAttribute('aria-label',label);return input}
+function projectSelectField(name,label,options,value,parent=null){const input=selectField(name,label,options,value,parent);input.setAttribute('aria-label',label);return input}
 function projectDraftId(key){const k='knowhow-project-id:'+session.user.id+':'+key;try{const old=sessionStorage.getItem(k);if(old)return old;const id=uid();sessionStorage.setItem(k,id);return id}catch{return uid()}}
 function projectData(t){return projectModel.projectData(t)}
 function projectTopics(){return workspace.data.topics.filter(t=>t.project||(!t.parentId&&(!t.canvasKind||t.canvasKind==='topic')&&!t.projectRef&&!t.canvasSourceKind&&!t.canvasNoteId&&!t.canvasText&&!isCanvasShape(t)))}
@@ -2376,7 +2377,7 @@ function canvasShapeProperties(ids,{editContent=false,returnToReading=false}={})
 // Never persist this model: edge, topic and topicIndex values are source references.
 // Rebuild after a topic/edge snapshot changes. All writes below are to local objects.
 
-function selectField(name,label,options,value){const l=el('label','',label),s=el('select');s.name=name;options.forEach(([v,t])=>s.add(new Option(t,v)));s.value=String(value??options[0]?.[0]??'');l.append(s);$('#fields').append(l);return s}
+function selectField(...args){return editorShell.selectField(...args)}
 // Generic topic views may also open imported text. Keep their source kind and
 // geometry intact and never normalize untouched textarea values on a metadata save.
 function canvasSourceTopicEditor(topic,returnToReading=false){
