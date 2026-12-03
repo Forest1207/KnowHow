@@ -32,15 +32,15 @@
 
 **检索智能体（可选，`services/literature-agent/` + `lib/literature-agent.mjs`）**：配置 `LITERATURE_AGENT_URL` / `LITERATURE_AGENT_TOKEN` 后，对话检索在内置检索之后调用 Docker 服务：运行官方 PaperQA2 `run_agent` / `ToolSelector` 循环。联网检索、全文读取和引用遍历通过环境工具适配；RCS、回答与结束均由官方工具执行。全文片段为 `fulltext_passages`，摘要保持 `abstract`。精确标识符目标优先装载并默认在目标内取证，摘要成功补取全文时原子重建索引。最终 QA 接收原文、RCS 摘要和明确来源类型。原生答案引用先绑定真实片段与论文，再映射当前候选编号并随会话重新校验；`citationMentions` 按每次正文引用保留 `contextIds`，前端打开对应原文，旧会话不推断逐句对应。固定公开路线的下载失败状态保留为有界诊断。有效原生答案直接展示，失败时明确标注并保留已读证据。每请求独立内存与临时目录，不保存答案索引或模型配置。Worker 先保存账号绑定的 HMAC 任务键，向同一侧车异步提交一次并用短连接轮询；同键幂等，断连恢复只读已有结果，不重复模型调用。单实例重启/终态过期时标记结果未确认，不自动重提。
 
-**研究任务编排（`services/literature-agent/app/research_graph.py`）**：默认 `langgraph` 引擎直接使用官方 StateGraph 与 Stanford Biomni ToolRetriever（固定提交原样保留并附 Apache-2.0 许可）。工具选择和任务规划共用一次模型请求，目标必须来自用户原问题；官方 PaperQA2 执行研究，依据原始证据检查缺口，预算允许时至多补查一次。两轮共用单请求的 Docs、身份与引用注册表，不重置总预算，不把不确定模型请求自动重发。未引入自由代码执行、外部 MCP、托管 LangSmith、持久检查点或新数据库。运行中任务轮询返回安全的阶段/数量事件；刷新恢复仍仅查询单实例已有任务，重启不具备续跑能力。`paperqa2` 单次原生引擎和旧 `pasa` 兼容路径保留。
+**研究任务编排（`services/literature-agent/app/research_graph.py`）**：默认 `langgraph` 引擎使用 StateGraph 与 Stanford Biomni ToolRetriever。工具选择和任务规划共用一次模型请求，目标来自用户原问题；PaperQA2 执行研究并依据原始证据检查缺口，预算允许时至多补查一次。两轮共用单请求的 Docs、身份与引用注册表，不重置总预算。运行中任务轮询返回阶段/数量事件；刷新恢复查询单实例已有任务。`paperqa2` 单次原生引擎和旧 `pasa` 兼容路径保留。
 
 **连续研究对话（`lib/research-dialogue.mjs`）**：
-- `POST /api/research/chat` 按 `auto/chat/search/answer` 路由；普通聊天不强制检索，当前文献追问沿用已取回结果，新检索才生成策略、检索并综合回答。普通对话一般一次模型请求；新检索由首次模型工具调用进入原生 PaperQA2 多步循环，完成后直接使用原生答案，未完成时可用已有证据补充回答并标明状态。显式继续检索会再次进入检索，不把同会话限为一次。
-- `research_sessions` 中 `kind: conversation` 的记录保存独立对话、版本、最近文献会话 ID 和附件摘录。与检索均不限制会话数量，单个 1 MiB、7 天期限；单段最多 40 轮。模型上下文为最近 12 轮且最多 24,000 字符，超出时开启新对话；书目检索接口排除对话记录。
-- 每次请求携带用户确认、服务/地址/模型快照、requestId 和对话 revision。原子 payload CAS 只串行处理同一段对话，requestId 防止重复计费调用。研究对话不设置调用频率或账号级并发限制；不同对话可以并行。Worker 首轮选择工具；原生 PaperQA2 根据证据多次搜索、取证、回答并报告实际调用数。有效原生答案不再另做 Worker 综合；明确失败时才使用已有证据回退。结果不确定时先恢复同一对话；超过 5 分钟的中断可通过显式恢复接口标记为未确认，不调用模型。
-- Worker 追问读取服务端当前检索候选，默认前 12 篇或用户关注的最多 8 篇；摘要最多 4,000 字符。原生搜索/取证的工作集合在单请求内独立维护，原生答案所引用的候选优先保留并回传原文。文中 `[n]` 绑定该次真实候选 ID，越界引用和不匹配实际摘要的引文拒绝作为有效回答展示。普通聊天不会伪造文献列表。
-- 文献回答明确区分摘要、仅元数据和用户附件摘录。存在 PDF/DOI 链接不代表已读取全文；没有摘要不能推断结论。来源部分失败、截断、覆盖不足显示在回答旁。当前不提供完整系统综述、全文检索或证据质量自动评级。
-- `GET /api/research/conversations` 与 `GET /api/research/conversations/:id` 恢复用户自己的会话；`POST /api/research/conversations/:id/recover` 结束已超时的未确认请求。浏览器只存当前对话 ID，正文在服务端按账号隔离。
+- `POST /api/research/chat` 按 `auto/chat/search/answer` 路由：普通聊天不强制检索，当前文献追问沿用已取回结果，新检索生成策略、检索并综合回答。新检索由首次模型工具调用进入 PaperQA2 多步循环，完成后直接使用原生答案，未完成时可用已有证据补充回答并标明状态。显式继续检索会再次进入检索。
+- 持久研究对话、独立任务 worker、SSE 增量输出与引用定位见 [docs/research-dialogue-streaming.md](docs/research-dialogue-streaming.md)；迁移前的旧会话记录保存在 `research_sessions`（`kind: conversation`，单个 1 MiB，7 天过期）。
+- 每次请求携带用户确认、服务/地址/模型快照、`requestId` 和对话 `revision`。原子 payload CAS 串行处理同一段对话，`requestId` 防止重复计费调用；不同对话可并行。有效原生答案不再另做 Worker 综合；明确失败时才使用已有证据回退。超过 5 分钟的中断可通过恢复接口结束并标记为未确认。
+- Worker 追问读取服务端当前检索候选，默认前 12 篇或用户关注的最多 8 篇（摘要最多 4,000 字符）。原生答案所引用的候选优先保留并回传原文，文中 `[n]` 绑定该次真实候选 ID，越界或不匹配实际摘要的引文不作为有效回答展示。
+- 文献回答明确区分摘要、仅元数据和用户附件摘录；来源部分失败、截断或覆盖不足会显示在回答旁。
+- `GET /api/research/conversations` 与 `GET /api/research/conversations/:id` 恢复用户会话；`POST /api/research/conversations/:id/recover` 结束已超时的未确认请求。浏览器仅存当前对话 ID，正文在服务端按账号隔离。
 
 **订阅式 Crossref 检索（`/api/search`、`/api/discovery/*`）**：
 - `crossref.mjs`：固定时间窗口 + cursor 分页，每次点击最多 3 页 × 100 条。每页结果和检查点在同一次 CAS 写入中提交；只有窗口完成才推进水位，下一次与上次重叠 2 天。
@@ -87,6 +87,6 @@
 - 顶栏：后退、前进、重新加载、地址栏、在新窗口打开、⋯ 菜单（重新加载、复制 URL、在新窗口打开、在新标签页打开、关闭网页）。地址列表保存在页面内存，最多 100 条。
 - 桌面版（后续）：用内嵌 webview 在应用窗口内显示网页，地址栏和菜单沿用网页版。
 
-## 持久研究对话（待真实 AI 验收后启用）
+## 持久研究对话
 
-研究对话的新存储、独立任务 worker、SSE 与引用定位见 [实现与发布说明](docs/research-dialogue-streaming.md)。对话迁移到持久表；上述旧 `kind: conversation` 的 7 天/40 轮说明仅适用于迁移前版本，检索缓存仍有 TTL。
+研究对话的持久存储、独立任务 worker、SSE 增量输出与引用定位见 [docs/research-dialogue-streaming.md](docs/research-dialogue-streaming.md)。

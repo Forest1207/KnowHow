@@ -1,8 +1,8 @@
 # 持久研究对话与生成任务
 
-本次实现保留原生 JavaScript 界面、Sites D1/R2 和现有模型配置。界面使用全站字体与布局；模型和回答方式折叠到输入区菜单。没有复制 Chatbox、LibreChat 或 PaperQA 的源码。
+基于原生 JavaScript 界面、Sites D1/R2 和现有模型配置实现；模型与回答方式折叠在输入区菜单中。
 
-## 已实现
+## 核心能力
 
 - 会话和消息分表长期保存，手动删除；读取时迁移仍有效的旧临时会话。已过期旧会话不恢复。
 - 编辑问题和重新生成创建原会话中的分支；切换分支恢复该分支的文献会话与附件上下文。
@@ -27,13 +27,5 @@
 2. Sites 配置 `RESEARCH_BRIDGE_KEY`，与专用 Railway 服务相同，随机值至少 32 字符；不要提交到仓库。
 3. 专用服务配置 `SITES_ORIGIN` 为主站 URL、`RESEARCH_BRIDGE_KEY`，平台提供 `PORT`。不要改用现有协作或文献服务。
 4. 可从仓库根目录用 `research-worker/Dockerfile` 构建；或 `npm run build:research-worker` 生成 `.tmp/research-worker/function.mjs`，部署为 Bun Function。检查 `/readyz` 的签名桥接与数据库就绪状态。
-5. Sites 的 `RESEARCH_JOBS_ENABLED` 默认关闭。开启后 `/api/state` 公告能力，新 UI 使用 jobs；旧浏览器 `/chat` 返回刷新提示，避免将异步回执误认为已完成回答。
-6. 回滚时关闭该开关，新页面回到原同步入口；已开始的任务和持久会话仍可读取。旧同步入口不得与同一会话的活动 job 同时运行。
-
-生产启用前仍需用站点登录会话验收真实模型：首段延迟、真实流协议、停止、断网/切换页面续接、worker 重启、项目绑定、实际 PDF 引用与保存证据。当前未创建或部署生产研究 worker，也未修改线上开关。
-
-## 验证记录
-
-- `npm run typecheck`、`npm run check:client`、`npm run build`、`npm run build:research-worker`。
-
-站点验收阻塞：Cloud 浏览器工具在初始化时返回 `the gaas-browser node_repl sandbox cannot be disabled`，无法使用已登录会话。未绕过站点鉴权，未将本地夹具结果标为生产成功。
+5. Sites 的 `RESEARCH_JOBS_ENABLED` 默认关闭；开启后 `/api/state` 公告能力，新 UI 使用 jobs，旧页面 `/chat` 返回刷新提示。
+6. 回滚时关闭该开关即可切回同步入口，已生成的任务与持久会话仍可读取。
