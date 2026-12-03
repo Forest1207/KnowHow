@@ -67,10 +67,6 @@ body[data-view=bulletin] #content {
   width: min(100% - 64px, 960px);
 }
 
-body[data-view=bulletin] .composer-dock {
-  display: none;
-}
-
 body[data-view=bulletin] main {
   padding-bottom: 64px;
 }

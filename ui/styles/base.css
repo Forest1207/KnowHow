@@ -300,7 +300,7 @@ svg {
 main {
   margin-left: var(--sidebar);
   min-height: 100dvh;
-  padding-bottom: 170px;
+  padding-bottom: 24px;
   transition: margin-left .18s;
 }
 
@@ -560,54 +560,7 @@ header {
   flex-wrap: wrap;
 }
 
-/* Bottom composer */
-
-.composer-dock {
-  position: fixed;
-  bottom: 0;
-  left: var(--sidebar);
-  right: 0;
-  padding: 18px 32px 24px;
-  background: linear-gradient(transparent, var(--bg) 18%);
-  z-index: 6;
-  pointer-events: none;
-}
-
-.sidebar-collapsed .composer-dock {
-  left: 0;
-}
-
-.composer {
-  max-width: 780px;
-  margin: auto;
-  background: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: 28px;
-  padding: 10px 12px;
-  box-shadow: var(--shadow-composer);
-  pointer-events: auto;
-}
-
-.composer input {
-  border: 0;
-  background: transparent;
-  width: 100%;
-  padding: 10px 8px;
-  outline: none;
-  font-size: var(--text-lg);
-}
-
-.composer-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 3px;
-}
-
-.composer-mode {
-  font-size: var(--text-xs);
-  color: var(--muted);
-}
+/* Shared research send button */
 
 .send-button {
   margin-left: auto;

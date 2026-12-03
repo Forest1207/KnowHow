@@ -607,13 +607,7 @@
   align-items: flex-end;
 }
 
-/* The research form already owns search; keep the unrelated library composer out of its way. */
-
-body[data-view=subscriptions] .composer-dock,
-body[data-view=journals] .composer-dock,
-body[data-view=wechat] .composer-dock {
-  display: none;
-}
+/* Research pages own their input area and document spacing. */
 
 body[data-view=subscriptions] main,
 body[data-view=journals] main,

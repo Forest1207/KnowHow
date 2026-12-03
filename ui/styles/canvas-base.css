@@ -8,10 +8,6 @@ body[data-view=map] main {
   padding-bottom: 64px;
 }
 
-body[data-view=map] .composer-dock {
-  display: none;
-}
-
 body[data-view=map] .titleline {
   margin-bottom: 22px;
 }

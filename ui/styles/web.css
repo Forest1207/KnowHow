@@ -10,10 +10,6 @@ body[data-view=web] main {
   padding-bottom: 16px;
 }
 
-body[data-view=web] .composer-dock {
-  display: none;
-}
-
 /* Only the mode rail stays; the browser needs no sidebar panel. */
 body[data-view=web] .sidebar {
   display: none;

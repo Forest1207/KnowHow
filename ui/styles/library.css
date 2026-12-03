@@ -15,10 +15,6 @@ body[data-view=library] #content {
   padding: 0 18px 18px;
 }
 
-body[data-view=library] .composer-dock {
-  display: none;
-}
-
 body[data-view=library] .titleline {
   margin: 0;
   padding: 10px 0 12px;

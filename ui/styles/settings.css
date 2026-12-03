@@ -100,15 +100,6 @@
     margin-top: 20px;
   }
 
-  .composer-dock {
-    left: 0;
-    padding: 15px 12px 16px;
-  }
-
-  .composer {
-    border-radius: 25px;
-  }
-
   .toolbar {
     flex-wrap: wrap;
   }

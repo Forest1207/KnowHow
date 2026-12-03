@@ -14,8 +14,7 @@ body[data-mode=notes] .notes-panel {
 
 body[data-mode=notes] #nav,
 body[data-mode=notes] #quickCreate,
-body[data-mode=notes] .sidebar-scroll,
-body[data-view=notes] .composer-dock {
+body[data-mode=notes] .sidebar-scroll {
   display: none;
 }
 

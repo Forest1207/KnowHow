@@ -2759,8 +2759,6 @@ function openSearch(){globalSearch.open()}
 function modeShortcut(e){if(!e.altKey||e.metaKey||e.ctrlKey||!/^[1-9]$/.test(e.key)||!Object.keys(modes)[Number(e.key)-1]||document.querySelector('dialog[open]'))return false;e.preventDefault();setMode(Object.keys(modes)[Number(e.key)-1]);return true}
 document.addEventListener('keydown',e=>{if(modeShortcut(e))return;if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){e.preventDefault();$('#quickSearch').click()}});
 $('#homeButton').onclick=()=>{route.view='library';route.collection='all';route.query='';route.tag='';route.selected=null;render()};
-$('#composer').onsubmit=e=>{e.preventDefault();if(!$('#composerInput').value.trim())return;notify('AI 对话尚未接入')};
-$('#composerAdd').onclick=()=>newLibraryItem();
 let providerConfig=null,providerDraft=null,providerLoading=false,providerLoadSequence=0,aiConfirmation=null;
 
 const providerPresets={openai:{name:'OpenAI',baseUrl:'https://api.openai.com/v1',model:'gpt-4.1-mini'},deepseek:{name:'DeepSeek',baseUrl:'https://api.deepseek.com/v1',model:'deepseek-chat'},custom:{name:'',baseUrl:'',model:''}};

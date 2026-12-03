@@ -78,14 +78,6 @@ main {
   margin-left: var(--rail);
 }
 
-.composer-dock {
-  left: calc(var(--rail) + var(--sidebar));
-}
-
-.sidebar-collapsed .composer-dock {
-  left: var(--rail);
-}
-
 .sidebar-collapsed .sidebar {
   transform: translateX(calc(-100% - var(--rail)));
 }
@@ -179,11 +171,6 @@ body[data-mode=discover] #nav {
   main,
   .sidebar-collapsed main {
     margin-left: 0;
-  }
-
-  .composer-dock,
-  .sidebar-collapsed .composer-dock {
-    left: 0;
   }
 
   .rail-button[data-label]:hover::after {
