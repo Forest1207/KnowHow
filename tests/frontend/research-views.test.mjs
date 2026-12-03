@@ -6,12 +6,13 @@ import {build} from 'esbuild';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 
-import {createResearchCandidates} from '../../ui/features/research/candidates.js';
+
 const window=new Window();globalThis.window=window;globalThis.document=window.document;globalThis.MutationObserver=window.MutationObserver;
 const temp=await mkdtemp(new URL('../../.frontend-composer-',import.meta.url).pathname);
-await build({entryPoints:['ui/features/research/composer.js','ui/features/research/messages.js'],outdir:temp,bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
+await build({entryPoints:['ui/features/research/composer.js','ui/features/research/messages.js','ui/features/research/candidates.js'],outdir:temp,bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
 const {createResearchComposer}=await import(pathToFileURL(temp+'/composer.js'));
 const {createResearchMessages}=await import(pathToFileURL(temp+'/messages.js'));
+const {createResearchCandidates}=await import(pathToFileURL(temp+'/candidates.js'));
 
 function fixture(){
  document.body.innerHTML='<main id="content"></main>';
@@ -75,5 +76,32 @@ await test('message roots are released after their host is removed',async()=>{
 });
 await test('silent turns render only question and process without answer actions',()=>{
  const f=messageFixture();f.turn.answer.silent=true;f.ports.researchProcessPanel=()=>dom.el('details','research-process-panel','Process');const node=f.mount();assert.equal(node.querySelector('.research-bubble').textContent,'Question');assert.ok(node.querySelector('.research-process-panel'));assert.equal(node.querySelector('.research-reply'),null);assert.equal(node.querySelector('button'),null);
+});
+async function waitCandidate(predicate){for(let i=0;i<100;i++){if(predicate())return;await new Promise(r=>setTimeout(r,10))}assert.ok(predicate(),'Candidate UI did not settle')}
+function candidateFixture(){const f=fixture();f.host.session.epoch=1;f.host.route={view:'subscriptions'};f.host.workspace.data.collections=[{id:'collection',name:'Collection'}];f.host.researchSession.candidates=[{id:'paper',title:'Paper',doi:'10.1/example',source:'pubmed',abstract:'Abstract',passages:[]}];Object.assign(f.host,{researchSourceNames:{pubmed:'PubMed'},researchCollection:'',researchTopic:'',researchRelation:'补充',evidenceSearchTerms:()=>[],searchHitSnippet:()=>'',researchRefresh(){f.calls.refresh=(f.calls.refresh||0)+1},oaControl:()=>dom.btn('Original',()=>{f.calls.original=(f.calls.original||0)+1}),disposeOriginalAccess(){f.calls.disposed=(f.calls.disposed||0)+1}});f.view=createResearchCandidates(f.host,{researchSourceText:value=>String(value||'')});f.mount=()=>{f.view.renderResearchResults(document.querySelector('#content'));return document.querySelector('#researchResults')};return f}
+await test('candidate selection and destination changes preserve rows and require renewed consent',async()=>{
+ const f=candidateFixture(),panel=f.mount(),row=panel.querySelector('article'),details=row.querySelector('details');details.open=true;const select=panel.querySelector('#researchCollection');select.focus();select.value='collection';select.dispatchEvent(new window.Event('change',{bubbles:true}));await waitCandidate(()=>panel.querySelector('#importResearch').disabled);assert.equal(f.host.researchCollection,'collection');assert.equal(f.host.researchConsent,false);assert.equal(panel.querySelector('article'),row);assert.equal(details.open,true);assert.equal(document.activeElement,select);assert.equal(f.calls.refresh,undefined);
+ panel.querySelector('[aria-label="确认入库所选文献"]').click();await waitCandidate(()=>!panel.querySelector('#importResearch').disabled);const type=panel.querySelector('#researchType_paper');type.value='review';type.dispatchEvent(new window.Event('change',{bubbles:true}));await waitCandidate(()=>panel.querySelector('#importResearch').disabled);assert.equal(f.host.researchTypes.paper,'review');assert.equal(f.host.researchConsent,false);assert.equal(f.calls.refresh,undefined);
+ const check=panel.querySelector('[aria-label="选择文献 Paper"]');check.click();await waitCandidate(()=>!panel.querySelector('#importResearch'));assert.equal(f.host.researchSelection.has('paper'),false);assert.equal(panel.querySelector('article'),row);assert.equal(details.open,true);check.click();await waitCandidate(()=>panel.querySelector('#importResearch'));assert.equal(f.host.researchSelection.has('paper'),true);
+});
+await test('candidate focus limit and introduction preserve the intended context',()=>{
+ const f=candidateFixture();f.host.researchFocus=new Set(Array.from({length:8},(_,i)=>'other'+i));const panel=f.mount(),buttons=[...panel.querySelectorAll('button')];buttons.find(b=>b.textContent==='关注此文献').click();assert.equal(f.host.researchFocus.size,8);assert.match(f.calls.notice,/8/);buttons.find(b=>b.textContent==='介绍这篇').click();assert.deepEqual([...f.host.researchFocus],['paper']);assert.match(f.host.researchQuestion,/请介绍这篇文献/);assert.equal(f.host.researchMode,'answer');assert.equal(f.calls.refresh,1);
+});
+await test('duplicate candidates cannot be selected or submitted',()=>{
+ const f=candidateFixture();f.host.workspace.data.items=[{doi:'10.1/example'}];const panel=f.mount();assert.equal(panel.querySelector('[aria-label="选择文献 Paper"]').disabled,true);assert.match(panel.textContent,/已在资料库/);assert.equal(panel.querySelector('#importResearch'),null);assert.equal(f.view.researchImportReady(),false);
+});
+await test('candidate controls reject replaced sessions and stale original-access clicks',()=>{
+ for(const change of [h=>h.session.epoch++,h=>h.researchEpoch++,h=>h.researchSession={...h.researchSession},h=>h.route.view='library']){
+  const f=candidateFixture(),panel=f.mount();change(f.host);panel.querySelector('[aria-label="选择文献 Paper"]').click();[...panel.querySelectorAll('button')].find(b=>b.textContent==='Original').click();[...panel.querySelectorAll('button')].find(b=>b.textContent==='介绍这篇').click();assert.equal(f.host.researchSelection.has('paper'),true);assert.equal(f.calls.original,undefined);assert.equal(f.host.researchQuestion,'');
+ }
+});
+await test('candidate import completion cannot unlock or alter a later login session',async()=>{
+ for(const fail of [false,true]){const f=fixture();f.host.session.epoch=1;let resolve,reject;f.host.api=()=>new Promise((a,b)=>{resolve=a;reject=b});const pending=createResearchCandidates(f.host,{}).importResearchSelection();assert.equal(f.host.workspace.busy,true);f.host.session.epoch=2;f.host.researchPending=true;if(fail)reject(Error('late'));else resolve({state:{items:[]},revision:2});await pending;assert.equal(f.host.workspace.busy,true);assert.equal(f.host.researchPending,true);assert.equal(f.host.workspace.revision,1);assert.equal(f.calls.queued,0)}
+});
+await test('candidate import does not roll back a newer workspace revision',async()=>{
+ const f=fixture(),original=f.host.workspace.data;f.host.api=async path=>{if(path==='/api/state')f.host.workspace.revision=3;return {state:{items:[]},revision:2}};await createResearchCandidates(f.host,{}).importResearchSelection();assert.equal(f.host.workspace.revision,3);assert.equal(f.host.workspace.data,original);assert.equal(f.calls.queued,0);assert.match(f.host.researchError,/尚未验证/);
+});
+await test('removing candidate results releases React and original-access controls',async()=>{
+ const f=candidateFixture(),panel=f.mount();await new Promise(r=>setTimeout(r,0));panel.remove();await waitCandidate(()=>!panel.childNodes.length&&f.calls.disposed===1);assert.equal(panel.childNodes.length,0);
 });
 }finally{document.body.replaceChildren();await new Promise(r=>setTimeout(r,20));await rm(temp,{recursive:true,force:true});window.happyDOM.abort()}
