@@ -1,3 +1,5 @@
+
+
 import {createDiscoveryView} from './features/discovery/view.js';
 const discoveryView=createDiscoveryView({
 get session(){return session},
@@ -434,7 +436,7 @@ import {mountNavigation} from './components/ModeNavigation.tsx';
 import {promptDialog} from './components/PromptDialog.tsx';
 import {workspace,session,route,workspaceStore,sessionStore,routeStore,taskStore,runTask} from './core/store.ts';
 import {createFeatureLoader} from './core/feature-loader.ts';
-const featureHost={get editing(){return editing},get wechatAction(){return wechatAction},get autoBulletinConfig(){return autoBulletinConfig},get bulletinCollection(){return bulletinCollection},set bulletinCollection(value){bulletinCollection=value},get bulletinEditorial(){return bulletinEditorial},get bulletinIsLiterature(){return bulletinIsLiterature},get bulletinItems(){return bulletinItems},get bulletinJournal(){return bulletinJournal},set bulletinJournal(value){bulletinJournal=value},get bulletinPeriod(){return bulletinPeriod},set bulletinPeriod(value){bulletinPeriod=value},get bulletinTopic(){return bulletinTopic},set bulletinTopic(value){bulletinTopic=value},get bulletinTopicOf(){return bulletinTopicOf},get saveAutoBulletin(){return saveAutoBulletin},get syncAutoBulletin(){return syncAutoBulletin},get topJournalFields(){return topJournalFields},get promptDialog(){return promptDialog},
+const featureHost={get discoveryData(){return discoveryData},set discoveryData(value){discoveryData=value},get formatAITime(){return formatAITime},get mountDiscovery(){return mountDiscovery},get renderDiscovery(){return renderDiscovery},get selectDiscoverySource(){return selectDiscoverySource},get topJournalPanel(){return topJournalPanel},get editing(){return editing},get wechatAction(){return wechatAction},get autoBulletinConfig(){return autoBulletinConfig},get bulletinCollection(){return bulletinCollection},set bulletinCollection(value){bulletinCollection=value},get bulletinEditorial(){return bulletinEditorial},get bulletinIsLiterature(){return bulletinIsLiterature},get bulletinItems(){return bulletinItems},get bulletinJournal(){return bulletinJournal},set bulletinJournal(value){bulletinJournal=value},get bulletinPeriod(){return bulletinPeriod},set bulletinPeriod(value){bulletinPeriod=value},get bulletinTopic(){return bulletinTopic},set bulletinTopic(value){bulletinTopic=value},get bulletinTopicOf(){return bulletinTopicOf},get saveAutoBulletin(){return saveAutoBulletin},get syncAutoBulletin(){return syncAutoBulletin},get topJournalFields(){return topJournalFields},get promptDialog(){return promptDialog},
 get $(){return $},
 get RESEARCH_OBSERVE_MS(){return RESEARCH_OBSERVE_MS},
 get RESEARCH_PENDING_TTL_MS(){return RESEARCH_PENDING_TTL_MS},
@@ -613,7 +615,7 @@ get whiteboardTarget(){return whiteboardTarget},set whiteboardTarget(value){whit
 get workspace(){return workspace},
 get workspaceResponseCanAdvance(){return workspaceResponseCanAdvance},
 };
-const featureViews=createFeatureLoader({wechat:()=>import('./features/wechat/index.js'),bulletin:()=>import('./features/bulletin/index.js'),web:()=>import('./features/web/index.js'),notes:()=>import('./features/notes/index.js'),research:()=>import('./features/research/index.js'),library:()=>import('./features/library/index.js'),projects:()=>import('./features/projects/index.js'),whiteboard:()=>import('./features/whiteboard/index.js')},featureHost,()=>session.epoch+':'+session.expired+':'+route.view);
+const featureViews=createFeatureLoader({journals:()=>import('./features/journals/index.js'),wechat:()=>import('./features/wechat/index.js'),bulletin:()=>import('./features/bulletin/index.js'),web:()=>import('./features/web/index.js'),notes:()=>import('./features/notes/index.js'),research:()=>import('./features/research/index.js'),library:()=>import('./features/library/index.js'),projects:()=>import('./features/projects/index.js'),whiteboard:()=>import('./features/whiteboard/index.js')},featureHost,()=>session.epoch+':'+session.expired+':'+route.view);
 import React from 'react';
 import { mountReact } from './core/react-mount.jsx';
 import { ProviderPanel } from './components/ProviderPanel.jsx';
@@ -2669,7 +2671,6 @@ function topicEditor(t=null,returnToReading=false,parentId=null,coords=null,kind
  for(const [key,input]of Object.entries(inputs))displayed[key]=input.value;
  if(returnToReading)editorReturn=()=>{const current=workspace.data.topics.find(topic=>topic.id===id);if(current&&owner===session.user?.id&&epoch===session.epoch)topicReader(current);else $('#editor').close()};
 }
-function searchActionLabel(sub){return sub.lastResult?.status==='error'?'重试':sub.searchProgress&&!sub.searchProgress.complete?'继续检索':'手动增量检索'}
 
 const researchProgressPolls=new Set();
 const researchSends=new Map(),researchComposerDrafts=new Map();
@@ -2726,17 +2727,8 @@ function topJournalPanel(...args){return bulletinSourcesController.topJournalPan
 function wechatAction(...args){return wechatActions.wechatAction(...args)}
 
 function renderWechat(container){featureViews.render('wechat','renderWechat',container)}
-function legacySubscriptions(p){p.append(topJournalPanel());p.append(append(el('div','panel-actions'),btn('＋ 新建检索',()=>subscriptionEditor(),'primary')));if(!workspace.data.subscriptions.length)p.append(empty('还没有检索配置',''));workspace.data.subscriptions.forEach(s=>{const c=el('article','panel subscription-card');append(c,el('h2','',s.name),el('p','',[s.journalIssn,s.query].filter(Boolean).join(' · ')));c.append(el('p','hint',`${s.fromDate||'不限'} 至 ${s.untilDate||'至今'}`));const a=el('div','panel-actions');append(a,btn(searchActionLabel(s),()=>runSearch(s.id),'primary'),btn('编辑配置',()=>subscriptionEditor(s)));c.append(a);p.append(c)});mountDiscovery(p)}
+function legacySubscriptions(container){featureViews.render('journals','legacySubscriptions',container)}
 
-function subscriptionEditor(s=null){if(!workspace.data||workspace.busy)return;openEditor(s?'编辑检索':'新建检索',async f=>{const n=clone(workspace.data);const v={...(s||{}),id:s?.id||uid(),name:f.get('name').trim(),query:f.get('query').trim(),journalIssn:f.get('journalIssn').trim(),fromDate:f.get('fromDate'),untilDate:f.get('untilDate'),typePolicy:f.get('typePolicy'),cadence:f.get('cadence'),enabled:false,lastRun:s?.lastRun||null};if(!v.name||(!v.query&&!v.journalIssn))throw Error('请填写名称，以及关键词或期刊 ISSN');if(v.untilDate&&v.fromDate>v.untilDate)throw Error('结束日期不能早于起始日期');if(s)n.subscriptions[n.subscriptions.findIndex(x=>x.id===s.id)]=v;else n.subscriptions.push(v);if(await mutate(n)){selectDiscoverySource(v.id);$('#editor').close();render()}});field('name','名称',s?.name,'text',true).required=true;const presets=el('label','','期刊'),preset=el('select');preset.setAttribute('aria-label','期刊预设');[['自定义 / 不限',''],['Nature','0028-0836'],['Science','0036-8075']].forEach(([name,value])=>preset.add(new Option(name,value)));preset.value=['0028-0836','0036-8075'].includes(s?.journalIssn)?s.journalIssn:'';presets.append(preset);$('#fields').append(presets);const issn=field('journalIssn','ISSN',s?.journalIssn);preset.onchange=()=>{issn.value=preset.value};field('query','关键词',s?.query,'text',true);field('fromDate','起始日期',s?.fromDate||new Date(Date.now()-30*864e5).toISOString().slice(0,10),'date').required=true;field('untilDate','结束日期',s?.untilDate||'','date');const policyLabel=el('label','','文献范围'),policy=el('select');policy.name='typePolicy';policy.add(new Option('全部类型',''));policy.add(new Option('研究论文 / 综述','article_review'));policy.value=s?(s.typePolicy||''):'article_review';policyLabel.append(policy);$('#fields').append(policyLabel);const l=el('label','','计划频率（未连接）'),select=el('select');select.name='cadence';select.add(new Option('每天','daily'));select.add(new Option('每周','weekly'));select.value=s?.cadence||'weekly';l.append(select);$('#fields').append(l)}
-async function runSearch(id){
- if(workspace.busy||!workspace.data)return;const sub=workspace.data.subscriptions.find(item=>item.id===id);if(!sub)return;
- const retryAt=sub.searchProgress?.retryAt;if(retryAt&&Date.parse(retryAt)>Date.now()){notify('请在 '+formatAITime(retryAt)+' 后重试',true);return}
- selectDiscoverySource(id);if(discoveryData&&$('#discoveryPanel'))renderDiscovery();lock(true);
- try{const d=await api('/api/search',{method:'POST',body:JSON.stringify({subscriptionId:id})});if(!d.state||d.revision===undefined||!d.result)throw Error('检索响应不完整，请刷新核实');workspace.data=d.state;workspace.revision=d.revision;render();const result=d.result,status=result.status==='error'?'检索暂未完成':result.continuation||result.complete===false||result.truncated?'本批候选已保存，可继续检索':'检索完成';notify(`${status}：待审核新增 ${result.added||0} 条，更新 ${result.updated||0} 条${result.error?.message?'。'+result.error.message:''}`,result.status==='error')}
- catch(e){if(!session.expired){try{const latest=await api('/api/state');if(latest.state&&latest.revision!==undefined){workspace.data=latest.state;workspace.revision=latest.revision;render()}}catch{}}notify(e.message,true)}
- finally{lock(false)}
-}
 function doiKey(v){return String(v||'').trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i,'').toLowerCase()}
 $('#editForm').onsubmit=async e=>{e.preventDefault();if(workspace.busy||typeof editing!=='function')return;try{await editing(new FormData(e.target))}catch(err){notify(err.message,true);if($('#editor').open)alert(err.message)}};
 $('#closeEditor').onclick=()=>$('#editor').close();$('#cancelEditor').onclick=()=>{if(!workspace.busy&&editorReturn)editorReturn();else $('#editor').close()};$('#editor').addEventListener('cancel',e=>{if(!workspace.busy&&editorReturn){e.preventDefault();editorReturn()}});
