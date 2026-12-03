@@ -335,6 +335,7 @@ get workspace(){return workspace},
 import {libraryDrafts,libraryState} from './features/library/state.ts';
 import {createInspectorController} from './features/library/inspector.js';
 const inspectorController=createInspectorController({
+get notify(){return notify},
 get session(){return session},
 get append(){return append},
 get btn(){return btn},
