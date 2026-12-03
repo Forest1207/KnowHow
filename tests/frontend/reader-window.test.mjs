@@ -1,9 +1,11 @@
+import {build} from 'esbuild';import {mkdtemp,rm} from 'node:fs/promises';import {pathToFileURL} from 'node:url';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
 const window = new Window({url:'https://knowhow.test'});
-for (const key of ['window','document','localStorage','sessionStorage','CustomEvent']) globalThis[key] = key === 'window' ? window : window[key];
-const {openPreview,closePreview,showLibrary,isPreviewOpen} = await import('../../ui/attachment-preview.mjs');
+for (const key of ['window','document','localStorage','sessionStorage','CustomEvent','MutationObserver']) globalThis[key] = key === 'window' ? window : window[key];
+const temp=await mkdtemp(new URL('../../.frontend-reader-window-',import.meta.url).pathname);await build({entryPoints:['ui/attachment-preview.mjs'],outdir:temp,bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic',external:['/papergraph/*','/pdfjs/*']});
+const {openPreview,closePreview,showLibrary,isPreviewOpen}=await import(pathToFileURL(temp+'/attachment-preview.js'));
 const options={userId:'user',fetcher:async()=>new Response('Text attachment')};
 const file={id:'a',name:'test.txt',mime:'text/plain'};
 function reset(){closePreview();document.body.innerHTML='<aside>Navigation</aside><main><button id="opener">Read</button></main>'}
@@ -28,4 +30,4 @@ await test('account switch disposes the previous window and close clears all tab
   assert.equal(document.querySelectorAll('.reader-document-tab').length,1);showLibrary();closePreview();assert.equal(document.querySelector('dialog'),null);assert.equal(isPreviewOpen(),false);
 });
 
-} finally {closePreview();window.happyDOM.abort()}
+} finally {closePreview();await rm(temp,{recursive:true,force:true});window.happyDOM.abort()}

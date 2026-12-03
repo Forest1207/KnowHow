@@ -20,7 +20,7 @@ const projectAsset='research-projects.'+createHash('sha256').update(projectModel
 const quoteSource=await readFile(source+'pdf-quote.mjs');
 const quoteAsset='pdf-quote.'+createHash('sha256').update(quoteSource).digest('hex').slice(0,16)+'.mjs';
 const graphVersion=createHash('sha256').update(await readFile('public/papergraph/reader.mjs')).digest('hex').slice(0,16);
-const readerBundle=await build({plugins:[{name:'reader-assets',setup(builder){builder.onResolve({filter:/^\/papergraph\/reader\.mjs$/},()=>({path:'/papergraph/reader.mjs?v='+graphVersion,external:true}))}}],entryPoints:[source+'attachment-preview.mjs'],bundle:true,format:'esm',target:['es2022'],write:false,external:['/pdfjs/*','/papergraph/*']});
+const readerBundle=await build({plugins:[{name:'reader-assets',setup(builder){builder.onResolve({filter:/^\/papergraph\/reader\.mjs$/},()=>({path:'/papergraph/reader.mjs?v='+graphVersion,external:true}))}}],entryPoints:[source+'attachment-preview.mjs'],bundle:true,format:'esm',target:['es2022'],jsx:'automatic',minify:true,define:{'process.env.NODE_ENV':'"production"'},write:false,external:['/pdfjs/*','/papergraph/*']});
 const readerPreview=readerBundle.outputFiles[0].text;
 const readerVersion=createHash('sha256').update(readerPreview).digest('hex').slice(0,16);
 const motionVersion=createHash('sha256').update(await readFile('public/page-motion.mjs')).digest('hex').slice(0,16);
