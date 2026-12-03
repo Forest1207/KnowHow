@@ -1,8 +1,13 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {Window} from 'happy-dom';
-import * as dom from '../../ui/core/dom.js';import {createWhiteboardLifecycle} from '../../ui/features/whiteboard/lifecycle.js';import {createWhiteboardSources} from '../../ui/features/whiteboard/sources.js';
+import * as dom from '../../ui/core/dom.js';import {createWhiteboardSources} from '../../ui/features/whiteboard/sources.js';
 const window=new Window();globalThis.window=window;globalThis.document=window.document;
+const {build}=await import('esbuild');const {mkdtemp,rm}=await import('node:fs/promises');const {pathToFileURL}=await import('node:url');
+const temp=await mkdtemp(new URL('../../.frontend-whiteboard-lifecycle-',import.meta.url).pathname);
+await build({entryPoints:['ui/features/whiteboard/lifecycle.js'],outdir:temp,bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic',external:['__WHITEBOARD_JS__']});
+const {createWhiteboardLifecycle}=await import(pathToFileURL(temp+'/lifecycle.js'));
 const tick=()=>new Promise(r=>setImmediate(r));const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};
 function fixture(){document.body.replaceChildren();const parent=dom.el('main');document.body.append(parent);const calls={notices:[],opened:[]};const host={...dom,session:{user:{id:'user'},epoch:1,expired:false},route:{view:'map'},workspace:{data:{topics:[],notes:[],items:[]},revision:1},canvasRuntime:{},workspaceResponseCanAdvance:r=>r.revision>=host.workspace.revision,openProjectSource:s=>calls.opened.push(s),notify:message=>calls.notices.push(message),liveItems:()=>[],projectData:t=>t.project};return {host,parent,calls}}
+try{
 await test('late whiteboard engine load cannot mount after disposal',async()=>{const {host,parent}=fixture(),wait=deferred();let mounts=0;createWhiteboardLifecycle(host,{css:'/test.css',loadEngine:()=>wait.promise}).map(parent);host.canvasDispose();wait.resolve({mountWhiteboard(){mounts++}});await tick();assert.equal(mounts,0);assert.equal(host.canvasRuntime,null)});
 await test('expired session cannot mount an engine that finished loading',async()=>{const {host,parent}=fixture(),wait=deferred();let mounts=0;createWhiteboardLifecycle(host,{css:'/test.css',loadEngine:()=>wait.promise}).map(parent);host.session.expired=true;wait.resolve({mountWhiteboard(){mounts++}});await tick();assert.equal(mounts,0);host.canvasDispose()});
 await test('mounted whiteboard API rejects a response after navigation changes',async()=>{const {host,parent}=fixture(),wait=deferred();let options,unmounts=0;host.api=()=>wait.promise;createWhiteboardLifecycle(host,{css:'/test.css',loadEngine:async()=>({mountWhiteboard(node,props){options=props;return ()=>unmounts++}})}).map(parent);await tick();const result=options.api('/api/canvases');host.route.view='library';wait.resolve({boards:[]});await assert.rejects(result,/账号或页面已变化/);host.canvasDispose();assert.equal(unmounts,1)});
@@ -16,3 +21,15 @@ await test('whiteboard confirmation cannot authorize a replacement account or pa
  createWhiteboardLifecycle(host,{css:'/test.css',loadEngine:async()=>({mountWhiteboard(node,props){options=props;return ()=>{}}})}).map(parent);await tick();
  const result=options.confirm({title:'共享'});host.session.epoch++;wait.resolve('confirmed');assert.equal(await result,false);host.canvasDispose();
 });
+
+await test('detached whiteboard containers cannot receive a late engine mount',async()=>{
+ const {host,parent}=fixture(),wait=deferred();let mounts=0;createWhiteboardLifecycle(host,{css:'/test.css',loadEngine:()=>wait.promise}).map(parent);parent.remove();wait.resolve({mountWhiteboard(){mounts++}});await tick();assert.equal(mounts,0);assert.equal(host.canvasRuntime.ready(),false);host.canvasDispose();assert.equal(parent.childElementCount,0);
+});
+await test('React boot displays failure and scopes retry to the active page',async()=>{
+ const {host,parent}=fixture(),wait=deferred();let reloads=0;createWhiteboardLifecycle(host,{css:'/test.css',loadEngine:()=>wait.promise,reload:()=>reloads++}).map(parent);
+ assert.match(parent.textContent,/正在准备白板/);assert.equal(parent.querySelector('button').hidden,true);wait.reject(Error('offline'));await tick();assert.match(parent.textContent,/暂时无法打开白板/);const retry=parent.querySelector('button');assert.equal(retry.hidden,false);retry.click();assert.equal(reloads,1);host.route.view='library';retry.click();assert.equal(reloads,1);host.canvasDispose();retry.click();assert.equal(reloads,1);assert.equal(parent.childElementCount,0);
+});
+await test('engine mount failure retains a working error view',async()=>{
+ const {host,parent}=fixture();createWhiteboardLifecycle(host,{css:'/test.css',loadEngine:async()=>({mountWhiteboard(){throw Error('mount failed')}})}).map(parent);await tick();assert.match(parent.textContent,/暂时无法打开白板/);assert.equal(parent.querySelector('[role=status]').getAttribute('aria-live'),'polite');host.canvasDispose();
+});
+}finally{await rm(temp,{recursive:true,force:true});window.happyDOM.abort()}
