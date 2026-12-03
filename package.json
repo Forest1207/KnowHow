@@ -18,7 +18,8 @@
     "start:collaboration": "bun collab/server.mjs",
     "check:client": "node scripts/check-client-references.mjs",
     "build:research-worker": "node scripts/build-research-worker.mjs",
-    "check:frontend": "node --test tests/frontend/*.test.mjs"
+    "check:frontend": "node --test tests/frontend/*.test.mjs",
+    "check:browser": "node scripts/check-browser.mjs"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
