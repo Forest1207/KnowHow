@@ -1,5 +1,19 @@
-'use strict';
-// One shared native-shape model is loaded before the classic application starts.
+import React from 'react';
+import { mountReact } from './core/react-mount.jsx';
+import { ProviderPanel } from './components/ProviderPanel.jsx';
+import {
+  searchTerms,
+  matchesSearchTerms,
+  librarySearchFields,
+  libraryItemMatches,
+  foldSearch,
+  searchHitRanges,
+  oneSearchPhrase,
+  searchHitSnippet,
+  hiddenSearchTerms,
+  evidenceSearchTerms,
+} from './core/search.mjs';
+// One shared native-shape model is loaded before the application starts.
 let canvasShapeModel=null,canvasShapeCapability=null,canvasTextCapability=null,canvasGeometryModel=null,canvasGeometryCapability=null;
 function canvasTextSupported(){return Boolean(canvasTextCapability?.supported&&!sessionExpired&&canvasTextCapability.owner===sessionUser?.id&&canvasTextCapability.epoch===sessionEpoch)}
 function canvasRememberTextCapability(result,epoch,owner,fromRead){if(!sessionRequestCurrent(epoch,owner)||owner!==sessionUser?.id)return;if(fromRead||Object.hasOwn(result?.capabilities||{},'canvasText'))canvasTextCapability={owner,epoch,supported:result?.capabilities?.canvasText==='canvas-text-v1'}}
@@ -15,31 +29,6 @@ function liveItems(){return (state?.items||[]).filter(x=>!x.deletedAt)}
 function inCollection(x){return collection===TRASH?Boolean(x.deletedAt):!x.deletedAt&&(collection==='all'||(x.collectionIds||[]).includes(collection))}
 function knownCollection(id){return id==='all'||id===TRASH||Boolean(state?.collections.some(c=>c.id===id))}
 function filedIn(){return collection==='all'||collection===TRASH?[]:[collection]}
-function searchTerms(value){return String(value||'').normalize('NFKC').trim().toLowerCase().split(/\s+/).filter(Boolean)}
-function matchesSearchTerms(terms,...fields){if(!terms.length)return true;const text=fields.flat().filter(value=>typeof value==='string').join(' ').normalize('NFKC').toLowerCase();return terms.every(term=>text.includes(term))}
-function librarySearchFields(item){return [item.journal,item.date,item.type,item.doi,item.url,item.version,item.abstract,item.note,item.pmid,item.pmcid,item.isbn,item.arxiv,item.issns||[],item.tags||[]].flat()}
-function libraryItemMatches(item,terms){return matchesSearchTerms(terms,item.title,item.authors,librarySearchFields(item))}
-const foldSearch=value=>String(value??'').normalize('NFKC').toLowerCase();
-function searchHitRanges(value,terms){
- const original=String(value??'');if(!original||!terms?.length)return [];
- const keys=[...new Set(terms.map(foldSearch).filter(Boolean))].slice(0,32),folded=foldSearch(original);
- const hits=[];
- for(const term of keys){let i=0,count=0;while(count<40&&(i=folded.indexOf(term,i))>=0){hits.push([i,i+term.length]);i+=term.length;count++}}
- if(!hits.length)return [];
- let offsets=null;
- if(folded.length!==original.length){
-  offsets=[];let start=0;
-  const pieces=typeof Intl.Segmenter==='function'?Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(original),x=>x.segment):original.match(/\P{M}\p{M}*|\p{M}+/gu)||[];
-  for(const part of pieces){const end=start+part.length;for(let n=foldSearch(part).length;n>0;n--)offsets.push([start,end]);start=end}
-  if(offsets.length!==folded.length)return [];
- }
- const out=[];
- for(let [start,end] of hits.sort((a,b)=>a[0]-b[0]||b[1]-a[1])){
-  if(offsets){start=offsets[start][0];end=offsets[end-1][1]}
-  const last=out.at(-1);if(last&&start<last[1])last[1]=Math.max(last[1],end);else if(out.length<48)out.push([start,end]);
- }
- return out;
-}
 function highlightSearch(node,value,terms){
  const text=String(value??''),ranges=searchHitRanges(text,terms);if(!ranges.length){node.textContent=text;return node}
  let cursor=0;node.textContent='';
@@ -47,23 +36,6 @@ function highlightSearch(node,value,terms){
  if(cursor<text.length)node.append(document.createTextNode(text.slice(cursor)));return node;
 }
 function hitEl(tag,cls,value,terms){return highlightSearch(el(tag,cls),value,terms)}
-function oneSearchPhrase(value){const term=foldSearch(value).trim();return term?[term]:[]}
-function searchHitSnippet(terms,...fields){
- if(!terms?.length)return '';
- for(const field of fields.flat()){if(typeof field!=='string'||!field)continue;
-  const text=field.replace(/\s+/g,' ').trim(),range=searchHitRanges(text,terms)[0];if(!range)continue;
-  const start=Math.max(0,range[0]-12),end=Math.min(text.length,Math.max(range[1]+24,start+78));
-  return (start?'…':'')+text.slice(start,end)+(end<text.length?'…':'');
- }
- return '';
-}
-function hiddenSearchTerms(terms,...visible){return terms.filter(term=>!visible.some(value=>foldSearch(value).slice(0,36).includes(term)))}
-function evidenceSearchTerms(question,matched=[],keywords=[]){
- const common=/^(?:a|an|the|of|in|on|to|for|and|or|is|it|are|was|were|do|does|did|how|what|which|can|paper|papers|study|studies|find|search|research|请|帮我|论文|文献|搜索|查找)$/i;
- const words=foldSearch(question).replace(/[，。；、！？“”‘’、]/g,' ').match(/[\p{L}\p{N}][\p{L}\p{N}.+_\/-]*/gu)||[];
- const terms=typeof Intl.Segmenter==='function'&&/[\p{Script=Han}]/u.test(String(question??''))?Array.from(new Intl.Segmenter('zh',{granularity:'word'}).segment(String(question??''))).filter(t=>t.isWordLike).map(t=>t.segment):[];
- return [...new Set([...matched,...keywords,...words,...terms].filter(v=>typeof v==='string'&&v.length>=2&&!common.test(v)))].slice(0,32);
-}
 function revealLibraryItem(id){
  const item=state?.items.find(entry=>entry.id===id);if(!item)return false;
  if(item.deletedAt)collection=TRASH;else if(!inCollection(item))collection='all';
@@ -3378,12 +3350,23 @@ function providerBase(value){try{const u=new URL(String(value).trim());if(u.prot
 function providerSnapshot(provider){return {expectedProviderId:provider.id,expectedBaseUrl:provider.baseUrl,expectedModel:provider.model}}
 function providerMessage(message,error=false){notify(message,error)}
 async function readProviderConfig(signal){const data=await api('/api/providers',{signal});if(!Array.isArray(data.providers)||typeof data.secureStorage!=='boolean')throw Error('AI 服务配置响应不完整，请刷新后重试');return {secureStorage:data.secureStorage,providers:data.providers.map(p=>({id:String(p.id||''),name:String(p.name||''),baseUrl:String(p.baseUrl||''),model:String(p.model||''),protocol:'openai',hasKey:p.hasKey===true,active:p.active===true}))}}
-function renderProviderPanel(){const area=$('#providerContent');if(!area)return;area.replaceChildren();disableControl($('#addProvider'),providerLoading||!providerConfig);if(providerLoading){area.append(el('p','hint','正在读取服务配置…'));return}if(!providerConfig)return;
- if(!providerConfig.secureStorage)area.append(el('p','notice-box provider-security','密钥存储未连接'));
- 
- const cards=el('div','provider-list');providerConfig.providers.forEach(p=>{const card=el('article','provider-card'+(p.active?' is-active':''));const head=el('div','provider-card-head');append(head,el('h3','',p.name||'未命名服务'),el('span','pill',p.active?'当前使用':'备用配置'));append(card,head,el('p','provider-model',p.model||'未填写模型'),el('p','provider-endpoint',p.baseUrl));if(!p.hasKey)card.append(el('p','hint','未配置密钥'));const actions=el('div','provider-card-actions');const activate=btn(p.active?'已启用':'启用',()=>activateProvider(p),'outline');activate.setAttribute('aria-label',(p.active?'已启用 ':'启用 ')+p.name);disableControl(activate,p.active||!p.hasKey||!providerConfig.secureStorage);const edit=btn('编辑',()=>openProviderEditor(p),'text-btn');edit.setAttribute('aria-label','编辑 '+p.name);const test=btn('测试连接',()=>testProvider(p),'text-btn');test.setAttribute('aria-label','测试连接 '+p.name);disableControl(test,!p.hasKey||!providerConfig.secureStorage);append(actions,activate,edit,test);if(sessionUser?.role==='owner'){const diagnose=btn('网络诊断',()=>diagnoseProviderNetwork(p),'text-btn');diagnose.setAttribute('aria-label','网络诊断 '+p.name+'（不调用模型）');actions.append(diagnose)}card.append(actions);cards.append(card)});area.append(cards);const footer=el('div','provider-footer');append(footer,btn('刷新',()=>loadProviderList(),'text-btn'));area.append(footer)
+let providerLoadFailed=false;
+function renderProviderPanel(){
+ const area=$('#providerContent');if(!area)return;
+ disableControl($('#addProvider'),providerLoading||!providerConfig);
+ mountReact(area,React.createElement(ProviderPanel,{
+  loading:providerLoading,
+  config:providerConfig,
+  loadError:providerLoadFailed,
+  isOwner:sessionUser?.role==='owner',
+  onActivate:activateProvider,
+  onEdit:openProviderEditor,
+  onTest:testProvider,
+  onDiagnose:diagnoseProviderNetwork,
+  onReload:loadProviderList,
+ }));
 }
-async function loadProviderList(){const sequence=++providerLoadSequence;providerLoading=true;renderProviderPanel();try{const config=await readProviderConfig();if(sequence!==providerLoadSequence)return;providerConfig=config;providerLoading=false;renderProviderPanel()}catch(e){if(sequence!==providerLoadSequence)return;providerConfig=null;providerLoading=false;renderProviderPanel();providerMessage(e.message,true);$('#providerContent')?.append(btn('重新读取',()=>loadProviderList(),'outline'))}}
+async function loadProviderList(){const sequence=++providerLoadSequence;providerLoading=true;providerLoadFailed=false;renderProviderPanel();try{const config=await readProviderConfig();if(sequence!==providerLoadSequence)return;providerConfig=config;providerLoading=false;providerLoadFailed=false;renderProviderPanel()}catch(e){if(sequence!==providerLoadSequence)return;providerConfig=null;providerLoading=false;providerLoadFailed=true;renderProviderPanel();providerMessage(e.message,true)}}
 let analysisTemplate=null,templateLoading=false,templateLoadSequence=0,templateDialog=null,templateDraft=null;
 function validateAnalysisTemplate(data){if(!data||data.revision===undefined||typeof data.text!=='string'||typeof data.defaultText!=='string'||typeof data.hash!=='string'||!data.hash||!['default','custom'].includes(data.source)||!Number.isInteger(data.maxChars)||data.maxChars<1||!data.fixedRules||!['system','schema','transport','dataScope'].every(key=>typeof data.fixedRules[key]==='string'))throw Error('提示词响应不完整，请重新读取');return data}
 function appendFixedAIRules(parent,rules){const details=el('details','ai-input-preview');details.append(el('summary','','默认指令与规则'));for(const [key,label]of [['system','默认系统指令'],['schema','默认输出格式'],['transport','传输规则'],['dataScope','资料范围']])append(details,el('h3','',label),el('pre','ai-prompt-text',rules[key]));parent.append(details)}

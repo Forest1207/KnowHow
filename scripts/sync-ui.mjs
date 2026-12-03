@@ -2,8 +2,10 @@ import {buildWhiteboard} from './build-whiteboard.mjs';
 import './prepare-papergraph-runtime.mjs';
 import './sync-papergraph.mjs';
 import './sync-papergraph-viewer.mjs';
+import {build} from 'esbuild';
 import {readFile,writeFile,copyFile,mkdir,cp,readdir,unlink} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import path from 'node:path';
 const whiteboard=await buildWhiteboard();
 const source='ui/';
 // Hash the shared dependency first so any geometry change also versions app.js.
@@ -20,7 +22,13 @@ const quoteAsset='pdf-quote.'+createHash('sha256').update(quoteSource).digest('h
 const readerPreview=(await readFile(source+'attachment-preview.mjs','utf8')).replace("'./pdf-quote.mjs'","'./"+quoteAsset+"'");
 const readerVersion=createHash('sha256').update(readerPreview).digest('hex').slice(0,16);
 const motionVersion=createHash('sha256').update(await readFile('public/page-motion.mjs')).digest('hex').slice(0,16);
-const app=appSource.replace("import('./research-projects.mjs')","import('./"+projectAsset+"')").replace("import('/page-motion.mjs')","import('/page-motion.mjs?v="+motionVersion+"')").replace("import('./canvas-shapes.mjs')","import('./"+shapesAsset+"')").replace("import('./canvas-geometry.mjs')","import('./"+geometryAsset+"')").replaceAll("import('/attachment-preview.mjs')","import('/attachment-preview.mjs?v="+readerVersion+"')");
+const appEntry=appSource.replace("import('./research-projects.mjs')","import('./"+projectAsset+"')").replace("import('/page-motion.mjs')","import('/page-motion.mjs?v="+motionVersion+"')").replace("import('./canvas-shapes.mjs')","import('./"+shapesAsset+"')").replace("import('./canvas-geometry.mjs')","import('./"+geometryAsset+"')").replaceAll("import('/attachment-preview.mjs')","import('/attachment-preview.mjs?v="+readerVersion+"')");
+const bundled=await build({
+ stdin:{contents:appEntry,resolveDir:path.resolve(source),loader:'js'},
+ bundle:true,format:'esm',target:['es2022'],jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},write:false,
+ external:['/page-motion.mjs*','/attachment-preview.mjs*','/whiteboard/*','./research-projects.*.mjs','./canvas-shapes.*.mjs','./canvas-geometry.*.mjs'],
+});
+const app=bundled.outputFiles[0].text;
 const appAsset='app.'+createHash('sha256').update(app).digest('hex').slice(0,16)+'.js';
 await mkdir('public',{recursive:true});
 await writeFile('public/'+appAsset,app);
@@ -32,9 +40,9 @@ await writeFile('public/canvas-shapes.mjs',shapes);
 await writeFile('public/'+geometryAsset,geometry);
 await writeFile('public/canvas-geometry.mjs',geometry);
 const template=await readFile(source+'index.html','utf8');
-if(!template.includes('<script src="app.js"></script>'))throw new Error('Missing app.js template reference');
+if(!template.includes('<script type="module" src="app.js"></script>'))throw new Error('Missing app.js template reference');
 const version=async file=>'?v='+createHash('sha256').update(await readFile(source+file)).digest('hex').slice(0,8);
-let html=template.replace('<script src="app.js"></script>','<script src="'+appAsset+'"></script>');
+let html=template.replace('<script type="module" src="app.js"></script>','<script type="module" src="'+appAsset+'"></script>');
 for(const file of ['style.css','attachment-reader.css','appearance.css']){const suffix=await version(file);if(!html.includes('href="'+file+'"'))throw new Error('Missing '+file+' template reference');html=html.replace('href="'+file+'"','href="'+file+suffix+'"')}
 let loginHtml=await readFile(source+'login.html','utf8');
 loginHtml=loginHtml.replace(/href="(\/?login\.css)"/,'href="$1'+await version('login.css')+'"');
