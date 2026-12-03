@@ -14301,7 +14301,7 @@ var restoreMotionCards = () => {
   for (const [node, old] of motionCards) node.style.viewTransitionName = old;
   motionCards = [];
 };
-import("/page-motion.mjs?v=9f14b3f3dbfbe8f8").then(({ createPageMotion, markVisibleCards }) => {
+import("/page-motion.mjs?v=558076cb705c6466").then(({ createPageMotion, markVisibleCards }) => {
   pageAnimator = createPageMotion(document, { prepare(kind) {
     restoreMotionCards();
     if (kind === "canvas") motionCards = markVisibleCards($("#content"), innerWidth, innerHeight);
@@ -16316,7 +16316,7 @@ async function mountLibraryAttachment(host, attachment, pages) {
       if (pages) pages.textContent = "\u672A\u8BFB\u53D6";
       return;
     }
-    previewModule = await import("/attachment-preview.mjs?v=2c642d9e59260718");
+    previewModule = await import("/attachment-preview.mjs?v=4ef687783cc454f1");
     if (generation !== attachmentInfoGeneration) return;
     attachmentInfoDispose = previewModule.mountAttachmentInfo(host, attachment, { userId: sessionUser.id, onExpired: expireSession, onOpen: () => previewAttachment(attachment), onMetadata: (value) => {
       if (generation === attachmentInfoGeneration && pages) pages.textContent = Number.isInteger(value.numPages) && value.numPages > 0 ? String(value.numPages) : "\u672A\u8BFB\u53D6";
@@ -17924,7 +17924,7 @@ async function previewAttachment(a, anchor) {
   const generation = ++previewGeneration;
   try {
     if (sessionExpired || !sessionUser) throw Error("\u8BF7\u91CD\u65B0\u767B\u5F55\u540E\u9884\u89C8");
-    previewModule = await import("/attachment-preview.mjs?v=2c642d9e59260718");
+    previewModule = await import("/attachment-preview.mjs?v=4ef687783cc454f1");
     if (generation !== previewGeneration) return;
     const owner = sessionUser.id, epoch = sessionEpoch;
     await previewModule.openPreview(a, { userId: owner, anchor, findAttachment: findReaderAttachment, openAttachment: previewAttachment, noteAction: (body) => researchNoteAction(body), saveExcerpt: (excerpt) => {
@@ -19207,7 +19207,7 @@ function map(p) {
     document.head.append(link2);
   }
   window.EXCALIDRAW_ASSET_PATH = "/whiteboard/";
-  import("/whiteboard/editor-W7XR37ZX.js").then((module) => {
+  import("/whiteboard/editor-36CPFAKH.js").then((module) => {
     if (!matches()) return;
     clearTimeout(loadingTimer);
     p.replaceChildren();
@@ -24548,16 +24548,16 @@ document.addEventListener("keydown", (event) => {
 async function bootCanvasApplication() {
   let unavailable = false;
   try {
-    projectModel = await import("./research-projects.0193b4b07e4f82d8.mjs");
+    projectModel = await import("./research-projects.8955592107191386.mjs");
   } catch {
   }
   try {
-    canvasShapeModel = await import("./canvas-shapes.89bb68caa4a50937.mjs");
+    canvasShapeModel = await import("./canvas-shapes.6c176a3588074814.mjs");
   } catch {
     unavailable = true;
   }
   try {
-    canvasGeometryModel = await import("./canvas-geometry.734ed719c8b22757.mjs");
+    canvasGeometryModel = await import("./canvas-geometry.9ccea3988e156ca9.mjs");
   } catch {
   }
   await init();
