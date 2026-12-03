@@ -7,9 +7,24 @@ const {chromium}=await import(process.env.KNOWHOW_PLAYWRIGHT_MODULE||'playwright
 const output=resolve(process.env.KNOWHOW_BROWSER_OUTPUT||'/tmp/knowhow-browser-check');await mkdir(output,{recursive:true});
 const html=JSON.parse((await readFile('lib/ui.ts','utf8')).match(/^export const html = (.*);\s*$/s)[1]);
 const state=emptyState();state.items=[{id:'fixture-paper',title:'测试文献：研究方法与证据',type:'journal-article',authors:'Test Author',date:'2026',doi:'',url:'',abstract:'用于组件验收的本地测试摘要。',note:'',tags:['研究方法'],collectionIds:[],links:[],attachments:[],versions:[],provenance:{source:'manual'},ai:{status:'not_connected'}}];state.notes=[{id:'fixture-note',body:'# 测试笔记\n\n保存的正文与引用核对。',createdAt:'2026-01-01',updatedAt:'2026-01-01'}];state.autoBulletin={enabled:false};
+// A tiny, self-contained PDF exercises the actual PDF.js renderer and text index.
+const stream='BT /F1 18 Tf 72 720 Td (Research evidence browser fixture) Tj ET';
+const objects=[
+ '<< /Type /Catalog /Pages 2 0 R /Outlines 6 0 R >>',
+ '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+ '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+ '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+ `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
+ '<< /Type /Outlines /First 7 0 R /Last 7 0 R /Count 1 >>',
+ '<< /Title (Evidence) /Parent 6 0 R /Dest [3 0 R /Fit] >>'
+];
+let pdf='%PDF-1.4\n';const offsets=[0];
+for(const [index,object] of objects.entries()){offsets.push(Buffer.byteLength(pdf));pdf+=`${index+1} 0 obj\n${object}\nendobj\n`}
+const xref=Buffer.byteLength(pdf);pdf+=`xref\n0 ${offsets.length}\n0000000000 65535 f \n`+offsets.slice(1).map(offset=>String(offset).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
 const publicRoot=resolve('public'),mime={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.json':'application/json'};
 const server=createServer(async(req,res)=>{
  try{const path=new URL(req.url,'http://local').pathname;
+  if(path==='/api/attachments/fixture-pdf'){res.writeHead(200,{'Content-Type':'application/pdf'});res.end(pdf);return}
   if(path.startsWith('/api/')){let data={};if(path==='/api/session')data={user:{id:'fixture-user',displayName:'测试用户',email:'test@example.test',role:'member'}};else if(path==='/api/state')data={state,revision:1,capabilities:{}};else if(path.startsWith('/api/providers'))data={providers:[],secureStorage:true};else if(path.startsWith('/api/research/conversations'))data={conversations:[]};else if(path.startsWith('/api/projects'))data={projects:[]};else if(path.startsWith('/api/canvases'))data={canvases:[]};res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(data));return}
   if(path==='/app'||path==='/'){res.writeHead(200,{'Content-Type':'text/html'});res.end(html);return}
   const file=resolve(publicRoot,'.'+decodeURIComponent(path));if(!file.startsWith(publicRoot+sep))throw Error('path');const content=await readFile(file);res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream'});res.end(content);
@@ -37,6 +52,33 @@ try{
     await page.getByRole('button',{name:'返回实时预览',exact:true}).click();await page.locator('#notePage h1').waitFor();
     if(name==='mobile'){await page.locator('#menuToggle').click({timeout:5000});await page.waitForFunction(()=>document.body.classList.contains('sidebar-open'));await page.locator('#closeSidebar').click();assert.equal(await page.locator('#menuToggle').getAttribute('aria-expanded'),'false');await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().right<=1&&document.querySelector('.rail').getBoundingClientRect().right<=1)}
    }
+   if(route==='topics'){
+    const create=page.getByRole('button',{name:'新建研究项目',exact:true});await create.click();
+    const dialog=page.locator('#editor'),core=dialog.locator('[name=core]');await dialog.waitFor();
+    assert.equal(await core.getAttribute('required'),'');
+    await core.fill('哪些研究方法能提高证据质量？');await dialog.locator('[name=name]').fill('浏览器验收项目');
+    await page.locator('#cancelEditor').click();await dialog.waitFor({state:'hidden'});
+    await create.click();await dialog.waitFor();
+    assert.equal(await core.inputValue(),'哪些研究方法能提高证据质量？');
+    assert.equal(await dialog.locator('[name=name]').inputValue(),'浏览器验收项目');
+    await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+   }
+   if(route==='subscriptions'){
+    const input=page.getByRole('textbox',{name:'研究问题',exact:true});await input.fill('比较两种研究方法');
+    await input.press('Shift+Enter');await input.pressSequentially('并说明适用条件');
+    assert.equal(await input.inputValue(),'比较两种研究方法\n并说明适用条件');
+    await page.locator('.research-composer-options summary').click();
+    const trigger=page.locator('#researchAnswerStyle');await trigger.press('ArrowDown');
+    const menu=page.getByRole('menu',{name:'回答方式',exact:true});await menu.waitFor();
+    assert.equal(await page.getByRole('menuitemradio',{name:'自动',exact:true}).evaluate(node=>node===document.activeElement),true);
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+    await menu.waitFor({state:'hidden'});
+    assert.equal(await trigger.getAttribute('aria-label'),'回答方式，当前为直接回答');
+    assert.equal(await trigger.evaluate(node=>node===document.activeElement),true);
+    assert.equal(await input.inputValue(),'比较两种研究方法\n并说明适用条件');
+    await input.fill('');await page.locator('.research-composer-options summary').click();
+    assert.equal(await page.locator('#aiResearchSearch').isDisabled(),true);
+   }
    if(route==='map')await page.locator('.wb-boot').waitFor({state:'detached',timeout:30000});
    assert.equal(await page.locator('#content').getByText('页面暂时无法加载',{exact:true}).count(),0,route);
    const dimensions=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth,body:document.body.scrollWidth}));
@@ -45,6 +87,23 @@ try{
    await page.evaluate(()=>scrollTo(0,0));
    await page.screenshot({path:resolve(output,name+'-'+route+'.png')});
   }
+  await page.evaluate(async()=>{const reader=await import('/attachment-preview.mjs');await reader.openPreview({id:'fixture-pdf',name:'fixture.pdf',mime:'application/pdf'},{userId:'fixture-user'})});
+  const reader=page.getByRole('dialog',{name:'文件阅读器'});await reader.waitFor();
+  await reader.locator('.reader-text-layer').getByText('Research evidence browser fixture',{exact:true}).waitFor();
+  await reader.getByRole('button',{name:'目录和全文搜索',exact:true}).click();
+  await reader.getByRole('searchbox',{name:'搜索 PDF 文本'}).fill('evidence');
+  const hit=reader.getByRole('button',{name:'跳转搜索结果',exact:true});await hit.waitFor();await hit.click();
+  assert.equal(await hit.getAttribute('aria-current'),'true');
+  await reader.getByRole('button',{name:'跳转 Evidence',exact:true}).click();
+  await reader.getByRole('button',{name:'选文翻译和问答',exact:true}).click();
+  await reader.getByRole('textbox',{name:'阅读问题'}).fill('What evidence is on this page?');
+  assert.equal(await reader.getByRole('button',{name:'基于选文或本页提问',exact:true}).isDisabled(),true);
+  const readerDimensions=await reader.evaluate(node=>({viewport:node.clientWidth,document:node.scrollWidth,body:document.body.scrollWidth}));
+  assert.ok(readerDimensions.document<=readerDimensions.viewport+2,name+' reader horizontal overflow');
+  report.push({viewport:name,route:'reader',...readerDimensions});
+  await reader.screenshot({path:resolve(output,name+'-reader.png')});
+  await reader.getByRole('button',{name:'关闭阅读助手',exact:true}).click();
+  await page.keyboard.press('Escape');await reader.waitFor({state:'hidden'});
   assert.deepEqual(errors,[],name+' browser errors');await context.close();
  }
  await writeFile(resolve(output,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({screenshots:output,checks:report.length,overflow:report.filter(row=>row.document>row.viewport+2)},null,2));
