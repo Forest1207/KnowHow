@@ -1,3 +1,4 @@
+import {createProjectHome} from './home.js';
 import {createProjectOutputs} from './outputs.js';
 import {createProjectCanvas} from './canvas.js';
 import {createProjectAnalysis} from './analysis.js';
@@ -11,20 +12,17 @@ const {askProject,projectAnalysisPrompt,renderProjectAnalysis}=createProjectAnal
 const {localProjectDay,recordTitle,renderProjectRecord,disposeRecords}=createProjectRecords(host,{get projectDelete(){return projectDelete},get projectReadingEditor(){return projectReadingEditor},get projectAssessmentEditor(){return projectAssessmentEditor},get projectPinEditor(){return projectPinEditor}});
 const {createProject,projectQuestionEditor,projectDelete,linkProjectSource,projectReadingEditor,projectAssessmentEditor}=createProjectEditors(host,{});
 
+const {renderDirectory,renderHeader,renderOverview}=createProjectHome(host,{get createProject(){return createProject},get askProject(){return askProject},get renderProjectRecord(){return renderProjectRecord}});
+
 function showProjects(p){
  disposeRecords();
  if(!host.projectModel){p.append(host.empty('项目组件未加载','请刷新页面后重试'));return}
  p.classList.add('project-page');const t=host.projectTopics().find(t=>t.id===host.projectPage),today=localProjectDay();
- if(!t){p.append(host.title('研究项目','围绕问题组织证据与行动',host.btn('新建研究项目',createProject,'primary')));const cards=host.el('div','cards');p.append(cards);for(const topic of host.projectTopics()){const d=host.projectData(topic),stats=host.projectModel.projectStats(host.workspace.data,topic,today),card=host.el('article','panel');card.append(host.btn(topic.title,()=>host.openProject(topic.id),'topic-title text-btn'),host.el('p','',d.questions.find(q=>q.kind==='question')?.text||'尚无研究问题'),host.el('p','hint',`${d.questions.length} 个问题 · ${stats.tasks} 项待办 · 已读 ${stats.read}/${stats.total}`));cards.append(card)}if(!cards.childNodes.length)cards.append(host.empty('还没有研究项目','从一个想解决的问题开始。'));return}
- if(host.whiteboardTarget)p.append(host.btn('返回研究白板',()=>{host.route.view='map';host.canvasOpen('')},'text-btn'));
- p.append(host.btn('‹ 全部项目',()=>host.openProject(''),'text-btn'),host.title(t.title,'',host.btn('项目提问',()=>askProject(t),'primary')));
- const nav=host.el('nav','project-tabs');nav.setAttribute('aria-label','项目页面');for(const [key,label]of [['overview','总览'],['questions','研究问题'],['sources','资料'],['tasks','任务'],['analysis','证据分析'],['canvas','画布联动'],['outputs','研究成果']]){const b=host.btn(label,()=>{host.projectTab=key;host.render()},host.projectTab===key?'primary':'outline');b.setAttribute('aria-current',host.projectTab===key?'page':'false');nav.append(b)}p.append(nav);
+ if(!t){renderDirectory(p,today);return}
+ renderHeader(p,t);
  const data=host.projectData(t),stats=host.projectModel.projectStats(host.workspace.data,t,today);
  if(host.projectTab==='overview'){
-  const summary=host.el('section','panel');summary.append(host.el('h2','','核心研究问题'),host.el('p','',data.questions.find(q=>q.kind==='question')?.text||'请添加研究问题'));p.append(summary);
-  const grid=host.el('div','project-metrics');for(const [label,value]of [...Object.entries(stats.questions),['未解决问题',stats.gaps],['待办任务',stats.tasks],['逾期任务',stats.overdue],['已读文献',stats.read+'/'+stats.total]]){const card=host.el('div','panel');card.append(host.el('strong','',String(value)),host.el('span','',label));grid.append(card)}p.append(grid);
-  const gaps=host.block(p,'待推进的问题');for(const q of data.questions.filter(q=>q.status!=='已有结论').slice(0,8))gaps.append(host.btn(q.text,()=>{host.projectTab='questions';host.render();document.getElementById('project-question-'+q.id)?.scrollIntoView()},'text-btn'));
-  const tasks=host.block(p,'下一步任务');for(const r of data.records.filter(r=>r.kind==='task'&&!['已完成','已取消'].includes(r.status)).sort((a,b)=>(a.dueDate||'9999').localeCompare(b.dueDate||'9999')).slice(0,5))renderProjectRecord(tasks,t,data.questions.find(q=>q.id===r.questionId),r,{compact:true});if(!stats.tasks)tasks.append(host.el('p','hint','暂无待办任务。可在研究问题下添加。'));
+  renderOverview(p,t,data,stats);
  }else if(host.projectTab==='questions'){
   for(const [kind,heading]of [['question','研究问题'],['gap','未解决问题']]){
    const section=host.el('section','panel'),head=host.el('div','detailhead');head.append(host.el('h2','',heading),host.btn('添加',()=>projectQuestionEditor(t,kind),'outline'));section.append(head);p.append(section);
