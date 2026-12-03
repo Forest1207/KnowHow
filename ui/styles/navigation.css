@@ -300,3 +300,17 @@ body[data-mode=discover] #nav {
   color: var(--muted);
   font-size: var(--text-sm);
 }
+
+/* Collection fold and navigation are sibling buttons in every sidebar mode. */
+.collection-compact-row {
+  display:flex;
+  align-items:center;
+  min-width:0;
+  padding-left:calc(max(0, var(--collection-depth) - 1) * 14px);
+}
+.collection-compact-row .collection {flex:1;min-width:0}
+.collection-compact-row .collection-label {min-width:0;overflow:hidden;text-overflow:ellipsis}
+.collection-compact-row .collection-toggle,
+.collection-compact-row .collection-toggle-spacer {flex:0 0 18px;width:18px;padding:0}
+.collection-compact-row .collection-toggle svg {width:12px;height:12px}
+.collection-compact-row .collection-toggle[aria-expanded=true] svg {transform:rotate(90deg)}

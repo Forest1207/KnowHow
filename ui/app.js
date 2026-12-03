@@ -1,3 +1,5 @@
+import {renderCollections} from './features/navigation/Collections.jsx';
+import {collectionRows} from './features/navigation/collections.js';
 import {renderSidebar,renderHistory} from './features/navigation/Sidebar.jsx';
 import {createFilePicker} from './features/library/file-picker.js';
 const filePicker=createFilePicker({
@@ -960,46 +962,19 @@ function nav(){
     onNavigate:key=>{if(current()){route.view=key;render(true)}},
     onBoards:()=>{if(current()){whiteboardForceHome=true;canvasOpen('')}}
   });
-  const c=$('#collections');c.replaceChildren();
-  const inLibrary=route.view==='library',visibleRows=workspace.data&&(!inLibrary||!libraryCollectionsFolded)?collectionTreeRows():[],parents=new Set((workspace.data?.collections||[]).map(row=>row.parentId).filter(Boolean)),counts=new Map();
-  for(const item of liveItems())for(const id of new Set(item.collectionIds||[]))counts.set(id,(counts.get(id)||0)+1);
-  for(const current of [{id:'all',name:inLibrary?'我的文库':'全部条目',depth:-1},...visibleRows]){
-    const {id,name}=current,isRoot=id==='all',active=inLibrary&&route.collection===id,count=isRoot?liveItems().length:counts.get(id)||0;
-    const b=btn('',()=>{route.collection=id;route.view='library';route.selected=null;render()},'collection'+(active?' active':''));
-    b.title=name;b.setAttribute('aria-current',String(active));
-    const label=el('span','collection-label');
-    if(inLibrary)label.append(libraryGlyph(isRoot?'library':'folder'));
-    label.append(el('span','collection-name',name));append(b,label,el('span','collection-count',count));
-    const hasChildren=isRoot?Boolean(workspace.data?.collections?.length):parents.has(id),expanded=isRoot?!libraryCollectionsFolded:!foldedCollections.has(id);
-    const row=inLibrary?el('div','collection-tree-row'+(active?' active':'')):b;
-    row.dataset.collectionId=id;
-    if(inLibrary){
-      row.dataset.depth=String(current.depth+1);row.setAttribute('style','--collection-depth:'+(current.depth+1));
-      if(hasChildren){
-        const fold=btn('',()=>toggleCollectionFold(id),'collection-toggle');
-        fold.innerHTML=svg('<path d="m9 5 7 7-7 7"/>');fold.setAttribute('aria-label',(expanded?'收起':'展开')+name);fold.setAttribute('aria-expanded',String(expanded));
-        fold.onkeydown=event=>{if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();toggleCollectionFold(id,event.key==='ArrowRight')}};
-        row.append(fold);
-      }else{const spacer=el('span','collection-toggle-spacer');spacer.setAttribute('aria-hidden','true');row.append(spacer)}
-      row.append(b);
-    }else if(!isRoot){
-      b.setAttribute('style','padding-left:'+(8+current.depth*14)+'px');
-      if(hasChildren){const fold=el('span','collection-fold',expanded?'▾':'▸');fold.setAttribute('role','button');fold.tabIndex=0;fold.onclick=event=>{event?.stopPropagation?.();toggleCollectionFold(id)};fold.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();fold.onclick(event)}};fold.setAttribute('aria-label',(expanded?'收起':'展开')+name);fold.setAttribute('aria-expanded',String(expanded));label.prepend(fold)}
-    }
-    if(!isRoot)row.oncontextmenu=event=>openCollectionContext(event,id);
-    if(inLibrary&&workspace.data){libraryDropTarget(row,{kind:'collection',id});if(!isRoot){row.draggable=true;row.ondragstart=event=>startLibraryDrag(event,{kind:'collection',id});row.ondragend=endLibraryDrag}}
-    b.onkeydown=event=>{
-      if(!isRoot&&(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'))openCollectionContext(event,id);
-      else if(inLibrary&&hasChildren&&(event.key==='ArrowLeft'||event.key==='ArrowRight')){event.preventDefault();toggleCollectionFold(id,event.key==='ArrowRight')}
-    };
-    c.append(row);
-  }
-  const trashBox=$('#libraryTrash');trashBox?.replaceChildren();
-  if(trashBox&&inLibrary&&workspace.data){
-    const active=route.collection===TRASH,row=el('div','collection-tree-row collection-trash-row'+(active?' active':'')),b=btn('',()=>{route.collection=TRASH;route.view='library';route.selected=null;render()},'collection'+(active?' active':'')),label=el('span','collection-label'),spacer=el('span','collection-toggle-spacer');
-    spacer.setAttribute('aria-hidden','true');b.title='回收站';b.setAttribute('aria-current',String(active));append(label,libraryGlyph('trash'),el('span','collection-name','回收站'));append(b,label,el('span','collection-count',workspace.data.items.filter(x=>x.deletedAt).length));
-    row.oncontextmenu=openTrashContext;b.onkeydown=event=>{if(isContextKey(event))openTrashContext(event)};b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-keyshortcuts','Shift+F10');row.dataset.collectionId=TRASH;row.dataset.depth='1';row.setAttribute('style','--collection-depth:1');append(row,spacer,b);libraryDropTarget(row,{kind:'trash'});trashBox.append(row);
-  }
+  const inLibrary=route.view==='library',data=workspace.data;
+  const visibleRows=data&&(!inLibrary||!libraryCollectionsFolded)?collectionTreeRows():[];
+  const known=id=>id==='all'||id===TRASH||workspace.data?.collections.some(row=>row.id===id);
+  const props={inLibrary,canDrop:inLibrary&&Boolean(data),icons:Object.fromEntries(['library','folder','trash'].map(key=>[key,libraryGlyph(key).innerHTML])),
+    onOpen:id=>{if(current()&&known(id)){route.collection=id;route.view='library';route.selected=null;render()}},
+    onFold:(id,expanded)=>{if(current()&&known(id))toggleCollectionFold(id,expanded)},
+    onContext:(event,id,trash)=>{if(current()&&known(id)){if(trash)openTrashContext(event);else openCollectionContext(event,id)}},
+    bindDrop:(node,target)=>libraryDropTarget(node,target,()=>current()&&(target.kind==='trash'||known(target.id))),
+    onDragStart:(event,drag)=>{if(current()&&known(drag.id))startLibraryDrag(event,drag);else event.preventDefault()},
+    onDragEnd:endLibraryDrag
+  };
+  renderCollections($('#collections'),{...props,rows:collectionRows({collections:data?.collections||[],items:data?.items||[],visibleRows,inLibrary,selected:route.collection,folded:foldedCollections,rootFolded:libraryCollectionsFolded})});
+  renderCollections($('#libraryTrash'),{...props,rows:inLibrary&&data?[{id:TRASH,name:'回收站',depth:0,trash:true,active:route.collection===TRASH,count:data.items.filter(item=>item.deletedAt).length}]:[]});
 }
 let libraryDrag=null;
 let pendingAttachmentCleanup=0;
@@ -1027,10 +1002,10 @@ function libraryDropAction(target,shift){
   if(d.kind==='attachment'&&target.kind==='item'){const to=workspace.data.items.find(x=>x.id===target.id);return to&&to.id!==d.itemId&&!to.deletedAt?{effect:'move',run:()=>moveLibraryAttachment(d.id,d.itemId,to.id)}:null}
   return null;
 }
-function libraryDropTarget(node,target){
-  node.ondragover=event=>{const action=libraryDropAction(target,event.shiftKey);if(!action)return;event.preventDefault();if(event.dataTransfer)event.dataTransfer.dropEffect=action.effect;node.classList?.add?.('drop-target')};
+function libraryDropTarget(node,target,current=()=>true){
+  node.ondragover=event=>{const action=current()?libraryDropAction(target,event.shiftKey):null;if(!action)return;event.preventDefault();if(event.dataTransfer)event.dataTransfer.dropEffect=action.effect;node.classList?.add?.('drop-target')};
   node.ondragleave=event=>{if(!node.contains?.(event.relatedTarget))node.classList?.remove?.('drop-target')};
-  node.ondrop=event=>{node.classList?.remove?.('drop-target');const action=libraryDropAction(target,event.shiftKey);if(!action)return;event.preventDefault();event.stopPropagation?.();endLibraryDrag();action.run()};
+  node.ondrop=event=>{node.classList?.remove?.('drop-target');const action=current()?libraryDropAction(target,event.shiftKey):null;if(!action)return;event.preventDefault();event.stopPropagation?.();endLibraryDrag();action.run()};
 }
 function updateLibraryItem(id,change,message){if(workspace.busy||!workspace.data)return false;const next=clone(workspace.data),item=next.items.find(x=>x.id===id);if(!item)return false;change(item);return mutate(next,message)}
 function trashLibraryItem(id){return updateLibraryItem(id,x=>{x.deletedAt=new Date().toISOString()},'已移到回收站，可在回收站恢复')}
