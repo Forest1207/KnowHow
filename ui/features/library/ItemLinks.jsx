@@ -34,7 +34,14 @@ export function createItemLinkFields(host,links,target,onChange) {
   const owner=host.session.user?.id,epoch=host.session.epoch;let serial=0,error='',disposed=false,focus=null;
   const make=value=>({key:serial++,value:{...value,topic:value.topic||host.workspace.data.topics[0]?.id||'',relation:value.relation||'补充',note:value.note||''}});
   let rows=links.map(make);
-  const current=()=>!disposed&&section.isConnected&&!host.session.expired&&owner===host.session.user?.id&&epoch===host.session.epoch;
+  const dialog=section.closest('dialog');let connected=section.isConnected;
+  const observer=new section.ownerDocument.defaultView.MutationObserver(records=>{
+    if(records.some(record=>Array.from(record.addedNodes).some(node=>node===section||node.contains(section))))connected=true;
+    if(section.isConnected)connected=true;else if(connected)read.dispose();
+  });
+  observer.observe(section.ownerDocument.body,{childList:true,subtree:true});
+  const closed=()=>{if(!dialog.open)read.dispose()};dialog?.addEventListener('close',closed);
+  const current=()=>!disposed&&section.isConnected&&(!dialog||dialog.open)&&!host.session.expired&&owner===host.session.user?.id&&epoch===host.session.epoch;
   const read=()=>{if(!current())throw Error('编辑上下文已变化，请重新打开');return normalizeItemLinks(rows.map(row=>row.value),host.workspace.data.topics)};
   function render(){mountReact(section,<ItemLinks {...{rows,error,focus,actions}} topics={host.workspace.data.topics}/>)}
   function publish(){if(!current())return;try{read();error='';onChange?.()}catch(failure){error=failure.message}if(current())render()}
@@ -43,5 +50,5 @@ export function createItemLinkFields(host,links,target,onChange) {
     add:()=>{if(!current()||!host.workspace.data.topics.length)return;const row=make({});rows.push(row);focus={key:row.key};publish()},
     remove:key=>{if(!current())return;const index=rows.findIndex(row=>row.key===key);if(index<0)return;rows=rows.filter(row=>row.key!==key);focus={key:rows[Math.min(index,rows.length-1)]?.key??null};publish()}
   };
-  read.dispose=()=>{disposed=true;unmountReact(section)};render();return read;
+  read.dispose=()=>{if(disposed)return;disposed=true;observer.disconnect();dialog?.removeEventListener('close',closed);unmountReact(section)};render();return read;
 }

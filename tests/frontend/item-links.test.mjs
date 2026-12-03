@@ -37,4 +37,17 @@ await test('old sessions and disposed editors cannot publish or read stale links
 await test('empty project list disables adding relations',async()=>{
  const f=fixture([],[]);await tick();assert.equal(document.querySelector('.item-links > button').disabled,true);document.querySelector('.item-links > button').click();await tick();assert.equal(f.rows().length,0);assert.equal(f.changes(),0);f.read.dispose();
 });
+await test('detached relation editors release their root and cannot revive on reattachment',async()=>{
+ const f=fixture([{topic:'t',relation:'补充'}]);await tick();const section=document.querySelector('.item-links'),note=section.querySelector('textarea');section.remove();await tick();
+ assert.equal(section.childElementCount,0);document.querySelector('#fields').append(section);note.value='late';fire(note,'input');fire(note,'change');assert.equal(f.changes(),0);assert.throws(f.read,/上下文/);f.read.dispose();
+});
+await test('closed dialogs reject relation events immediately and release controls on close',async()=>{
+ const f=fixture([{topic:'t',relation:'补充'}]);f.read.dispose();const dialog=document.createElement('dialog');document.body.append(dialog);dialog.append(document.querySelector('#fields'));dialog.showModal();
+ const read=createItemLinkFields(f.host,[{topic:'t',relation:'补充'}]);await tick();const section=dialog.querySelector('.item-links:last-child'),note=section.querySelector('textarea');dialog.close();
+ note.value='late';fire(note,'input');fire(note,'change');assert.throws(read,/上下文/);dialog.dispatchEvent(new window.Event('close'));assert.equal(section.childElementCount,0);read.dispose();
+});
+await test('delayed close events do not dispose a newly opened relation editor',async()=>{
+ const f=fixture();f.read.dispose();const dialog=document.createElement('dialog');document.body.append(dialog);dialog.append(document.querySelector('#fields'));dialog.showModal();
+ const read=createItemLinkFields(f.host,[{topic:'t',relation:'补充'}]);await tick();dialog.dispatchEvent(new window.Event('close'));assert.equal(read().length,1);assert.ok(dialog.querySelector('textarea'));read.dispose();dialog.close();
+});
 } finally {await rm(temp,{recursive:true,force:true});window.happyDOM.abort()}
