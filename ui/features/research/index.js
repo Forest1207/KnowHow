@@ -1,3 +1,6 @@
+import {createResearchComposer} from './composer.js';
+import {createResearchCandidates} from './candidates.js';
+import {createResearchMessages} from './messages.js';
 import {createResearchSession} from './session-controller.js';
 import {createConversationActions} from './conversation-actions.js';
 import {createProcessView,updateLiveProcess} from './process-view.js';
@@ -6,39 +9,17 @@ import {researchSourceText} from './citation-model.mjs';
 import {createCitationView} from './citations.js';
 // Feature lifecycle and shared state are supplied explicitly by the workbench.
 export function createFeature(host){
+const {renderComposer}=createResearchComposer(host,{get aiResearchSearch(){return aiResearchSearch},get attachResearchFile(){return attachResearchFile},get loadResearchProviders(){return loadResearchProviders},get switchResearchProvider(){return switchResearchProvider},get stopResearchJob(){return stopResearchJob}});
+const {researchField,researchDuplicate,researchChosen,researchImportReady,renderResearchResults,importResearchSelection}=createResearchCandidates(host,{get researchSourceText(){return researchSourceText}});
+const {researchBulbIcon,researchJobView,updateResearchJobView,researchBranchActions,researchBubble,researchProcessView,selectResearchFollowup,researchTurnView}=createResearchMessages(host,{get researchSelectBranch(){return researchSelectBranch},get researchReviseTurn(){return researchReviseTurn},get researchProcessPanel(){return researchProcessPanel},get researchCurrent(){return researchCurrent},get researchAnswerBody(){return researchAnswerBody},get researchCitation(){return researchCitation}});
 const {pollResearchProgress,researchRequestCurrent,adoptResearchResult,startResearchObservation,observeResearchResult,researchCurrent,researchJobsEnabled,watchResearchJob,restoreResearchJob,stopResearchJob,researchHistorySearch,loadResearchHistory,restoreResearchConversation,researchPendingIsStale,recoverResearchPending,loadResearchProviders,switchResearchProvider,attachResearchFile,aiResearchSearch,legacyResearchSearch}=createResearchSession(host,{get researchLiveView(){return researchLiveView},get updateLiveProcess(){return updateLiveProcess},get updateResearchJobView(){return updateResearchJobView},get renderResearchSidebar(){return renderResearchSidebar}});
 const {researchSelectBranch,researchReviseTurn}=createConversationActions(host,{aiResearchSearch});
 const {researchProcessQueries,researchProcessList,researchProcessLiveList,researchProcessPanel,researchLiveView,researchStep}=createProcessView(host);
 const {researchOpenCitation,researchAnswerBody,researchCitation}=createCitationView(host);
 
-
-
-
-
-
-
-
-
-
-
-
-function researchBulbIcon(){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('class','research-followups-icon');svg.setAttribute('aria-hidden','true');const path=document.createElementNS(ns,'path');path.setAttribute('d','M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z');svg.append(path);return svg}
-
-
-function researchJobView(){const box=host.el('section','research-stream');box.append(host.el('p','research-status',host.researchActiveJob?.phase||'等待生成'));const text=host.el('div','research-answer-text research-stream-text',host.researchActiveJob?.text||'');text.id='researchStreamingText';box.append(text,host.el('p','hint','生成中'));const jump=host.btn('回到最新',()=>{const s=host.$('#researchScroll');if(s)s.scrollTop=s.scrollHeight},'text-btn');box.append(jump);return box}
-function updateResearchJobView(){const text=host.$('#researchStreamingText'),scroll=host.$('#researchScroll'),follow=scroll&&scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<100;if(text)text.textContent=host.researchActiveJob?.text||'';const label=host.$('.research-stream .research-status');if(label)label.textContent=host.researchActiveJob?.phase||'正在生成';if(follow)scroll.scrollTop=scroll.scrollHeight}
-
-
-
-
-
-function researchBranchActions(turn){const row=host.el('div','research-turn-actions');const siblings=(host.researchConversation?.branches||[]).filter(b=>b.parentId===(host.researchConversation.branches.find(x=>x.id===turn.id)?.parentId||null));if(siblings.length>1){const select=host.el('select');select.setAttribute('aria-label','回答分支');siblings.forEach((b,i)=>select.add(new Option((i+1)+' / '+siblings.length+' · '+b.question.slice(0,25),b.id)));select.value=turn.id;select.disabled=host.researchPending;select.onchange=()=>{let id=select.value;const seen=new Set();while(!seen.has(id)){seen.add(id);const child=host.researchConversation.branches.filter(b=>b.parentId===id).at(-1);if(!child)break;id=child.id}void researchSelectBranch(id).catch(e=>host.notify(e.message,true))};row.append(select)}for(const [label,edit] of [['编辑问题',true],[turn.status==='error'?'重试':'重新生成',false]]){const b=host.btn(label,()=>void researchReviseTurn(turn,edit),'text-btn');b.disabled=host.researchPending;row.append(b)}return row}
-
-
 function researchConversationMenu(){const menu=host.el('details','research-conversation-menu');menu.append(host.el('summary','','更多'));menu.append(host.btn('重命名',async()=>{const conversation=host.researchConversation,epoch=host.researchEpoch;const title=await host.promptDialog({title:'对话名称',value:host.researchConversation.title,confirmLabel:'保存'});if(!title||host.researchEpoch!==epoch||host.researchConversation?.id!==conversation.id)return;try{const result=await host.api('/api/research/conversations/'+host.researchConversation.id,{method:'PATCH',body:JSON.stringify({title,revision:host.researchConversation.revision})});host.researchConversation=result.conversation;host.researchRefresh()}catch(e){host.notify(e.message,true)}},'text-btn'));for(const [format,label] of [['markdown','导出当前分支 Markdown'],['json','导出完整会话 JSON']]){const a=host.el('a','text-btn',label);a.href='/api/research/conversations/'+host.researchConversation.id+'/export?format='+format;a.download='conversation.'+(format==='json'?'json':'md');menu.append(a)}menu.append(host.btn('删除对话',async()=>{const conversationId=host.researchConversation.id,epoch=host.researchEpoch;if(!await host.promptDialog({title:'删除对话',message:'删除这段对话及其专属附件？已保存的项目证据会保留。',confirmLabel:'删除',destructive:true})||host.researchEpoch!==epoch||host.researchConversation?.id!==conversationId)return;const id=conversationId;try{await host.api('/api/research/conversations/'+id,{method:'DELETE'});host.newResearchConversation();host.researchHistory=host.researchHistory.filter(c=>c.id!==id);host.researchRefresh()}catch(e){host.notify(e.message,true)}},'text-btn'));return menu}
 function subscriptions(p){renderResearch(p)}
-function researchField(parent,label,tag,value,id){const wrapper=host.el('label','research-field',label),input=host.el(tag);input.value=value??'';input.id=id;input.setAttribute('aria-label',label);wrapper.append(input);parent.append(wrapper);return input}
-function researchBubble(text,file=''){const row=host.el('div','research-user');if(file)row.append(host.el('div','research-file research-file-sent',file));row.append(host.el('div','research-bubble',text));return row}
+
 function renderResearchSidebar(){
  let panel=host.$('#researchHistoryPanel');if(!panel){panel=host.el('section','research-history-panel');panel.id='researchHistoryPanel';panel.setAttribute('aria-label','对话记录');host.$('.sidebar-scroll')?.prepend(panel)}
  const rows=host.researchHistory.slice();if(host.researchConversation?.id&&!rows.some(row=>row.id===host.researchConversation.id))rows.unshift(host.researchConversation);
@@ -46,90 +27,6 @@ function renderResearchSidebar(){
  mountHistoryPanel(panel,{rows,selectedId:host.researchConversation?.id,query:host.researchHistoryQuery,project:host.researchHistoryProject,topics:host.workspace.data.topics,navigationBlocked:host.researchNavigationBlocked(),pending:host.researchPending,loading:host.researchLoading,hasMore:host.researchHistoryNext!==null,icon:host.icons.notes,onNew:host.newResearchConversation,onRefresh:()=>run(()=>loadResearchHistory(false)),onQuery:value=>{host.researchHistoryQuery=value;clearTimeout(host.researchSearchTimer);host.researchSearchTimer=setTimeout(()=>run(()=>researchHistorySearch()),300)},onProject:value=>{host.researchHistoryProject=value;run(()=>researchHistorySearch())},onOpen:id=>run(()=>restoreResearchConversation(id)),onHit:(conversationId,turnId)=>run(async()=>{const owner=host.session.user?.id;await restoreResearchConversation(conversationId);if(!host.session.expired&&host.session.user?.id===owner&&host.researchConversation?.id===conversationId)await researchSelectBranch(turnId)}),onMore:()=>run(()=>researchHistorySearch(true))});
 }
 
-
-
-
-
-
-function researchProcessView(turn){return researchProcessPanel(turn.process,{citations:turn.answer?.citations||[],key:'turn:'+turn.id})}
-
-function selectResearchFollowup(turnId,text,context){
- if(host.workspace.busy||host.session.expired||host.researchPending||host.researchLoading||host.researchUncertainId||host.researchConversation?.pending||!researchCurrent(context.epoch,context.owner)||host.researchConversation?.id!==context.conversationId)return false;
- const turn=host.researchConversation?.turns?.at(-1);if(turn?.id!==turnId||turn.status!=='complete'||!turn.answer?.followUps?.some(value=>typeof value==='string'&&value.trim()===text))return false;
- if(host.researchQuestion.trim()&&host.researchQuestion.trim()!==text){host.notify('输入框中已有草稿，请先发送或清空');host.$('#researchQuestion')?.focus();return false}
- host.researchQuestion=text;host.researchMode='auto';host.researchRefresh();host.$('#researchQuestion')?.focus({preventScroll:true});return true
-}
-function researchTurnView(turn){const box=host.el('article','research-turn');box.append(researchBubble(turn.question,turn.fileName));if(turn.answer?.silent===true){box.dataset.turnId=turn.id;const process=researchProcessView(turn);if(process)box.append(process);return box}const reply=host.el('div','research-reply'),answer=turn.answer||{},citations=Array.isArray(answer.citations)?answer.citations:[],evidence=new Map();
- const byline=host.el('div','research-assistant-label');const mark=host.el('img','research-assistant-avatar kh-logo');mark.src='/knowhow-logo.png';mark.alt='';mark.width=22;mark.height=22;byline.append(mark,host.el('span','','KnowHow'));reply.append(byline);const process=researchProcessView(turn);if(process)reply.append(process);
- const terms=host.evidenceSearchTerms(turn.question,[],[...(turn.plan?.blocks||[]).flat(),...(turn.process?.search?.plan?.blocks||[]).flat()]);citations.forEach(c=>evidence.set(String(c.number),researchCitation(c,terms)));reply.append(researchAnswerBody(answer.text,evidence,answer.citationMentions));
- if(citations.length){const sources=host.el('details','research-answer-sources');const head=host.el('summary','research-sources-toggle');head.append(host.el('span','',(turn.action==='web'?'网页来源':'参考文献')+` (${citations.length})`),host.el('span','research-sources-chevron','⌄'));sources.append(head);for(const source of evidence.values())sources.append(source);reply.append(sources)}
- if(turn.status==='complete'&&turn.id===host.researchConversation?.turns?.at(-1)?.id&&Array.isArray(answer.followUps)&&answer.followUps.length){const context={conversationId:host.researchConversation.id,epoch:host.researchEpoch,owner:host.session.user?.id},follow=host.el('div','research-followups'),list=host.el('div','research-followup-list'),toggle=host.el('button','research-followups-head');toggle.type='button';toggle.setAttribute('aria-expanded',String(host.researchFollowupsOpen));toggle.append(researchBulbIcon(),host.el('span','','后续问题'),host.el('span','research-followups-chevron',host.researchFollowupsOpen?'⌃':'⌄'));toggle.onclick=()=>{host.researchFollowupsOpen=!host.researchFollowupsOpen;host.researchRefresh()};list.hidden=!host.researchFollowupsOpen;[...new Set(answer.followUps.filter(text=>typeof text==='string'&&text.trim()&&!/[<>]|\[\d+\]/.test(text)&&text.trim().length<=180).map(text=>text.trim()))].slice(0,3).forEach(text=>{const button=host.btn(text,()=>selectResearchFollowup(turn.id,text,context),'research-followup');button.prepend(host.el('span','research-followup-arrow','↳'));button.disabled=host.workspace.busy||host.session.expired||host.researchPending||host.researchLoading||Boolean(host.researchUncertainId||host.researchConversation?.pending);list.append(button)});if(list.childNodes.length){follow.append(toggle,list);reply.append(follow)}}
- if(turn.status==='complete'&&answer.text){
-  const sources=citations.map(c=>{
-   const url=host.safeURL(c.url)||host.safeURL(c.landingUrl)||(c.doi?'https://doi.org/'+encodeURI(c.doi):'');
-   const passages=[...new Set([c.webExcerpt,c.quote,...(c.passages||[]).map(p=>p.excerpt)].filter(Boolean))];
-   return ['['+c.number+'] '+c.title,url,...passages.map(p=>'> '+p.split('\n').join('\n> '))].filter(Boolean).join('\n\n');
-  });
-  reply.append(host.researchNoteAction(['# '+turn.question,answer.text,...sources].join('\n\n'),'answer-'+turn.id),host.btn('保存到研究项目',()=>host.saveProjectAnswer(turn,citations),'text-btn'));
- }
- reply.append(researchBranchActions(turn));box.append(reply);box.dataset.turnId=turn.id;box.querySelectorAll('details').forEach((node,index)=>node.dataset.researchKey=turn.id+':'+index);return box}
-function answerStylePicker(){
- const choices=[['auto','自动'],['direct','直接回答'],['teach','教学讲解'],['research','研究分析'],['execute','执行协作']];
- const wrap=host.el('div','research-menu-wrap answer-style-picker');
- const trigger=host.btn('',()=>{},'research-model research-mode');
- trigger.id='researchAnswerStyle';
- trigger.disabled=host.researchPending||host.researchLoading;
- trigger.setAttribute('aria-haspopup','menu');
- trigger.setAttribute('aria-controls','researchAnswerStyleMenu');
- trigger.setAttribute('aria-expanded','false');
- const menu=host.el('div','answer-style-menu');
- menu.id='researchAnswerStyleMenu';
- menu.setAttribute('popover','auto');menu.setAttribute('role','menu');menu.setAttribute('aria-label','回答方式');
- const items=choices.map(([value,label])=>{
-  const item=host.btn(label,()=>{host.researchAnswerStyle=value;sync();menu.hidePopover();trigger.focus()},'answer-style-item');
-  item.setAttribute('role','menuitemradio');item.tabIndex=-1;menu.append(item);return item;
- });
- function sync(){
-  const index=choices.findIndex(([value])=>value===host.researchAnswerStyle);
-  trigger.textContent=choices[index][1];trigger.setAttribute('aria-label','回答方式，当前为'+choices[index][1]);
-  items.forEach((item,i)=>item.setAttribute('aria-checked',String(i===index)));
- }
- function position(){
-  const anchor=trigger.getBoundingClientRect(),gap=6,edge=8;
-  const above=anchor.top-gap-edge,below=innerHeight-anchor.bottom-gap-edge;
-  const up=above>=menu.scrollHeight||above>=below;
-  menu.style.maxHeight=Math.max(0,up?above:below)+'px';
-  menu.style.top=(up?Math.max(edge,anchor.top-gap-menu.offsetHeight):anchor.bottom+gap)+'px';
-  menu.style.left=Math.max(edge,Math.min(anchor.right-menu.offsetWidth,document.documentElement.clientWidth-menu.offsetWidth-edge))+'px';
- }
- function open(){
-  menu.showPopover();position();menu.querySelector('[aria-checked="true"]').focus({preventScroll:true});
- }
- trigger.onclick=null;trigger.popoverTargetElement=menu;trigger.popoverTargetAction='toggle';
- menu.addEventListener('toggle',e=>{if(e.newState==='open'&&menu.matches(':popover-open')){position();menu.querySelector('[aria-checked="true"]').focus({preventScroll:true})}});
- trigger.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();open()}};
- menu.onkeydown=e=>{
-  const index=items.indexOf(document.activeElement);
-  if(e.key==='Escape'||e.key==='Tab'){
-   if(e.key==='Escape'){e.preventDefault();e.stopPropagation()}
-   menu.hidePopover();trigger.focus();return;
-  }
-  const next={ArrowDown:(index+1)%items.length,ArrowUp:(index+items.length-1)%items.length,Home:0,End:items.length-1}[e.key];
-  if(next!==undefined){e.preventDefault();items[next].focus()}
- };
- let events=null,observer=null;
- function cleanup(){events?.abort();observer?.disconnect();events=observer=null}
- menu.addEventListener('beforetoggle',e=>{
-  const opened=e.newState==='open';trigger.setAttribute('aria-expanded',String(opened));cleanup();
-  if(opened){
-   events=new AbortController();window.addEventListener('resize',position,{signal:events.signal});
-   document.addEventListener('scroll',position,{capture:true,signal:events.signal});
-   observer=new MutationObserver(()=>{if(!wrap.isConnected)cleanup()});
-   observer.observe(document.querySelector('#content'),{childList:true,subtree:true});
-  }
- });
- sync();wrap.append(trigger,menu);return wrap;
-}
 function renderResearch(p){
  if(host.researchOwner!==(host.session.user?.id||null))host.resetResearch();p.classList.add('research-page');
  renderResearchSidebar();
@@ -146,66 +43,10 @@ function renderResearch(p){
  if(host.researchSession&&host.researchPapersOpen){const papers=host.el('aside','research-papers');papers.id='researchPapers';papers.tabIndex=-1;papers.setAttribute('aria-label','本次文献');const paperHead=host.el('div','research-papers-head'),close=host.btn('×',()=>{host.researchPapersOpen=false;host.researchRefresh()},'icon-button');close.setAttribute('aria-label','关闭文献面板');paperHead.append(host.el('strong','',`文献 · ${host.researchSession.candidates?.length||0} 篇`),close);papers.append(paperHead);renderResearchResults(papers);papers.querySelectorAll('details').forEach((node,index)=>node.dataset.researchKey='papers:'+host.researchSession.id+':'+index);workspace.append(papers)}
 
  p.append(workspace);
- const dock=host.el('div','research-dock'),form=host.el('section','composer research-composer');form.id='researchForm';const question=host.el('textarea','research-query');question.id='researchQuestion';question.value=host.researchQuestion;question.rows=1;question.maxLength=2000;question.placeholder=host.researchStage==='responding'?'输入下一条消息':'发送消息';question.setAttribute('aria-label','研究问题');question.disabled=host.researchNavigationBlocked()||host.researchLoading;question.oninput=()=>{host.researchQuestion=question.value;host.researchMode='auto';const go=host.$('#aiResearchSearch');if(go)go.disabled=!host.researchActiveJob&&(host.researchPending||!(host.researchQuestion.trim()||host.researchFile))};question.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault?.();aiResearchSearch()}};form.append(question);
- if(host.researchStage==='reading')form.prepend(host.el('div','research-file research-status','正在读取文件…'));
- if(host.researchFile){const chip=host.el('div','research-file');chip.append(host.el('span','research-file-icon',/\.pdf$/i.test(host.researchFile.name)?'PDF':'TXT'),host.el('span','research-file-name',host.researchFile.name));const x=host.btn('×',()=>{host.researchFile=null;host.researchRefresh()},'icon-button');x.setAttribute('aria-label','移除文件 '+host.researchFile.name);x.disabled=host.researchPending;chip.append(x);form.prepend(chip)}
- const bar=host.el('div','composer-actions research-bar'),addWrap=host.el('div','research-menu-wrap'),add=host.btn('＋',()=>{host.researchMenu=host.researchMenu==='add'?'':'add';host.researchRefresh()},'icon-button research-add');add.id='researchAdd';add.setAttribute('aria-label','添加');add.setAttribute('aria-expanded',String(host.researchMenu==='add'));add.disabled=host.researchPending;addWrap.append(add);
- const picker=host.el('input');picker.type='file';picker.hidden=true;picker.accept='.pdf,.txt,.md,.tex,.bib,application/pdf,text/plain,text/markdown';picker.id='researchFileInput';picker.onchange=()=>{const file=picker.files?.[0];picker.value='';if(file)attachResearchFile(file)};addWrap.append(picker);
- if(host.researchMenu==='add'){const menu=host.el('div','research-menu');const up=host.btn('',()=>{host.researchMenu='';host.researchRefresh();host.$('#researchFileInput')?.click?.()},'research-menu-item');up.id='researchUpload';host.append(up,host.el('span','research-menu-glyph','⎘'),host.el('span','','上传文件'));menu.append(up);addWrap.append(menu)}
- const modelWrap=host.el('div','research-menu-wrap research-model-wrap'),active=host.researchProviders?.find(p=>p.active),model=host.btn(active?active.model:'选择模型',()=>{host.researchMenu=host.researchMenu==='model'?'':'model';if(host.researchMenu==='model')loadResearchProviders();host.researchRefresh()},'research-model');model.id='researchModel';model.setAttribute('aria-label','AI 模型');model.setAttribute('aria-expanded',String(host.researchMenu==='model'));model.disabled=host.researchPending;modelWrap.append(model);
- if(host.researchMenu==='model'){const menu=host.el('div','research-menu');if(!host.researchProviders)menu.append(host.el('p','hint','正在读取…'));else{host.researchProviders.filter(p=>p.hasKey).forEach(p=>{const item=host.btn('',()=>switchResearchProvider(p),'research-menu-item'+(p.active?' active':''));host.append(item,host.el('span','research-menu-label',p.model),host.el('span','research-menu-value',p.name+(p.active?' ✓':'')));menu.append(item)});if(!host.researchProviders.some(p=>p.hasKey))menu.append(host.el('p','hint','还没有可用的 AI 服务'))}const manage=host.btn('管理 AI 服务…',()=>{host.researchMenu='';host.researchRefresh();window.openSettingsPanel?.('ai')},'research-menu-item research-menu-manage');menu.append(manage);modelWrap.append(menu)}
- const answerStyle=answerStylePicker();
- const go=host.btn(host.researchActiveJob?'■':host.researchPending?'…':'↑',()=>host.researchActiveJob?stopResearchJob():aiResearchSearch(),'send-button');go.id='aiResearchSearch';go.setAttribute('aria-label',host.researchActiveJob?'停止生成':'发送消息并使用配置的模型');go.disabled=!host.researchActiveJob&&(host.researchPending||!(host.researchQuestion.trim()||host.researchFile));const options=host.el('details','research-composer-options');options.append(host.el('summary','','模型与回答方式'),modelWrap,answerStyle);host.append(bar,addWrap,options,go);form.append(bar);
- const binding=host.researchConversation?.projectBinding||host.projectRequest().projectBinding;if(binding){const project=workspace.data.topics.find(t=>t.id===binding.id);form.prepend(host.el('p','research-focus-summary',[project?.title,project?.project?.questions?.find(q=>q.id===binding.questionId)?.text].filter(Boolean).join(' · ')))}
- if(host.researchConversation?.attachment&&!host.researchFile){const attachment=host.researchConversation.attachment;form.prepend(host.el('p','research-focus-summary','附件：'+(attachment.fileName||attachment.name||'文字摘录')))}
- if(host.researchFocus.size){const focus=host.el('div','research-focus-summary'),chip=host.el('span','research-focus-chip'),clear=host.btn('×',()=>{host.researchFocus.clear();host.researchRefresh()},'icon-button');clear.setAttribute('aria-label','取消关注全部文献');chip.append(host.el('span','',`关注 ${host.researchFocus.size} 篇文献`),clear);focus.append(chip);form.prepend(focus)}
- go.disabled=!host.researchActiveJob&&(host.researchPending||host.researchLoading||!(host.researchQuestion.trim()||host.researchFile));dock.append(form);p.append(dock);if(!host.researchProviders&&!host.researchProviderLoading)void loadResearchProviders();
+ p.append(renderComposer());
  if(host.researchScrollToEnd){host.researchScrollToEnd=false;requestAnimationFrame(()=>{if(host.route.view==='subscriptions'){const scroller=host.$('#researchScroll');if(scroller){const last=host.$('#researchThread')?.querySelector('.research-turn:last-of-type');scroller.scrollTop=host.researchPending||!last?scroller.scrollHeight:last.getBoundingClientRect().top-scroller.getBoundingClientRect().top+scroller.scrollTop-20;if(!host.researchPending&&!host.researchLoading)host.$('#researchQuestion')?.focus({preventScroll:true})}}})}
  if(!host.researchInitialized&&!host.session.expired){host.researchInitialized=true;void loadResearchHistory(true)}
 }
 
-
-
-
-
-
-
-
-
-function researchDuplicate(c){const doi=host.doiKey(c.doi||c.provenance?.identifiers?.doi),pmid=String(c.pmid||c.provenance?.identifiers?.pmid||'');return host.workspace.data.items.some(item=>Boolean(doi&&host.doiKey(item.doi||item.provenance?.identifiers?.doi)===doi||pmid&&String(item.pmid||item.provenance?.identifiers?.pmid||'')===pmid))}
-function researchChosen(){return (host.researchSession?.candidates||[]).filter(c=>host.researchSelection.has(c.id)&&!researchDuplicate(c))}
-function researchImportReady(){return !host.researchPending&&!host.researchLoading&&!host.workspace.busy&&host.researchConsent&&researchChosen().length>0&&researchChosen().every(c=>['article','review'].includes(host.researchTypes[c.id]))}
-function renderResearchResults(p){
- const session=host.researchSession,panel=host.el('section','panel research-results');panel.id='researchResults';const candidates=session.candidates||[];
- const sources=[...(Array.isArray(session.sources)?session.sources:Object.entries(session.sources||{}).map(([source,v])=>({source,...v}))),...(Array.isArray(session.agentSources)?session.agentSources:[])];const failures=sources.filter(s=>['error','failed','unavailable','partial'].includes(s.status));const completed=sources.some(s=>['ok','empty','complete','partial'].includes(s.status));
- if(!candidates.length)panel.append(host.el('p','',!completed&&sources.length?'本次检索未完成，请重试或更换来源。':failures.length?'可用来源没有匹配结果；部分来源未完成。':'没有匹配结果。请调整关键词组或年份。'));;
- const actions=host.el('div','research-import');const destination=host.el('div','research-options'),collectionSelect=researchField(destination,'收藏集（可选）','select',host.researchCollection,'researchCollection');collectionSelect.add(new Option('不加入收藏集',''));host.workspace.data.collections.forEach(c=>collectionSelect.add(new Option(c.name,c.id)));collectionSelect.value=host.researchCollection;collectionSelect.onchange=()=>{host.researchCollection=collectionSelect.value;host.researchConsent=false;host.researchRefresh()};const topic=researchField(destination,'知识域（可选）','select',host.researchTopic,'researchTopic');topic.add(new Option('不关联知识域',''));host.workspace.data.topics.forEach(t=>topic.add(new Option(t.title,t.id)));topic.value=host.researchTopic;topic.onchange=()=>{host.researchTopic=topic.value;host.researchConsent=false;host.researchRefresh()};if(host.researchTopic){const relation=researchField(destination,'关联类型','select',host.researchRelation,'researchRelation');for(const name of ['补充','挑战','迁移','前置'])relation.add(new Option(name,name));relation.value=host.researchRelation;relation.onchange=()=>{host.researchRelation=relation.value;host.researchConsent=false;host.researchRefresh()}}actions.append(destination);
- const consentLabel=host.el('label','review-choice'),consent=host.el('input');consent.type='checkbox';consent.checked=host.researchConsent;consent.disabled=host.researchPending;consent.setAttribute('aria-label','确认入库所选文献');const count=host.el('span'),importButton=host.btn('入库所选',importResearchSelection,'primary');importButton.id='importResearch';const update=()=>{count.textContent=`已选 ${researchChosen().length} 条`;host.setReviewDisabled(importButton,!researchImportReady())};consent.onchange=()=>{host.researchConsent=consent.checked;update()};host.append(consentLabel,consent,host.el('span','','确认文献类型和入库位置'));host.append(actions,consentLabel,count,importButton);
- const list=host.el('div','research-result-list');candidates.slice(0,60).forEach((c,index)=>{const terms=host.evidenceSearchTerms(session.plan?.question,c.rank?.matchedTerms||[],(session.plan?.blocks||[]).flat());const row=host.el('article','research-candidate'),heading=host.el('label','review-choice'),check=host.el('input');check.type='checkbox';check.checked=host.researchSelection.has(c.id);check.disabled=host.researchPending||researchDuplicate(c);check.setAttribute('aria-label','选择文献 '+c.title);check.onchange=()=>{if(check.checked)host.researchSelection.add(c.id);else host.researchSelection.delete(c.id);host.researchConsent=false;host.researchRefresh()};host.append(heading,check,host.hitEl('strong','',`[${index+1}] ${c.title}`,terms));const tags=host.el('div','research-tags'),tag=(label,kind='',title='')=>{const node=host.el('span','research-tag'+(kind?' '+kind:''),label);if(title)node.title=title;tags.append(node)};
- tag(host.researchSourceNames[c.source]||c.source);const kind=c.source==='arXiv'?'预印本':c.type==='review'?'综述':c.type==='article'?'论文':'';if(kind)tag(kind);
- if(c.rank?.concepts)tag(`概念 ${c.rank.matchedConcepts}/${c.rank.concepts}`,c.rank.matchedConcepts===c.rank.concepts?'is-good':'','检索概念覆盖');if(c.citedBy!=null)tag(`被引 ${c.citedBy}`);
- if(c.agent)tag('AI 判定相关','is-good',c.agent.reason||'');if(c.passages?.length)tag('附原文','is-good');if(c.via)tag(c.via.kind==='reference'?'参考文献扩展':'被引扩展','',c.via.seedTitle?'来自：'+c.via.seedTitle:'');
- row.append(heading,host.el('p','review-metadata',[c.journal,c.date||c.year].filter(Boolean).join(' · ')),tags,host.el('p','review-authors',Array.isArray(c.authors)?c.authors.join(', '):c.authors||'作者未提供'));if(c.abstract)row.append(host.hitEl('p','research-candidate-snippet',host.searchHitSnippet(terms,researchSourceText(c.abstract))||researchSourceText(c.abstract),terms));
- const detail=host.el('details','research-abstract');detail.append(host.el('summary','','摘要与来源'),host.hitEl('p','',researchSourceText(c.abstract)||'暂无摘要',terms));if(c.doi)detail.append(host.el('p','','DOI：'+c.doi));if(c.pmid)detail.append(host.el('p','','PMID：'+c.pmid));if(c.url||c.doi)detail.append(host.link('查看原文 ↗',c.url||'https://doi.org/'+c.doi));if(c.rank?.matchedTerms?.length)detail.append(host.hitEl('p','hint','匹配词：'+c.rank.matchedTerms.join('、'),terms));if(c.agent?.reason)detail.append(host.el('p','hint','AI 判定理由：'+c.agent.reason));if(c.via?.seedTitle)detail.append(host.el('p','hint',`来自：${c.via.seedTitle}${c.via.section?'（'+c.via.section+'）':''}`));for(const passage of c.passages||[])detail.append(host.el('p','hint','原文'+(passage.section?'（'+passage.section+'）':'')+'：'+passage.excerpt.slice(0,600)+(passage.excerpt.length>600?'…':'')));row.append(detail);
- const focusActions=host.el('div','research-paper-actions'),focus=host.btn(host.researchFocus.has(c.id)?'✓ 正在关注':'关注此文献',()=>{if(host.researchFocus.has(c.id))host.researchFocus.delete(c.id);else if(host.researchFocus.size<8)host.researchFocus.add(c.id);else{host.notify('每轮最多关注 8 篇文献',true);return}host.researchRefresh()},'outline');focus.disabled=host.researchPending||host.researchLoading;focus.setAttribute('aria-pressed',String(host.researchFocus.has(c.id)));const ask=host.btn('介绍这篇',()=>{host.researchFocus=new Set([c.id]);host.researchMode='answer';host.researchQuestion='请介绍这篇文献的研究问题、方法和主要发现。';host.researchRefresh();host.$('#researchQuestion')?.focus()},'text-btn');ask.disabled=host.researchPending||host.researchLoading;focusActions.append(focus,ask,host.oaControl(c));row.append(focusActions);
- if(researchDuplicate(c))row.append(host.el('span','pill','已在资料库'));else if(host.researchSelection.has(c.id)){const type=researchField(row,'文献类型','select',host.researchTypes[c.id]||'','researchType_'+c.id);type.add(new Option('选择类型',''));type.add(new Option('研究论文','article'));type.add(new Option('综述','review'));type.value=host.researchTypes[c.id]||'';type.disabled=host.researchPending;type.onchange=()=>{host.researchTypes[c.id]=type.value;host.researchConsent=false;consent.checked=false;update()}}list.append(row)});panel.append(list);if(researchChosen().length)panel.append(actions);update();p.append(panel);
-}
-async function importResearchSelection(){
- if(!researchImportReady()||host.session.expired)return;
- const session=host.researchSession,chosen=researchChosen(),previewRevision=host.workspace.revision,epoch=host.researchEpoch,owner=host.session.user?.id;let committed=false;
- const current=()=>epoch===host.researchEpoch&&!host.session.expired&&host.session.user?.id===owner;
- host.researchPending=true;host.researchStage='importing';host.researchConsent=false;host.lock(true);host.researchRefresh();
- try{
-  const result=await host.api('/api/research/import',{method:'POST',body:JSON.stringify({sessionId:session.id,candidateIds:chosen.map(c=>c.id),revision:previewRevision,confirmed:true,typeConfirmations:Object.fromEntries(chosen.map(c=>[c.id,host.researchTypes[c.id]])),...(host.researchTopic?{topicId:host.researchTopic,relation:host.researchRelation}:{}),...(host.researchCollection?{collectionId:host.researchCollection}:{})})});
-  if(!current())return;committed=true;
-  if(!result.state||result.revision===undefined)throw Error('入库响应不完整');
-  const verified=await host.api('/api/state',{cache:'no-store'});
-  if(!current())return;
-  if(verified.revision!==result.revision||JSON.stringify(verified.state)!==JSON.stringify(result.state))throw Error('云端读回与入库结果不一致');
-  host.workspace.data=verified.state;host.workspace.revision=verified.revision;host.queueImportedOriginals(chosen);host.researchSelection.clear();host.researchTypes={};
-  host.notify(`已入库 ${result.result?.added||0} 条${result.result?.skipped?'，跳过 '+result.result.skipped+' 条重复文献':''}`);
- }catch(error){if(current()){host.researchError=(committed?'入库已提交，但尚未验证：':'')+error.message+' 请刷新资料库后重新核对并确认。';host.researchSelection.clear();host.researchTypes={}}}
- finally{host.lock(false);if(current()){host.researchPending=false;host.researchStage='';host.render()}}
-}
 return {subscriptions};
 }
