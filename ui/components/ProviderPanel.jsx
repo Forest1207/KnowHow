@@ -1,4 +1,5 @@
-import React from 'react';
+import React, {useSyncExternalStore} from 'react';
+import {taskStore} from '../core/store.ts';
 
 /**
  * AI 服务配置面板（React 19 组件）。
@@ -14,6 +15,8 @@ export function ProviderPanel({
   onDiagnose,
   onReload,
 }) {
+  const tasks=useSyncExternalStore(taskStore.subscribe,taskStore.getSnapshot);
+  const busy=Boolean(tasks.active.providers);
   if (loading) {
     return <p className="hint">正在读取服务配置…</p>;
   }
@@ -35,6 +38,7 @@ export function ProviderPanel({
       {!secure && (
         <p className="notice-box provider-security">密钥存储未连接</p>
       )}
+      {busy && <p className="hint" role="status">{tasks.active.providers}…</p>}
       <div className="provider-list">
         {providers.map(provider => {
           const name = provider.name || '未命名服务';
@@ -59,7 +63,7 @@ export function ProviderPanel({
                   type="button"
                   className="outline"
                   aria-label={`${provider.active ? '已启用 ' : '启用 '}${name}`}
-                  disabled={!canActivate}
+                  disabled={busy || !canActivate}
                   onClick={() => onActivate(provider)}
                 >
                   {provider.active ? '已启用' : '启用'}
@@ -68,6 +72,7 @@ export function ProviderPanel({
                   type="button"
                   className="text-btn"
                   aria-label={`编辑 ${name}`}
+                  disabled={busy}
                   onClick={() => onEdit(provider)}
                 >
                   编辑
@@ -76,7 +81,7 @@ export function ProviderPanel({
                   type="button"
                   className="text-btn"
                   aria-label={`测试连接 ${name}`}
-                  disabled={!canTest}
+                  disabled={busy || !canTest}
                   onClick={() => onTest(provider)}
                 >
                   测试连接
@@ -86,6 +91,7 @@ export function ProviderPanel({
                     type="button"
                     className="text-btn"
                     aria-label={`网络诊断 ${name}（不调用模型）`}
+                    disabled={busy}
                     onClick={() => onDiagnose(provider)}
                   >
                     网络诊断

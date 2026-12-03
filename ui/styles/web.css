@@ -1,0 +1,218 @@
+/* Built-in browser: one slim bar that drives a separate popup window. */
+
+body[data-view=web] #content {
+  width: calc(100% - 32px);
+  max-width: none;
+  margin-top: 4px;
+}
+
+body[data-view=web] main {
+  padding-bottom: 16px;
+}
+
+body[data-view=web] .composer-dock {
+  display: none;
+}
+
+/* Only the mode rail stays; the browser needs no sidebar panel. */
+body[data-view=web] .sidebar {
+  display: none;
+}
+
+body[data-view=web] main,
+body[data-view=web].sidebar-collapsed main {
+  margin-left: var(--rail);
+}
+
+body[data-view=web] #menuToggle {
+  display: none;
+}
+
+body[data-view=web] main,
+body[data-view=web] header {
+  background: var(--side);
+}
+
+.web-shell {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: var(--bg);
+  box-shadow: var(--shadow-menu);
+}
+
+.web-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.web-controls {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.web-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.web-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.web-icon:hover:not(:disabled) {
+  background: var(--soft);
+}
+
+.web-icon:disabled {
+  opacity: .35;
+  cursor: default;
+}
+
+.web-toolbar input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: var(--soft);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.web-toolbar input:focus {
+  background: var(--bg);
+  text-align: left;
+}
+
+.web-menu {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.web-menu>summary {
+  list-style: none;
+}
+
+.web-menu>summary::-webkit-details-marker {
+  display: none;
+}
+
+.web-menu[open]>summary {
+  background: var(--soft);
+}
+
+.web-menu-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 12;
+  display: grid;
+  min-width: 200px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  box-shadow: var(--shadow-menu);
+}
+
+.web-menu-list>button,
+.web-menu-list>a {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  text-align: left;
+  text-decoration: none;
+}
+
+.web-menu-list>button:hover:not(:disabled),
+.web-menu-list>a:hover {
+  background: var(--soft);
+  text-decoration: none;
+}
+
+.web-menu-list>button:disabled {
+  opacity: .4;
+}
+
+.web-menu-separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--line);
+}
+
+.web-frame {
+  display: block;
+  width: 100%;
+  height: max(320px, calc(100dvh - 150px));
+  border: 0;
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+  background: #fff;
+}
+
+.web-empty {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  min-height: max(320px, calc(100dvh - 170px));
+  padding: 24px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.web-empty p {
+  margin: 0;
+}
+
+.web-current {
+  max-width: min(640px, 90vw);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.web-hint {
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 760px) {
+  body[data-view=web] #content {
+    width: calc(100% - 16px);
+  }
+
+  .web-toolbar {
+    gap: 4px;
+  }
+
+  .web-controls .web-icon:not(#webReload) {
+    display: none;
+  }
+
+  body[data-view=web] main,
+  body[data-view=web].sidebar-collapsed main {
+    margin-left: 0;
+  }
+
+  body[data-view=web] #menuToggle {
+    display: grid;
+  }
+}

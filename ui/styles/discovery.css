@@ -1,0 +1,376 @@
+/* Discovery uses the page scroll; full text has one independent modal scroll. */
+
+.review-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.review-authors {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-filters select {
+  max-width: 180px;
+}
+
+.review-filters input[type=date] {
+  min-width: 135px;
+  flex: 0 1 145px;
+}
+
+.discovery-panel .review-actions {
+  position: static;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.discovery-panel .review-actions>span {
+  margin-right: auto;
+}
+
+.candidate-detail-dialog {
+  max-width: 820px;
+  overflow: auto;
+}
+
+.candidate-detail-dialog h3 {
+  margin: 24px 0 8px;
+  font-size: var(--text-base);
+}
+
+.candidate-detail-dialog p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+  margin: 8px 0;
+}
+
+.candidate-title {
+  font-size: 22px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.candidate-detail-dialog>a {
+  display: block;
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+
+/* Editorial bulletin: one document scroll, compact anchor directory. */
+
+body[data-view=bulletin] #content {
+  width: min(100% - 64px, 960px);
+}
+
+body[data-view=bulletin] .composer-dock {
+  display: none;
+}
+
+body[data-view=bulletin] main {
+  padding-bottom: 64px;
+}
+
+.bulletin-header {
+  padding: 12px 0 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.bulletin-eyebrow {
+  font-size: var(--text-xs);
+  letter-spacing: 2px;
+  color: var(--muted);
+  margin-bottom: 9px;
+}
+
+.bulletin-header h1 {
+  font-size: 36px;
+  letter-spacing: -1px;
+}
+
+.bulletin-toolbar {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 24px 0 12px;
+}
+
+.bulletin-toolbar select {
+  font-size: var(--text-sm);
+  padding: 8px 30px 8px 12px;
+}
+
+.bulletin-count {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  margin-bottom: 18px;
+}
+
+.bulletin-contents {
+  position: sticky;
+  top: 64px;
+  z-index: 3;
+  background: var(--bg);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.bulletin-contents a {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.bulletin-group {
+  scroll-margin-top: 130px;
+}
+
+.bulletin-topic {
+  font-size: 18px;
+  margin: 32px 0 18px;
+}
+
+.bulletin-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  padding: 28px 32px;
+  margin: 0 0 24px;
+  background: var(--bg);
+}
+
+.bulletin-meta {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  margin-bottom: 15px;
+}
+
+.bulletin-number {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.bulletin-paper-title {
+  font-size: 23px;
+  line-height: 1.5;
+  letter-spacing: -.3px;
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.bulletin-authors {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  margin: 12px 0 18px;
+  line-height: 1.8;
+}
+
+.bulletin-origin {
+  display: inline-block;
+  font-size: var(--text-2xs);
+  background: var(--soft);
+  color: var(--muted);
+  padding: 4px 9px;
+  border-radius: var(--radius-xs);
+  margin: 8px 0 0;
+}
+
+.bulletin-reading-section {
+  margin-top: 22px;
+}
+
+.bulletin-reading-section h4 {
+  font-size: var(--text-sm);
+  margin: 0 0 8px;
+  font-weight: var(--weight-strong);
+}
+
+.bulletin-reading-section p {
+  font-size: var(--text-base);
+  line-height: 1.95;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-bottom: 0;
+}
+
+.bulletin-card-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  margin-top: 25px;
+  padding-top: 14px;
+  font-size: var(--text-xs);
+}
+
+.bulletin-source {
+  color: var(--muted);
+  margin-right: auto;
+}
+
+.bulletin-card-footer .text-btn {
+  font-size: var(--text-xs);
+  padding: 4px 0;
+}
+
+.bulletin-missing,
+.bulletin-empty {
+  color: var(--muted);
+  padding: 20px 0 0;
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 760px) {
+  body[data-view=bulletin] #content {
+    width: calc(100% - 32px);
+  }
+
+  .bulletin-header h1 {
+    font-size: 30px;
+  }
+
+  .bulletin-card {
+    padding: 20px;
+  }
+
+  .bulletin-paper-title {
+    font-size: var(--text-xl);
+  }
+
+  .bulletin-toolbar {
+    gap: 8px;
+  }
+
+  .bulletin-toolbar select {
+    max-width: 100%;
+  }
+
+  .bulletin-contents {
+    top: 56px;
+  }
+}
+
+/* Knowledge reading uses the existing dialog and its single scroll surface. */
+
+.topic-title {
+  text-align: left;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-strong);
+  line-height: 1.5;
+  padding: 10px 0;
+  display: block;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.topic-excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+
+.topic-card>.hint {
+  margin-top: 12px;
+}
+
+.topic-reading {
+  min-width: 0;
+}
+
+.topic-reading p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.85;
+}
+
+.topic-connection {
+  display: block;
+  width: 100%;
+  text-align: left;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.knowledge-graph .graph-edge {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.knowledge-graph .graph-arrow {
+  fill: var(--muted);
+}
+
+.graph-node:focus {
+  outline: none;
+}
+
+.graph-node:focus circle,
+.graph-node:hover circle {
+  stroke: var(--muted);
+}
+
+.subscription-card {
+  padding: 16px 20px;
+}
+
+.subscription-card h2 {
+  font-size: var(--text-lg);
+}
+
+.subscription-card .panel-actions {
+  margin-top: 10px;
+}
+
+.subscription-card>p {
+  overflow-wrap: anywhere;
+}
+
+.modal-head h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.modal-head button {
+  flex-shrink: 0;
+}
+
+/* Keep long semantic relationship labels readable without hiding actions. */
+
+.relationship>span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.relationship>button {
+  flex-shrink: 0;
+}
+
+/* Keep the final reading block reachable above the fixed composer and safe area. */
+
+body[data-view=library] main {
+  padding-bottom: calc(220px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 760px) {
+  body[data-view=library] main {
+    padding-bottom: calc(200px + env(safe-area-inset-bottom, 0px));
+  }
+}

@@ -1,0 +1,38 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {Window} from 'happy-dom';
+const temp=await mkdtemp(new URL('../../.frontend-test-',import.meta.url).pathname);
+await build({entryPoints:['ui/core/store.ts','ui/core/feature-loader.ts','ui/components/ModeNavigation.tsx','ui/components/PromptDialog.tsx'],outdir:temp,bundle:true,splitting:true,format:'esm',platform:'node',packages:'external',jsx:'automatic'});
+const store=await import(pathToFileURL(temp+'/core/store.js'));
+const {createFeatureLoader}=await import(pathToFileURL(temp+'/core/feature-loader.js'));
+const window=new Window({url:'https://knowhow.test'});
+for(const key of ['document','HTMLElement','HTMLDialogElement','Event','KeyboardEvent','MouseEvent'])globalThis[key]=window[key];
+globalThis.window=window;
+const tick=()=>new Promise(resolve=>setTimeout(resolve,30));
+const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve}};
+try{
+await test('state domains batch notifications without losing updates',async()=>{
+ const a=store.createStore({count:0}),b=store.createStore({count:9});let calls=0;a.subscribe(()=>calls++);const before=a.getSnapshot();a.state.count=1;a.state.count=2;await tick();assert.equal(calls,1);assert.equal(before.count,0);assert.equal(a.getSnapshot().count,2);assert.equal(b.state.count,9);
+});
+await test('task lanes reject duplicates, permit independent work, and release on error',async()=>{
+ const wait=deferred();let duplicate=false;const first=store.runTask('providers','testing',()=>wait.promise);await store.runTask('providers','duplicate',async()=>{duplicate=true});assert.equal(duplicate,false);assert.equal(await store.runTask('document','saving',async()=>42),42);wait.resolve();await first;await assert.rejects(store.runTask('providers','testing',async()=>{throw Error('failed')}));assert.deepEqual(store.taskStore.state.active,{});
+});
+await test('late feature load cannot paint another route or account',async()=>{
+ const wait=deferred();let scope='account-a',draws=0;const host=document.createElement('main');document.body.appendChild(host);const loader=createFeatureLoader({research:()=>wait.promise},{},()=>scope);loader.render('research','draw',host);scope='account-b';wait.resolve({createFeature:()=>({draw:()=>draws++})});await tick();assert.equal(draws,0);loader.render('research','draw',host);assert.equal(draws,1);host.remove();
+});
+await test('feature factory failure is retryable and successful module is cached',async()=>{
+ let calls=0;const host=document.createElement('main');document.body.appendChild(host);const loader=createFeatureLoader({library:async()=>({createFeature:()=>{if(++calls===1)throw Error('factory failed');return {draw:el=>{el.textContent='ready'}}}})},{});loader.render('library','draw',host);await tick();assert.ok(host.querySelector('button'));host.querySelector('button').click();await tick();assert.equal(host.textContent,'ready');await loader.load('library');assert.equal(calls,2);host.remove();
+});
+await test('React navigation retains button identity and supports keyboard selection',async()=>{
+ const {mountNavigation}=await import(pathToFileURL(temp+'/components/ModeNavigation.js'));const host=document.createElement('nav');document.body.appendChild(host);const modes={organize:{label:'资料',views:['library']},research:{label:'研究',views:['research']}};const props={modes,icons:{organize:'',research:''},onNavigate:key=>{store.route.view=modes[key].views[0]}};mountNavigation(host,props);await tick();const first=host.firstElementChild;first.focus();first.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));await tick();assert.equal(host.children[1].getAttribute('aria-selected'),'true');assert.equal(document.activeElement,host.children[1]);mountNavigation(host,props);await tick();assert.equal(host.firstElementChild,first);host.remove();
+});
+await test('prompt cancels when account changes',async()=>{
+ const {promptDialog}=await import(pathToFileURL(temp+'/components/PromptDialog.js'));const pending=promptDialog({title:'重命名',value:'研究'});await tick();assert.ok(document.querySelector('dialog'));store.session.epoch++;await tick();assert.equal(await pending,null);await tick();assert.equal(document.querySelector('dialog'),null);
+});
+await test('API discards responses from previous account and preserves conflict metadata',async()=>{
+ const {createApiClient}=await import('../../ui/core/api.js');globalThis.File=window.File;const session={user:{id:'a'},epoch:1,expired:false};const host={session,sessionRequestCurrent:(epoch,owner)=>epoch===session.epoch&&owner===session.user.id,expireSession:()=>{session.expired=true}};const {api}=createApiClient(host);const wait=deferred();globalThis.fetch=()=>wait.promise;const pending=api('/api/research/conversations');session.epoch++;wait.resolve(new Response('{}'));await assert.rejects(pending,/登录/);globalThis.fetch=async()=>new Response(JSON.stringify({code:'revision_conflict'}),{status:409});await assert.rejects(api('/api/state'),error=>error.status===409&&error.code==='revision_conflict');globalThis.fetch=async()=>new Response('{}',{status:401});await assert.rejects(api('/api/session'));assert.equal(session.expired,true);
+});
+}finally{await window.happyDOM.close();await rm(temp,{recursive:true,force:true})}

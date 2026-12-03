@@ -1,0 +1,10 @@
+/* Shared React surfaces inherit the existing workbench's type and color tokens. */
+.feature-loading{display:flex;align-items:center;gap:1rem;min-height:8rem;padding:1.5rem;color:var(--muted)}
+.workbench-dialog{width:min(28rem,calc(100vw - 2rem));padding:1.5rem;border:1px solid var(--line);border-radius:var(--radius,12px);background:var(--bg);color:var(--ink);font:inherit}
+.workbench-dialog::backdrop{background:rgb(0 0 0 / .25)}
+.workbench-dialog .dialog-head{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.workbench-dialog h2{font-size:1.125rem;margin:0 0 1rem}
+.workbench-dialog label{display:grid;gap:.5rem;font-size:.875rem}
+.workbench-dialog input{width:100%;font:inherit}
+.workbench-dialog .dialog-actions{display:flex;gap:.5rem;justify-content:flex-end;margin-top:1.5rem}
+.workbench-task-status{font-size:.875rem;color:var(--muted)}

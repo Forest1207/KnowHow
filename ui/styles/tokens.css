@@ -1,0 +1,98 @@
+/* Workspace styles.
+   Design tokens live in :root below; change colors, type sizes, radii and shadows there.
+   Sections follow the page: base, layout, library, composer, dialogs, settings, then one section per view. */
+
+@font-face {
+  font-family: Inter;
+  src: url('/fonts/inter-regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Inter;
+  src: url('/fonts/inter-medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Inter;
+  src: url('/fonts/inter-semibold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Inter;
+  src: url('/fonts/inter-bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Color */
+  color-scheme: light;
+  --bg: #fff;
+  --side: #f9f9f9;
+  --soft: #f4f4f4;
+  --ink: #0d0d0d;
+  --muted: #494949;
+  --line: #e5e5e5;
+  --selected: #eaeaea;
+  --button: #0d0d0d;
+  --button-text: #fff;
+
+  /* Status */
+  --danger: #b42318;
+  --danger-border: #b42318;
+
+  /* Typography */
+  --font-sans: Inter, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  --text-2xs: 0.875rem;
+  --text-xs: 0.875rem;
+  --text-sm: 0.875rem;
+  --text-base: 14px;
+  --text-md: 15px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --weight-medium: 500;
+  --weight-strong: 600;
+
+  /* Shape */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 16px;
+
+  /* Elevation */
+  --shadow-composer: 0 2px 8px #00000006;
+  --shadow-menu: 0 6px 24px #0002;
+  --shadow-toast: 0 8px 36px #0002;
+  --shadow-search: 0 16px 48px rgb(0 0 0 / .18);
+  --shadow-dialog: 0 16px 70px #0003;
+
+  /* Layout */
+  --rail: 52px;
+  --sidebar: 260px;
+}
+
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --bg: #212121;
+  --side: #171717;
+  --soft: #2f2f2f;
+  --ink: #ececec;
+  --muted: #c9c9c9;
+  --line: #424242;
+  --selected: #303030;
+  --button: #ececec;
+  --button-text: #171717;
+  --danger: #ffb4ab;
+}

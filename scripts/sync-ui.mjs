@@ -15,40 +15,48 @@ const geometry=await readFile('lib/canvas-geometry.mjs');
 const geometryAsset='canvas-geometry.'+createHash('sha256').update(geometry).digest('hex').slice(0,16)+'.mjs';
 const projectModel=await readFile('lib/research-projects.mjs');
 const projectAsset='research-projects.'+createHash('sha256').update(projectModel).digest('hex').slice(0,16)+'.mjs';
-const appSource=(await readFile(source+'app.js','utf8')).replace('// @project-ui',await readFile(source+'projects.js','utf8')).replace('// @whiteboard-ui',await readFile(source+'whiteboard.js','utf8')).replace('__WHITEBOARD_JS__',whiteboard.js).replace('__WHITEBOARD_CSS__',whiteboard.css);
-if(!appSource.includes("import('./canvas-shapes.mjs')")||!appSource.includes("import('./canvas-geometry.mjs')"))throw new Error('Missing shared canvas shapes import');
 const quoteSource=await readFile(source+'pdf-quote.mjs');
 const quoteAsset='pdf-quote.'+createHash('sha256').update(quoteSource).digest('hex').slice(0,16)+'.mjs';
 const readerPreview=(await readFile(source+'attachment-preview.mjs','utf8')).replace("'./pdf-quote.mjs'","'./"+quoteAsset+"'");
 const readerVersion=createHash('sha256').update(readerPreview).digest('hex').slice(0,16);
 const motionVersion=createHash('sha256').update(await readFile('public/page-motion.mjs')).digest('hex').slice(0,16);
-const appEntry=appSource.replace("import('./research-projects.mjs')","import('./"+projectAsset+"')").replace("import('/page-motion.mjs')","import('/page-motion.mjs?v="+motionVersion+"')").replace("import('./canvas-shapes.mjs')","import('./"+shapesAsset+"')").replace("import('./canvas-geometry.mjs')","import('./"+geometryAsset+"')").replaceAll("import('/attachment-preview.mjs')","import('/attachment-preview.mjs?v="+readerVersion+"')");
+// Real ESM entry points replace source concatenation and regex import rewrites.
+const appDir='public/workbench';
+await mkdir(appDir,{recursive:true});
 const bundled=await build({
- stdin:{contents:appEntry,resolveDir:path.resolve(source),loader:'js'},
- bundle:true,format:'esm',target:['es2022'],jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},write:false,
- external:['/page-motion.mjs*','/attachment-preview.mjs*','/whiteboard/*','./research-projects.*.mjs','./canvas-shapes.*.mjs','./canvas-geometry.*.mjs'],
+ entryPoints:['ui/main.js'],outdir:appDir,bundle:true,format:'esm',splitting:true,minify:true,
+ target:['es2022'],jsx:'automatic',metafile:true,
+ entryNames:'app-[hash]',chunkNames:'[name]-[hash]',assetNames:'[name]-[hash]',
+ plugins:[{name:'workbench-assets',setup(builder){
+  builder.onResolve({filter:/^(?:\.\/)?(?:research-projects|canvas-shapes|canvas-geometry)\.mjs$/},args=>({path:path.resolve('lib',path.basename(args.path))}));
+  builder.onResolve({filter:/^\/attachment-preview\.mjs$/},()=>({path:'/attachment-preview.mjs?v='+readerVersion,external:true}));
+  builder.onResolve({filter:/^\/page-motion\.mjs$/},()=>({path:'/page-motion.mjs?v='+motionVersion,external:true}));
+  builder.onResolve({filter:/^__WHITEBOARD_JS__$/},()=>({path:whiteboard.js,external:true}));
+ }}],external:['/page-motion.mjs*','/attachment-preview.mjs*','/whiteboard/*'],
+ define:{'process.env.NODE_ENV':'"production"','__WHITEBOARD_CSS__':JSON.stringify(whiteboard.css)},
 });
-const app=bundled.outputFiles[0].text;
-const appAsset='app.'+createHash('sha256').update(app).digest('hex').slice(0,16)+'.js';
-await mkdir('public',{recursive:true});
-await writeFile('public/'+appAsset,app);
-await writeFile('public/app.js',app);
+const entry=Object.entries(bundled.metafile.outputs).find(([,value])=>value.entryPoint==='ui/main.js');
+const appAsset=entry[0].replace(/^public\//,'');
+const liveOutputs=new Set(Object.keys(bundled.metafile.outputs).map(file=>path.basename(file)));
+for(const file of await readdir(appDir))if(!liveOutputs.has(file))await unlink(appDir+'/'+file);
+await writeFile('public/app.js',"import '/"+appAsset+"';\n");
 await writeFile('public/'+projectAsset,projectModel);
 await writeFile('public/research-projects.mjs',projectModel);
 await writeFile('public/'+shapesAsset,shapes);
 await writeFile('public/canvas-shapes.mjs',shapes);
 await writeFile('public/'+geometryAsset,geometry);
 await writeFile('public/canvas-geometry.mjs',geometry);
+await build({entryPoints:['ui/style.css'],outfile:'public/style.css',bundle:true,minify:true,external:['/fonts/*']});
 const template=await readFile(source+'index.html','utf8');
-if(!template.includes('<script type="module" src="app.js"></script>'))throw new Error('Missing app.js template reference');
-const version=async file=>'?v='+createHash('sha256').update(await readFile(source+file)).digest('hex').slice(0,8);
-let html=template.replace('<script type="module" src="app.js"></script>','<script type="module" src="'+appAsset+'"></script>');
+if(!template.includes('<script type="module" src="main.js"></script>'))throw new Error('Missing main.js template reference');
+const version=async file=>'?v='+createHash('sha256').update(await readFile(file==='style.css'?'public/style.css':source+file)).digest('hex').slice(0,8);
+let html=template.replace('<script type="module" src="main.js"></script>','<script type="module" src="'+appAsset+'"></script>');
 for(const file of ['style.css','attachment-reader.css','appearance.css']){const suffix=await version(file);if(!html.includes('href="'+file+'"'))throw new Error('Missing '+file+' template reference');html=html.replace('href="'+file+'"','href="'+file+suffix+'"')}
 let loginHtml=await readFile(source+'login.html','utf8');
 loginHtml=loginHtml.replace(/href="(\/?login\.css)"/,'href="$1'+await version('login.css')+'"');
 await writeFile('lib/ui.ts','export const html = '+JSON.stringify(html)+';\n');
 await writeFile('lib/login-ui.ts','export const loginHtml = '+JSON.stringify(loginHtml)+';\n');
-for(const file of ['style.css','appearance.js','appearance.css','login.js','login.css']) await copyFile(source+file,'public/'+file);
+for(const file of ['appearance.js','appearance.css','login.js','login.css']) await copyFile(source+file,'public/'+file);
 
 await writeFile('public/attachment-preview.mjs',readerPreview);
 await writeFile('public/'+quoteAsset,quoteSource);

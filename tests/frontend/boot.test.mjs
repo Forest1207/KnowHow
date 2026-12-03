@@ -1,0 +1,37 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile,readdir} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {Window} from 'happy-dom';
+import {emptyState} from '../../lib/pkm.mjs';
+await test('built workbench boots and lazy routes render with fixture API',async()=>{
+ const window=new Window({url:'https://knowhow.test/app',settings:{disableJavaScriptFileLoading:true,disableCSSFileLoading:true}});
+ for(const name of ['window','document','location','localStorage','sessionStorage','HTMLElement','HTMLDialogElement','Event','CustomEvent','KeyboardEvent','MouseEvent','Option','File','DOMParser','MutationObserver','ResizeObserver'])Object.defineProperty(globalThis,name,{value:name==='window'?window:window[name],configurable:true,writable:true});
+ // Happy DOM lacks the browser Option convenience constructor.
+ globalThis.Option=function(text='',value=''){const option=document.createElement('option');option.text=text;option.value=value;return option};
+ globalThis.requestAnimationFrame=window.requestAnimationFrame.bind(window);globalThis.cancelAnimationFrame=window.cancelAnimationFrame.bind(window);
+ const state=emptyState();state.autoBulletin={enabled:false};const errors=[];window.addEventListener('error',event=>errors.push(event.message));
+ globalThis.fetch=async path=>{
+  const url=String(path);let body;
+  if(url==='/api/session')body={user:{id:'fixture-user',displayName:'Test',email:'test@example.test',role:'member'}};
+  else if(url==='/api/state')body={state,revision:1,capabilities:{}};
+  else if(url.startsWith('/api/providers'))body={providers:[],secureStorage:true};
+  else if(url.startsWith('/api/research/conversations'))body={conversations:[]};
+  else if(url.startsWith('/api/projects'))body={projects:[]};
+  else if(url.startsWith('/api/canvases'))body={canvases:[]};
+  else body={};
+  return new Response(JSON.stringify(body),{headers:{'Content-Type':'application/json'}});
+ };
+ document.write(await readFile('ui/index.html','utf8'));
+ try{
+  const entry=(await readdir('public/workbench')).find(name=>/^app-.*\.js$/.test(name));assert.ok(entry);
+  await import(pathToFileURL(process.cwd()+'/public/workbench/'+entry));
+  const settle=()=>new Promise(resolve=>setTimeout(resolve,180));await settle();
+  assert.equal(document.querySelector('#cloudBadge').textContent,'已连接');assert.ok(document.querySelector('.library-toolbar'));
+  for(const route of ['notes','topics','subscriptions','web','library']){
+   window.location.hash='#'+route;window.dispatchEvent(new window.HashChangeEvent('hashchange'));await settle();
+   assert.equal(document.body.dataset.view,route);assert.ok(document.querySelector('#content').children.length);assert.equal(document.querySelector('#content').textContent.includes('页面暂时无法加载'),false,route);
+  }
+  assert.deepEqual(errors,[]);
+ }finally{await window.happyDOM.close()}
+});

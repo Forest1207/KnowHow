@@ -1,0 +1,2 @@
+/* Whiteboard loading uses the same typography and controls as the workspace. */
+.wb-boot{min-height:320px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 20px;font:inherit;text-align:center;color:var(--ink)}.wb-boot-mark{color:var(--muted);font-size:32px;margin-bottom:16px}.wb-boot h2{font-size:var(--text-xl);font-weight:var(--weight-strong);margin:0 0 8px}.wb-boot p{color:var(--muted);margin:0;line-height:1.6}.wb-boot-retry{margin-top:20px}.wb-boot-retry[hidden]{display:none}
