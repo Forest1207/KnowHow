@@ -1,7 +1,22 @@
+import {createProjectSourcePreview} from './SourcePreview.jsx';
 import {createProjectSourceCards} from './SourceCard.jsx';
 // Explicit runtime ports keep this component independently testable.
 export function createProjectRecordController(runtime){
-function openProjectSource(r){if(r.kind==='note'){if(!runtime.workspace.data.notes?.some(n=>n.id===r.sourceId)){runtime.notify('原笔记已移除');return}runtime.route.view='notes';void runtime.switchNote(r.sourceId).then(()=>runtime.render());return}if(!runtime.liveItems().some(i=>i.id===r.sourceId)){runtime.notify('原资料已移除');return}runtime.route.view='library';runtime.route.collection='all';runtime.route.query='';runtime.route.tag='';runtime.route.selected=r.sourceId;runtime.route.detailTab='reading';runtime.render()}
+let sourceNavigation=0;
+const sourcePreview=createProjectSourcePreview(runtime);
+async function openProjectSource(r){
+ const token=++sourceNavigation,owner=runtime.session.user?.id,epoch=runtime.session.epoch;
+ const current=()=>token===sourceNavigation&&!runtime.session.expired&&runtime.session.user?.id===owner&&runtime.session.epoch===epoch;
+ if(!current())return false;
+ if(r.kind==='note'){
+  if(!runtime.workspace.data.notes?.some(note=>note.id===r.sourceId&&!note.deletedAt)){runtime.notify('原笔记已移除');return false}
+  const previous=runtime.route.view;runtime.route.view='notes';
+  try{const opened=await runtime.switchNote(r.sourceId,{render:false});if(!current()||runtime.route.view!=='notes')return false;if(!opened){runtime.route.view=previous;return false}runtime.render();return true}
+  catch(error){if(current()&&runtime.route.view==='notes'){runtime.route.view=previous;runtime.notify(error.message||'打开笔记失败',true)}return false}
+ }
+ if(!runtime.liveItems().some(item=>item.id===r.sourceId)){runtime.notify('原资料已移除');return false}
+ runtime.route.view='library';runtime.route.collection='all';runtime.route.query='';runtime.route.tag='';runtime.route.selected=r.sourceId;runtime.route.detailTab='reading';runtime.render();return true;
+}
 const {projectSourceView}=createProjectSourceCards(runtime,openProjectSource);
 function projectRecordEditor(t,q,kind,existing=null,ai=null){
  const data=runtime.projectData(t),id=existing?.id||runtime.projectDraftId(t.id+':record:'+(ai?.turn.id||q.id+':'+kind)),claims=data.records.filter(r=>r.kind==='claim'&&r.questionId===q.id);
@@ -19,9 +34,9 @@ function projectRecordEditor(t,q,kind,existing=null,ai=null){
   if(kind==='task'){runtime.projectSelectField('status','任务状态',runtime.projectModel.TASK_STATUSES.map(s=>[s,s]),existing?.status||'待办');runtime.field('dueDate','截止日期（选填）',existing?.dueDate||'','date')}
   if(kind==='evidence'||ai?.citations.length){
    sourceSelect=runtime.projectSelectField('source',existing?.sources?.length?'来源（不替换则保留原快照）':'选择来源',[['',existing?.sources?.length?'保留原来源快照':'请选择来源'],...sources.map(s=>[s.key,s.label])],'');
-   preview=runtime.el('pre','wide project-source-preview');preview.setAttribute('aria-label','可核对的来源文字');runtime.$('#fields').append(preview);
+   preview=sourcePreview(runtime.$('#fields'));
    quoteInput=runtime.field('quote','选择后粘贴准确摘录（最多 2000 字，可留空保存元数据）','','textarea',true);quoteInput.maxLength=2000;
-   sourceSelect.onchange=()=>{const selected=sources.find(s=>s.key===sourceSelect.value);preview.textContent=selected?.text||'没有可用摘录；仅能记录元数据。';quoteInput.value='';quoteInput.disabled=!selected};sourceSelect.onchange();
+   sourceSelect.onchange=()=>{const selected=sources.find(s=>s.key===sourceSelect.value);if(!preview.update(selected))return;quoteInput.value='';quoteInput.disabled=!selected};sourceSelect.onchange();
    if(existing)for(const s of existing.sources||[])projectSourceView(runtime.$('#fields'),s);
   }
   if(kind==='evidence'){

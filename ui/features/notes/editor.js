@@ -1,5 +1,6 @@
 // Explicit runtime ports keep this component independently testable.
 export function createEditorController(runtime){
+let noteSwitchGeneration=0;
 function openNoteDraft(note,isNew=false){runtime.noteDraft={id:note.id,owner:runtime.session.user?.id,epoch:runtime.session.epoch,base:runtime.clone(note),body:note.body,blocks:runtime.noteBlocks(note.body),active:-1,caret:0,isNew,dirty:false,generation:0,error:'',conflict:false};if(!runtime.noteDraft.blocks.length)runtime.noteDraft.blocks=[''];runtime.activeNoteId=note.id;runtime.noteOutlineActive=-1}
 function normalizeNoteBlocks(keep=runtime.noteDraft.active){const next=[];let active=-1;runtime.noteDraft.blocks.forEach((b,i)=>{if(i===keep){active=next.length;next.push(b)}else next.push(...runtime.noteBlocks(b))});if(!next.length)next.push('');runtime.noteDraft.blocks=next;runtime.noteDraft.active=active;return active}
 function activateNoteBlock(i,caret){if(!runtime.noteDraft||noteComposing())return;const keep=normalizeNoteBlocks(i);runtime.noteDraft.caret=Math.max(0,Math.min(caret??runtime.noteDraft.blocks[keep].length,runtime.noteDraft.blocks[keep].length));renderNoteBody()}
@@ -284,7 +285,15 @@ async function deleteNote(n){
  const removed=await runtime.mutate(next,'已删除笔记');if(draft){if(removed){draft.dirty=false;cacheNoteDraft(draft)}else if(runtime.session.epoch===epoch&&!runtime.session.expired){runtime.noteDraft=draft;runtime.activeNoteId=draft.id;runtime.render()}}
 }
 async function flushNote(){const draft=runtime.noteDraft;if(!draft)return true;globalThis.clearTimeout?.(runtime.noteTimer);if(draft.error){runtime.notify('当前笔记未保存：'+draft.error,true);return false}if(draft.dirty)await saveNote();if(draft.error)runtime.notify('当前笔记未保存：'+draft.error,true);return runtime.noteDraft===draft&&!draft.dirty&&!draft.error&&!runtime.session.expired&&draft.owner===runtime.session.user?.id}
-async function switchNote(id){if(id===runtime.noteDraft?.id){window.closeMobileSidebar?.();return}if(!await flushNote())return;const note=(runtime.workspace.data.notes||[]).find(n=>n.id===id);if(!note)return;openNoteDraft(note);runtime.noteSource=false;runtime.render()}
+async function switchNote(id,{render=true}={}){
+ const token=++noteSwitchGeneration,owner=runtime.session.user?.id,epoch=runtime.session.epoch,view=runtime.route.view,draft=runtime.noteDraft;
+ const current=()=>token===noteSwitchGeneration&&!runtime.session.expired&&runtime.session.user?.id===owner&&runtime.session.epoch===epoch&&runtime.route.view===view&&runtime.noteDraft===draft;
+ if(!current()||!runtime.workspace.data)return false;
+ if(id===draft?.id){window.closeMobileSidebar?.();return true}
+ if(!await flushNote()||!current())return false;
+ const note=(runtime.workspace.data.notes||[]).find(note=>note.id===id&&!note.deletedAt);if(!note)return false;
+ openNoteDraft(note);runtime.noteSource=false;if(render)runtime.render();return true;
+}
 async function newNote(){if(!runtime.workspace.data||runtime.session.expired)return;if(runtime.route.view!=='notes')runtime.route.view='notes';if(runtime.noteDraft?.isNew&&!runtime.noteDraft.dirty){runtime.noteDraft.active=0;runtime.render();return}if(!await flushNote())return;const now=new Date().toISOString();openNoteDraft({id:runtime.uid(),body:'',createdAt:now,updatedAt:now},true);runtime.noteDraft.active=0;runtime.noteSource=false;runtime.render()}
 function toggleNoteSource(){if(!runtime.noteDraft||noteComposing())return;if(runtime.noteSource){runtime.noteSource=false;openNoteDraftBlocks()}else{runtime.noteDraft.blocks=[runtime.noteDraft.body];runtime.noteDraft.active=-1;runtime.noteSource=true}runtime.render()}
 function openNoteDraftBlocks(){runtime.noteDraft.blocks=runtime.noteBlocks(runtime.noteDraft.body);if(!runtime.noteDraft.blocks.length)runtime.noteDraft.blocks=[''];runtime.noteDraft.active=-1}
