@@ -75,6 +75,16 @@ try{
   await settings.getByRole('button',{name:'通用',exact:true}).click();await page.getByLabel('外观',{exact:true}).selectOption('light');
   await page.getByRole('button',{name:'关闭设置',exact:true}).click();await settings.waitFor({state:'hidden'});
   if(viewport.width<=900){await page.locator('#closeSidebar').click();await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().right<=1)}
+  await page.getByRole('navigation',{name:'条目章节',exact:true}).getByRole('button',{name:'附件',exact:true}).click();
+  const attach=page.getByRole('button',{name:'添加附件',exact:true});await attach.click();
+  const picker=page.getByRole('dialog',{name:'最近使用',exact:true});await picker.waitFor();
+  await picker.locator('input[type=file]').setInputFiles({name:'browser-fixture.txt',mimeType:'text/plain',buffer:Buffer.from('Local attachment fixture')});
+  await picker.getByText('browser-fixture.txt',{exact:true}).waitFor();
+  assert.equal(await picker.getByRole('button',{name:'打开',exact:true}).isEnabled(),true);
+  const pickerDimensions=await picker.evaluate(node=>({viewport:node.clientWidth,document:node.scrollWidth,body:document.body.scrollWidth}));
+  assert.ok(pickerDimensions.document<=pickerDimensions.viewport+2,name+' file picker horizontal overflow');
+  report.push({viewport:name,route:'file-picker',...pickerDimensions});await picker.screenshot({path:resolve(output,name+'-file-picker.png')});
+  await picker.getByRole('button',{name:'取消',exact:true}).click();await picker.waitFor({state:'detached'});
   console.log('Checking '+name);
   for(const route of ['library','notes','topics','subscriptions','bulletin','journals','wechat','web','map']){
    await page.evaluate(route=>{location.hash='#'+route},route);
@@ -114,6 +124,7 @@ try{
     assert.equal(await page.getByRole('menuitemradio',{name:'自动',exact:true}).evaluate(node=>node===document.activeElement),true);
     await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
     await menu.waitFor({state:'hidden'});
+    await page.waitForFunction(()=>document.querySelector('#researchAnswerStyle')?.getAttribute('aria-label')==='回答方式，当前为直接回答');
     assert.equal(await trigger.getAttribute('aria-label'),'回答方式，当前为直接回答');
     assert.equal(await trigger.evaluate(node=>node===document.activeElement),true);
     assert.equal(await input.inputValue(),'比较两种研究方法\n并说明适用条件');
