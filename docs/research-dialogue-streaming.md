@@ -34,8 +34,6 @@
 
 ## 验证记录
 
-- `npm run test:research`：SQLite 数据层、真实本地 D1 HTTP、SSE、provider 模拟流、worker 并发测试。模型响应是明确的测试夹具，不计为真实 AI 验收。
-- `npm run test:research-ui`：需先启动 `npm run dev` 并运行 `node scripts/seed-local.mjs`。Playwright 使用本地测试身份和 API 夹具验证增量显示、切页续接不重复提交、停止、搜索输入焦点和移动布局。
 - `npm run typecheck`、`npm run check:client`、`npm run build`、`npm run build:research-worker`。
 
 站点验收阻塞：Cloud 浏览器工具在初始化时返回 `the gaas-browser node_repl sandbox cannot be disabled`，无法使用已登录会话。未绕过站点鉴权，未将本地夹具结果标为生产成功。

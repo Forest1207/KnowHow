@@ -30,7 +30,6 @@ A failed review never becomes a displayed or cached graph. Reader failures
 include the current generation stage and preserve provider/configuration
 errors instead of reporting an unrelated workspace-save conflict.
 
-Run `node --test scripts/test-papergraph-repair.mjs` for recovery regressions.
 Browser verification uses a three-page PDF built from the pinned upstream
 CC0 synthetic fixture, fixture model responses, the real PDF.js extraction
 and Python validator, Chinese localization, local cache, viewer/source bridge,
