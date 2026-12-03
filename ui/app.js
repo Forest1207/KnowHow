@@ -1,3 +1,25 @@
+import {createReferencesController} from './features/library/references.js';
+const referencesController=createReferencesController({
+get el(){return el},
+get session(){return session},
+get workspace(){return workspace},
+get referenceCacheKey(){return referenceCacheKey},
+get referenceCache(){return referenceCache},
+get referenceDetailCache(){return referenceDetailCache},
+get referenceDetailKey(){return referenceDetailKey},
+get exportReferencesRIS(){return exportReferencesRIS},
+get openReferenceCard(){return openReferenceCard},
+get closeReferenceCard(){return closeReferenceCard},
+get referenceCard(){return referenceCard},
+get referenceInLibrary(){return referenceInLibrary},
+get revealLibraryItem(){return revealLibraryItem},
+get importReferenceToLibrary(){return importReferenceToLibrary},
+get searchTerms(){return searchTerms},
+get matchesSearchTerms(){return matchesSearchTerms},
+get hiddenSearchTerms(){return hiddenSearchTerms},
+get searchHitSnippet(){return searchHitSnippet},
+get api(){return api},
+});
 import {createItemMetricsController} from './features/library/item-metrics.js';
 const itemMetricsController=createItemMetricsController({get session(){return session},get workspace(){return workspace},get api(){return api}});
 import {createInspectorRailController} from './features/library/InspectorRail.jsx';
@@ -303,7 +325,8 @@ get workspaceResponseCanAdvance(){return workspaceResponseCanAdvance},
 import {researchState} from './features/research/state.ts';
 import {createListController} from './features/library/list.js';
 const listController=createListController({
-refreshInspectorMetrics:item=>inspectorController.refreshInspectorMetrics(item),
+refreshInspectorMetrics:item=>{inspectorController.refreshInspectorMetrics(item);referencesController.refreshReferences()},
+disposeReferences:()=>referencesController.dispose(),
 disposeLibraryInspector:()=>inspectorController.disposeLibraryInspector(),
 get $(){return $},
 get TRASH(){return TRASH},
@@ -1120,7 +1143,7 @@ function render(allowMotion=false){
  if(pageAnimator)return pageAnimator(update,{animate,kind});
  return update();
 }
-function renderNow(){inspectorRailController.dispose();inspectorController.disposeLibraryInspector();featureViews.invalidate();canvasNoteTrackNavigation();if(canvasRuntime&&!canvasRuntime.matches?.())canvasDispose?.();canvasSyncMemory();if(route.view!==lastRenderedView){previewGeneration++;previewModule?.showLibrary()}disposeAttachmentInfo();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(route.view);modeViews[mode]=route.view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[route.view];document.body.dataset.view=route.view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');if(workspace.data&&route.view==='map'&&canvasRuntime?.reconcile?.(p)){rememberReading();lastRenderedView=route.view;return}canvasDispose?.();p.replaceChildren();p.classList.remove('research-page','project-page');if(!workspace.data)return;if(route.view==='library')library(p);if(route.view==='topics')showProjects(p);if(route.view==='map')map(p);if(route.view==='subscriptions')subscriptions(p);if(route.view==='bulletin')bulletin(p);if(route.view==='journals')legacySubscriptions(p);if(route.view==='wechat')renderWechat(p);if(route.view==='notes')notes(p);if(route.view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==route.view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=route.view}
+function renderNow(){referencesController.dispose();inspectorRailController.dispose();inspectorController.disposeLibraryInspector();featureViews.invalidate();canvasNoteTrackNavigation();if(canvasRuntime&&!canvasRuntime.matches?.())canvasDispose?.();canvasSyncMemory();if(route.view!==lastRenderedView){previewGeneration++;previewModule?.showLibrary()}disposeAttachmentInfo();closeReferenceCard();closeCollectionMenu();rememberView();const mode=modeOf(route.view);modeViews[mode]=route.view;nav();renderLibraryTags();modeSwitch();renderNoteList();$('#breadcrumb').textContent='我的工作空间　/　'+modes[mode].label+'　/　'+labels[route.view];document.body.dataset.view=route.view;document.body.dataset.mode=mode;window.closeMobileSidebar?.();const p=$('#content');if(workspace.data&&route.view==='map'&&canvasRuntime?.reconcile?.(p)){rememberReading();lastRenderedView=route.view;return}canvasDispose?.();p.replaceChildren();p.classList.remove('research-page','project-page');if(!workspace.data)return;if(route.view==='library')library(p);if(route.view==='topics')showProjects(p);if(route.view==='map')map(p);if(route.view==='subscriptions')subscriptions(p);if(route.view==='bulletin')bulletin(p);if(route.view==='journals')legacySubscriptions(p);if(route.view==='wechat')renderWechat(p);if(route.view==='notes')notes(p);if(route.view==='web')webReader(p);rememberReading();if(lastRenderedView!==null&&lastRenderedView!==route.view){try{window.scrollTo?.(0,0)}catch{}}lastRenderedView=route.view}
 const WEB_HISTORY_LIMIT=100,WEB_WINDOW_NAME='_blank',WEB_FRAME_SANDBOX='allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads';
 let webHistory={entries:[],index:-1},webWindow=null,webProbe=0;
 function webTarget(){return webHistory.index<0?null:webHistory.entries[webHistory.index]}
@@ -1380,7 +1403,7 @@ function oaControl(candidate){
 }
 
 const referenceCache=new Map(),referenceDetailCache=new Map();
-function referenceCacheKey(item){return [session.user?.id||'',item.id,item.doi||'',item.pmid||''].join('|')}
+function referenceCacheKey(item){return JSON.stringify([session.user?.id||'',session.epoch,item.id,item.doi||'',item.pmid||''])}
 function exportReferencesRIS(references,item){
  const lines=[];
  for(const ref of references||[]){
@@ -1442,47 +1465,8 @@ async function importReferenceToLibrary(reference,detail){
  const item={id:uid(),title:title||'未命名文献',authors:String(data.authors||''),date:String(data.year||''),type:'journal-article',doi:doi?String(data.doi):'',url,abstract:String(data.abstract||''),journal:String(data.journal||''),pmid,note:'',tags:[],collectionIds:route.collection!=='all'&&route.collection!==TRASH?[route.collection]:[],links:[],attachments:[],versions:[],provenance:{source:'reference',retrievedAt:new Date().toISOString()},ai:{status:'not_connected'}};
  const next=clone(workspace.data);next.items.unshift(item);if(await mutate(next,'已加入文库')){revealLibraryItem(item.id);notify('已加入文库')}
 }
-function referencesSection(item,{open=false}={}){
- const details=el('details','library-info-section');details.open=open;details.append(el('summary','','参考文献'));
- const body=el('div','library-references'),toolbar=el('div','library-references-toolbar'),search=el('input');
- search.type='search';search.placeholder='搜索参考文献';search.setAttribute('aria-label','搜索参考文献');
- const exportButton=btn('导出 RIS',()=>{const cached=referenceCache.get(referenceCacheKey(item));exportReferencesRIS(cached?.references||[],item)},'text-btn');
- toolbar.append(search,exportButton);
- const status=el('p','hint library-references-status'),actions=el('div','library-references-actions'),list=el('div','library-reference-list');
- body.append(toolbar,status,actions,list);details.append(body);
- const key=referenceCacheKey(item),owner=session.user?.id;let query='';
- const paint=()=>{
-  const cached=referenceCache.get(key),references=cached?.references||[];
-  exportButton.disabled=!references.length;exportButton.dataset.uiDisabled=String(exportButton.disabled);
-  actions.replaceChildren();list.replaceChildren();
-  if(!cached){status.textContent='尚未抓取参考文献';actions.append(btn('抓取参考文献',()=>void load(),'outline'));return}
-  if(cached.phase==='loading'){status.textContent='正在抓取参考文献…';return}
-  if(cached.error){status.textContent=cached.error;actions.append(btn('重试',()=>void load(),'outline'));return}
-  const terms=searchTerms(query),filtered=references.filter(ref=>matchesSearchTerms(terms,ref.title,ref.authors,ref.journal,String(ref.year??''),ref.doi,ref.pmid,referenceDetailCache.get(referenceDetailKey(ref))?.abstract));
-  const total=cached.total??references.length;status.textContent=(terms.length?`匹配 ${filtered.length} / ${references.length} 条`:`共 ${total} 条`)+(cached.source?' · '+cached.source:'')+' · 按被引次数排序'+(cached.truncated?' · 已截断':'');
-  if(!filtered.length){list.append(el('p','hint','没有匹配的参考文献'));return}
-  for(const ref of filtered){const owned=referenceInLibrary(ref),row=el('div','library-reference-item'+(owned?' owned':''));row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-haspopup','dialog');row.setAttribute('aria-expanded','false');
-   const text=el('div','library-reference-text');text.append(hitEl('span','library-reference-title',ref.title||ref.doi||'未命名文献',terms));const meta=[Number.isFinite(ref.citedBy)?'被引 '+ref.citedBy.toLocaleString('en-US'):'',ref.year,ref.journal,ref.authors].filter(Boolean).join(' · ');if(meta)text.append(hitEl('span','library-reference-meta',meta,terms));const remaining=hiddenSearchTerms(terms,ref.title,meta),snippet=searchHitSnippet(remaining,ref.title,meta,ref.doi,ref.pmid,referenceDetailCache.get(referenceDetailKey(ref))?.abstract);if(snippet)text.append(hitEl('span','library-reference-meta search-hit-context',snippet,remaining));
-   const dot=el('span','library-reference-dot');dot.title=owned?'已在文库中':'';
-   const add=btn('+',async e=>{e?.stopPropagation?.();if(referenceInLibrary(ref)){const x=referenceInLibrary(ref);revealLibraryItem(x.id);return}await importReferenceToLibrary(ref,referenceDetailCache.get(referenceDetailKey(ref))||{})},'library-reference-add');add.setAttribute('aria-label',owned?'在文库中查看':'加入文库');add.title=owned?'在文库中查看':'加入文库';
-   append(row,dot,text,add);row.onclick=e=>{if(e.target===add)return;openReferenceCard(ref,row,item)};row.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openReferenceCard(ref,row,item)}};
-   if(referenceCard?.ref===ref){referenceCard.row=row;markReferenceRow(row,true)}
-   list.append(row)}
-  if(referenceCard&&!filtered.includes(referenceCard.ref))closeReferenceCard();
- };
- const load=async()=>{
-  if(referenceCache.get(key)?.phase==='loading')return;
-  referenceCache.set(key,{...referenceCache.get(key),phase:'loading',error:''});paint();
-  try{
-   const result=await api('/api/items/references',{method:'POST',body:JSON.stringify({itemId:item.id})});
-   if(session.expired||session.user?.id!==owner)return;
-   referenceCache.set(key,{...result,phase:'ready'});paint();
-  }catch(error){if(session.user?.id!==owner)return;referenceCache.set(key,{...referenceCache.get(key),phase:'error',error:error.message||'抓取失败'});paint()}
- };
- search.oninput=()=>{query=search.value.trim().toLowerCase();paint()};search.onkeydown=e=>{if(e.key==='Escape'&&search.value){e.preventDefault();e.stopPropagation?.();search.value='';query='';paint()}else if(e.key==='ArrowDown'){const first=list.querySelector?.('.library-reference-item');if(first){e.preventDefault();first.focus()}}};
- details.ontoggle=()=>{if(!details.open)closeReferenceCard();if(details.open&&!referenceCache.has(key))void load()};
- paint();if(open&&!referenceCache.has(key))void load();return details;
-}
+function referencesSection(...args){return referencesController.referencesSection(...args)}
+
 function libraryInspector(...args){return inspectorController.libraryInspector(...args)}
 
 function libraryGlyph(name){const paths={restore:'<path d="M4 10a8 8 0 1 1 1 8M4 4v6h6"/><path d="M12 7v5l3 2"/>',pdf:'<path d="M6 3h8l4 4v14H6zM14 3v5h4"/><path stroke="#df6570" d="M3 8h10v4H3z"/>',download:'<path d="M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4"/>',link:'<path d="M14 3h7v7m0-7L10 14M10 4H4v16h16v-6"/>',edit:'<path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4"/>',move:'<path d="M5 3h9l4 4v6M14 3v5h4M5 3v18h7m2-4h8m-3-3 3 3-3 3"/>',copy:'<path d="M8 7h12v14H8zM4 17V3h12"/>','folder-add':'<path d="M3 7h7l2-2h8v9M3 7v13h10M3 10h17"/><circle cx="18" cy="18" r="4"/><path d="M18 16v4m-2-2h4"/>','folder-remove':'<path d="M3 7h7l2-2h8v9M3 7v13h10M3 10h17"/><circle cx="18" cy="18" r="4"/><path d="M16 18h4"/>',pane:'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M15 4v16M18 8h1M18 12h1M18 16h1"/>',references:'<path d="M10 5H6a3 3 0 0 0-3 3v8h7v-6H6V8h4M21 5h-4a3 3 0 0 0-3 3v8h7v-6h-4V8h4"/>',abstract:'<path d="M4 5h16M4 10h11M4 15h16M4 20h9"/>',reading:'<path d="M12 6v15M12 6C8 3 5 3 2 4v15c3-1 6-1 10 2 4-3 7-3 10-2V4c-3-1-6-1-10 2z"/>',analysis:'<path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z"/>',history:'<path d="M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2"/>',folder:'<path d="M3 7h7l2-2h8v15H3z"/><path d="M3 9h17"/>',library:'<path d="m3 8 9-5 9 5M3 9h18M5 10v9m5-9v9m4-9v9m5-9v9M3 21h18"/>',file:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/>',trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',attachment:'<path d="m9 17 8-8a3 3 0 0 0-4-4L5 13a5 5 0 0 0 7 7l8-8M8 15l7-7"/>',tag:'<path d="M3 3h8l10 10-8 8L3 11z"/><circle cx="7" cy="7" r="1"/>',related:'<path d="M9 15H7a5 5 0 0 1 0-10h4m2 14h4a5 5 0 0 0 0-10h-2M8 12h8"/>',info:'<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M8 7h8M8 11h8M8 15h5"/>',note:'<path d="M4 3h16v14l-4 4H4zM16 21v-4h4M8 8h8M8 12h8"/>',search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>',filter:'<path d="M3 4h18l-7 8v7l-4 2v-9z"/>',new:'<path d="M5 3h10l4 4v7M15 3v5h4M5 3v18h7"/><circle cx="17" cy="18" r="4"/><path d="M17 16v4m-2-2h4"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>'};const node=el('span','library-glyph library-glyph-'+name);node.innerHTML=svg(paths[name]||paths.info);node.setAttribute('aria-hidden','true');return node}
