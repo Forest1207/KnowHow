@@ -3,6 +3,8 @@ import {createServer} from 'node:http';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 import {emptyState} from '../lib/pkm.mjs';
+import {describeTemplate} from '../lib/ai-template.mjs';
+import {describeRequestTemplate} from '../lib/ai-request-template.mjs';
 const {chromium}=await import(process.env.KNOWHOW_PLAYWRIGHT_MODULE||'playwright-core');
 const output=resolve(process.env.KNOWHOW_BROWSER_OUTPUT||'/tmp/knowhow-browser-check');await mkdir(output,{recursive:true});
 const html=JSON.parse((await readFile('lib/ui.ts','utf8')).match(/^export const html = (.*);\s*$/s)[1]);
@@ -25,7 +27,7 @@ const publicRoot=resolve('public'),mime={'.js':'text/javascript','.mjs':'text/ja
 const server=createServer(async(req,res)=>{
  try{const path=new URL(req.url,'http://local').pathname;
   if(path==='/api/attachments/fixture-pdf'){res.writeHead(200,{'Content-Type':'application/pdf'});res.end(pdf);return}
-  if(path.startsWith('/api/')){let data={};if(path==='/api/session')data={user:{id:'fixture-user',displayName:'测试用户',email:'test@example.test',role:'member'}};else if(path==='/api/state')data={state,revision:1,capabilities:{}};else if(path==='/api/discovery')data={candidates:[],revision:1};else if(path.startsWith('/api/providers'))data={providers:[],secureStorage:true};else if(path.startsWith('/api/research/conversations'))data={conversations:[]};else if(path.startsWith('/api/projects'))data={projects:[]};else if(path.startsWith('/api/canvases'))data={canvases:[]};res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(data));return}
+  if(path.startsWith('/api/')){let data={};if(path==='/api/session')data={user:{id:'fixture-user',displayName:'测试用户',email:'test@example.test',role:'member'}};else if(path==='/api/state')data={state,revision:1,capabilities:{}};else if(path==='/api/ai/template')data=await describeTemplate(state,1);else if(path==='/api/ai/request-template')data=await describeRequestTemplate(state,1);else if(path==='/api/account/login-methods')data={methods:[{provider:'password',email:'test@example.test'}],currentMethod:'password',email:'test@example.test',passwordAccountExists:true,chatgptSignInPath:'/signin-with-chatgpt?return_to=%2F%23link-chatgpt',chatgptCandidate:null};else if(path==='/api/discovery')data={candidates:[],revision:1};else if(path.startsWith('/api/providers'))data={providers:[],secureStorage:true};else if(path.startsWith('/api/research/conversations'))data={conversations:[]};else if(path.startsWith('/api/projects'))data={projects:[]};else if(path.startsWith('/api/canvases'))data={canvases:[]};res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(data));return}
   if(path==='/app'||path==='/'){res.writeHead(200,{'Content-Type':'text/html'});res.end(html);return}
   const file=resolve(publicRoot,'.'+decodeURIComponent(path));if(!file.startsWith(publicRoot+sep))throw Error('path');const content=await readFile(file);res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream'});res.end(content);
  }catch{if(!res.headersSent)res.writeHead(404);res.end()}
@@ -58,6 +60,21 @@ try{
    assert.equal(await page.locator('#closeSidebar').evaluate(node=>node.getBoundingClientRect().right<=document.querySelector('.sidebar').getBoundingClientRect().right),true,'sidebar controls must fit their panel');
    await page.locator('#closeSidebar').click();await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().right<=1);
   }
+  if(viewport.width<=900){await page.locator('#menuToggle').click();await page.waitForFunction(()=>document.body.classList.contains('sidebar-open'))}
+  await page.locator('#railSettings').click();const settings=page.getByRole('dialog',{name:'设置',exact:true});await settings.waitFor();
+  await page.getByLabel('外观',{exact:true}).selectOption('dark');
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+  await settings.getByRole('button',{name:'账户',exact:true}).click();await settings.locator('#settingsAccountName').waitFor();
+  assert.equal(await settings.locator('#settingsAccountName').textContent(),'测试用户');
+  await settings.locator('.account-login-method').first().waitFor();
+  await settings.getByRole('button',{name:'AI 服务',exact:true}).click();await settings.locator('[data-panel=ai]').waitFor();await settings.locator('.provider-list').waitFor({state:'attached'});
+  await page.waitForFunction(()=>[...document.querySelectorAll('#settings [data-panel=ai] button')].filter(node=>node.textContent==='查看').length===2);
+  const settingsDimensions=await settings.evaluate(node=>({viewport:node.clientWidth,document:node.scrollWidth,body:document.body.scrollWidth}));
+  assert.ok(settingsDimensions.document<=settingsDimensions.viewport+2,name+' settings horizontal overflow');
+  report.push({viewport:name,route:'settings',...settingsDimensions});await settings.screenshot({path:resolve(output,name+'-settings.png')});
+  await settings.getByRole('button',{name:'通用',exact:true}).click();await page.getByLabel('外观',{exact:true}).selectOption('light');
+  await page.getByRole('button',{name:'关闭设置',exact:true}).click();await settings.waitFor({state:'hidden'});
+  if(viewport.width<=900){await page.locator('#closeSidebar').click();await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().right<=1)}
   console.log('Checking '+name);
   for(const route of ['library','notes','topics','subscriptions','bulletin','journals','wechat','web','map']){
    await page.evaluate(route=>{location.hash='#'+route},route);

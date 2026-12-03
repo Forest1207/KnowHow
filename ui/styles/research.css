@@ -15,13 +15,6 @@
 @media(prefers-reduced-motion:reduce){.research-status{animation:none}}
 body[data-view=subscriptions] #content{width:min(100% - 64px,1280px)}
 @media(max-width:900px){body[data-view=subscriptions] #content{width:calc(100% - 28px)}}
-.canvas-edge-arrow{fill:var(--muted)}
-.canvas-node.editing{cursor:auto;user-select:text;z-index:3;box-shadow:0 0 0 2px var(--ink)}
-.canvas-inline-editor{display:flex;flex-direction:column;gap:6px}
-.canvas-inline-title,.canvas-inline-note{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;padding:6px 8px}
-.canvas-inline-title{font-size:14px;font-weight:600}
-.canvas-inline-note{min-height:96px;max-height:360px;resize:vertical;field-sizing:content;font-size:0.875rem;line-height:1.5}
-.canvas-swatch.active{box-shadow:0 0 0 2px var(--bg),0 0 0 3px var(--ink)}
 
 /* Research chat: a conversation list, one reading column, and a quiet composer. */
 .research-history-panel{display:none}
