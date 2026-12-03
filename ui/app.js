@@ -1,3 +1,26 @@
+import {createItemAIController} from './features/library/item-ai.js';
+const itemAIController=createItemAIController({
+get verifyLibraryMutation(){return verifyLibraryMutation},
+get $(){return $},
+get aiConfirmation(){return aiConfirmation},set aiConfirmation(value){aiConfirmation=value},
+get api(){return api},
+get append(){return append},
+get appendFixedAIRules(){return appendFixedAIRules},
+get block(){return block},
+get btn(){return btn},
+get confirmAIAction(){return confirmAIAction},
+get el(){return el},
+get libraryDrafts(){return libraryDrafts},
+get lock(){return lock},
+get notify(){return notify},
+get providerConfig(){return providerConfig},set providerConfig(value){providerConfig=value},
+get providerConsentDetails(){return providerConsentDetails},
+get providerSnapshot(){return providerSnapshot},
+get readProviderConfig(){return readProviderConfig},
+get render(){return render},
+get session(){return session},
+get workspace(){return workspace},
+});
 import {createCanvasImportActions} from './features/canvas/import-actions.js';
 const canvasImportActions=createCanvasImportActions({
 get promptDialog(){return promptDialog},
@@ -2739,7 +2762,7 @@ $('#homeButton').onclick=()=>{route.view='library';route.collection='all';route.
 $('#composer').onsubmit=e=>{e.preventDefault();if(!$('#composerInput').value.trim())return;notify('AI 对话尚未接入')};
 $('#composerAdd').onclick=()=>newLibraryItem();
 let providerConfig=null,providerDraft=null,providerLoading=false,providerLoadSequence=0,aiConfirmation=null;
-const unsavedAIResults=new Map();
+
 const providerPresets={openai:{name:'OpenAI',baseUrl:'https://api.openai.com/v1',model:'gpt-4.1-mini'},deepseek:{name:'DeepSeek',baseUrl:'https://api.deepseek.com/v1',model:'deepseek-chat'},custom:{name:'',baseUrl:'',model:''}};
 function disableControl(control,disabled){if(!control)return;control.dataset.uiDisabled=String(disabled);control.disabled=workspace.busy||disabled}
 function providerBase(...args){return providersController.providerBase(...args)}
@@ -2785,35 +2808,16 @@ function finishAIConfirmation(confirmed){const resolve=aiConfirmation;aiConfirma
 function providerConsentDetails(provider){const metadata=el('dl','ai-consent-metadata');[['服务',provider.name],['目标地址',provider.baseUrl],['模型',provider.model]].forEach(([label,value])=>append(metadata,el('dt','',label),el('dd','',value)));return metadata}
 function diagnoseProviderNetwork(...args){return providersController.diagnoseProviderNetwork(...args)}
 function testProvider(...args){return providersController.testProvider(...args)}
-function renderAIContent(parent,ai){
- const r=ai.review,keys=[['question','研究问题'],['method','方法'],['conclusions','核心发现'],['contribution','贡献'],['limitations','简评']];
- const validReading=r?.reading&&['值得精读','按需阅读','无法判断'].includes(r.reading.verdict)&&typeof r.reading.reason==='string'&&r.reading.reason.trim()&&r.reading.reason.length<=3000;
- const valid=r?.schemaVersion===1&&keys.every(([k])=>typeof r[k]==='string'&&r[k].trim()&&r[k].length<=3000)&&(r.reading===undefined||validReading);
- if(valid){for(const [key,label]of keys){const group=el('div','ai-review-section');append(group,el('h3','',label),el('p','ai-result',r[key]));parent.append(group)}if(validReading){const reading=el('div','ai-review-section');append(reading,el('h3','','精读建议 · '+r.reading.verdict),el('p','ai-result',r.reading.reason));parent.append(reading)}}
- else parent.append(el('p','ai-result',typeof ai.result==='string'?ai.result:JSON.stringify(ai.result??'',null,2)));
-}
-const aiMetadataLabels=[['title','标题'],['authors','作者'],['date','发表日期'],['type','类型'],['doi','DOI'],['url','原文链接'],['abstract','摘要']];
-function appendAIMetadata(parent,input){for(const [key,label]of aiMetadataLabels)append(parent,el('h3','',label),el('p','',input[key]||'（未填写）'))}
-function aiAttachmentScope(a){if(a.mode==='pdf_text')return `PDF 提取文字${Number.isInteger(a.pages)?' · '+a.pages+' 页':''}${Number.isInteger(a.textChars)?' · '+a.textChars+' 字符':''}`;if(a.mode==='text')return `文本内容${Number.isInteger(a.textChars)?' · '+a.textChars+' 字符':''}`;if(a.mode==='image')return '原始图片内容（视觉输入）';return '历史记录未注明读取方式'}
-function appendAIAttachments(parent,attachments,provenance=false){for(const a of attachments){const group=el('div','ai-review-section');append(group,el('h3','',a.name||'附件'),el('p','',`${a.mime||'类型未记录'} · ${Number.isSafeInteger(a.size)?a.size+' bytes':'大小未记录'}\n${aiAttachmentScope(a)}${provenance?'\n提取版本：'+(a.extractionVersion||'未记录')+'\nSHA-256：'+(a.sha256||'未记录'):''}`));parent.append(group)}}
-function validateAIPreparation(prepared,item,expectedRevision,provider){if(!prepared?.requestProvider||!provider||['id','baseUrl','model'].some(key=>typeof prepared.requestProvider[key]!=='string'||prepared.requestProvider[key]!==provider[key]))throw Error('AI 服务已变化，请重新准备并确认');if(!prepared||typeof prepared.requestPreview!=='string'||!prepared.requestPreview||typeof prepared.requestTemplateHash!=='string'||!prepared.requestTemplateHash||!prepared.requestLimits||!Number.isInteger(prepared.requestLimits.maxTokens)||prepared.requestLimits.maxTokens<1||typeof prepared.requestLimits.model!=='string'||!prepared.requestLimits.model||typeof prepared.requestLimits.thinking!=='string'||typeof prepared.promptPreview!=='string'||typeof prepared.templateHash!=='string'||!prepared.templateHash||!prepared.fixedRules||!['system','schema','transport','dataScope'].every(key=>typeof prepared.fixedRules[key]==='string')||prepared.revision!==expectedRevision||typeof prepared.inputFingerprint!=='string'||!prepared.inputFingerprint||!prepared.metadata||!aiMetadataLabels.every(([key])=>typeof prepared.metadata[key]==='string')||!Array.isArray(prepared.attachments)||typeof prepared.abstractTruncated!=='boolean')throw Error('资料准备响应不完整，请刷新后重试');const ids=prepared.attachments.map(a=>a?.id);if(new Set(ids).size!==ids.length||JSON.stringify([...ids].sort())!==JSON.stringify((item.attachments||[]).map(a=>a.id).sort())||prepared.attachments.some(a=>typeof a.id!=='string'||typeof a.name!=='string'||typeof a.mime!=='string'||!Number.isSafeInteger(a.size)||a.size<0||!['pdf_text','text','image'].includes(a.mode)||typeof a.extractionVersion!=='string'||typeof a.sha256!=='string'||!a.sha256))throw Error('附件准备响应不完整，未发送资料；请刷新后重试');return prepared}
-function renderItemAI(parent,item){const section=block(parent,'AI 解析');const ai=item.ai||{};if(ai.status==='stale')section.append(el('span','pill','需更新'));if(unsavedAIResults.has(item.id)){const recovery=el('div','ai-unsaved-reminder notice-box');append(recovery,el('p','hint','有一次解析结果未保存。'),btn('查看未保存的解析',()=>showUnsavedAI(item.id),'outline'));section.append(recovery)}if(ai.result!==undefined&&ai.result!==null&&ai.result!==''){renderAIContent(section,ai)}
- if(item.aiHistory?.length){const history=el('details','ai-provenance');history.append(el('summary','',`历史解析（${item.aiHistory.length}）`));for(const h of item.aiHistory){const version=el('details','ai-history-version');version.append(el('summary','',formatAITime(h.ai.at||h.capturedAt)));renderAIContent(version,h.ai);history.append(version)}section.append(history)}
- const actions=el('div','ai-item-actions');append(actions,btn(ai.result?'重新解析':'AI 解析',()=>runItemAI(item.id),'outline'),btn('管理 AI 服务',()=>window.openSettingsPanel?.('ai'),'text-btn'));section.append(actions)}
-function formatAITime(value){if(!value)return'未记录';const date=new Date(value);return Number.isNaN(date.getTime())?String(value):date.toLocaleString('zh-CN',{hour12:false})}
-async function runItemAI(itemId){
- if(libraryDrafts.get(itemId)?.dirty){notify('请先保存当前修改，再解析条目。',true);return}
- if(workspace.busy||aiConfirmation||!workspace.data)return;const item=workspace.data.items.find(x=>x.id===itemId);if(!item)return;
- const previewRevision=workspace.revision;lock(true);let provider,prepared;
- try{providerConfig=await readProviderConfig();if(!providerConfig.secureStorage)throw Error('安全密钥存储尚未配置。请先到「设置 → AI 服务」完成配置。');provider=providerConfig.providers.find(p=>p.active);if(!provider?.hasKey)throw Error('尚未启用可用的 AI 服务。请先到「设置 → AI 服务」添加并启用一个服务。');prepared=validateAIPreparation(await api('/api/ai/prepare',{method:'POST',body:JSON.stringify({itemId,expectedRevision:previewRevision})}),item,previewRevision,provider)}catch(e){notify(e.message,true);return}finally{lock(false)}
- const preview=el('details','ai-input-preview');preview.append(el('summary','','查看将发送的条目属性'));appendAIMetadata(preview,prepared.metadata);if(prepared.abstractTruncated)preview.append(el('p','hint','摘要仅发送以上前 20,000 个字符'));
- const prompt=el('details','ai-input-preview');append(prompt,el('summary','','查看实际发送的提示词'),el('pre','ai-prompt-text',prepared.promptPreview));appendFixedAIRules(prompt,prepared.fixedRules);
- const requestCode=el('details','ai-input-preview');append(requestCode,el('summary','','查看实际提交的代码'),el('pre','ai-prompt-text',prepared.requestPreview));
- const attachments=el('div','ai-attachment-consent');if(prepared.attachments.length){attachments.append(el('h3','',`本次发送 ${prepared.attachments.length} 个附件${prepared.attachments.some(a=>a.mode==='image')?'（含 '+prepared.attachments.filter(a=>a.mode==='image').length+' 张图片）':''}`));appendAIAttachments(attachments,prepared.attachments)}
- const confirmed=await confirmAIAction(item.ai?.result?'重新解析这条资料？':'解析这条资料？',[el('p','','将发送标题、作者、发表日期、类型、DOI、原文链接和摘要'+(!prepared.attachments.length?'。':'，以及下列附件内容。')),providerConsentDetails({...provider,model:prepared.requestLimits.model}),requestCode,preview,prompt,attachments,el('p','notice-box','最多请求 '+prepared.requestLimits.maxTokens.toLocaleString('en-US')+' 个输出 token。'+(prepared.requestLimits.thinking==='enabled'?'本次开启思考模式。':prepared.requestLimits.thinking==='disabled'?'本次关闭思考模式。':'思考模式使用服务商默认值。'))],'确认并解析');
- if(!confirmed||workspace.busy)return;if(session.expired||workspace.revision!==previewRevision){notify('资料或登录状态已变化，请重新准备并确认解析',true);return}lock(true);notify('正在进行 AI 解析，请稍候…');
- try{const data=await api('/api/ai',{method:'POST',body:JSON.stringify({itemId,confirmed:true,expectedRevision:prepared.revision,expectedInputFingerprint:prepared.inputFingerprint,expectedTemplateHash:prepared.templateHash,expectedRequestTemplateHash:prepared.requestTemplateHash,expectedAttachmentIds:prepared.attachments.map(a=>a.id),...providerSnapshot(prepared.requestProvider)})});if(!data.state||data.revision===undefined||(!data.unsavedAI&&!data.state.items?.find(x=>x.id===itemId)?.ai?.result))throw Error('AI 解析响应不完整，请刷新');workspace.data=data.state;workspace.revision=data.revision;if(data.unsavedAI){unsavedAIResults.set(itemId,{ai:data.unsavedAI,warning:data.warning||'解析结果未保存，请复制结果。'});render();showUnsavedAI(itemId);notify('解析结果未保存，请在弹窗中复制。',true)}else{render();notify('AI 解析已保存')}}catch(e){notify(e.message,true)}finally{lock(false)}}
-function showUnsavedAI(itemId){const pending=unsavedAIResults.get(itemId);if(!pending)return;const ai=pending.ai;$('#aiUnsavedWarning').textContent=pending.warning;$('#aiUnsavedResult').value=typeof ai.result==='string'?ai.result:JSON.stringify(ai.result??'',null,2);$('#aiUnsavedMeta').textContent=`来源：${ai.source||'标题、作者与摘要'} · 服务：${typeof ai.provider==='string'?ai.provider:ai.provider?.name||'未记录'} · 模型：${ai.model||'未记录'} · 时间：${formatAITime(ai.at)}`;if(!$('#aiUnsaved').open)$('#aiUnsaved').showModal()}
+function renderAIContent(...args){return itemAIController.renderAIContent(...args)}
+
+function appendAIMetadata(...args){return itemAIController.appendAIMetadata(...args)}
+function aiAttachmentScope(...args){return itemAIController.aiAttachmentScope(...args)}
+function appendAIAttachments(...args){return itemAIController.appendAIAttachments(...args)}
+function validateAIPreparation(...args){return itemAIController.validateAIPreparation(...args)}
+function renderItemAI(...args){return itemAIController.renderItemAI(...args)}
+function formatAITime(...args){return itemAIController.formatAITime(...args)}
+function runItemAI(...args){return itemAIController.runItemAI(...args)}
+function showUnsavedAI(...args){return itemAIController.showUnsavedAI(...args)}
 function initProviderUI(...args){return providersController.initProviderUI(...args)}
 initProviderUI();
 
