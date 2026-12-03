@@ -17,7 +17,8 @@ const projectModel=await readFile('lib/research-projects.mjs');
 const projectAsset='research-projects.'+createHash('sha256').update(projectModel).digest('hex').slice(0,16)+'.mjs';
 const quoteSource=await readFile(source+'pdf-quote.mjs');
 const quoteAsset='pdf-quote.'+createHash('sha256').update(quoteSource).digest('hex').slice(0,16)+'.mjs';
-const readerPreview=(await readFile(source+'attachment-preview.mjs','utf8')).replace("'./pdf-quote.mjs'","'./"+quoteAsset+"'");
+const readerBundle=await build({entryPoints:[source+'attachment-preview.mjs'],bundle:true,format:'esm',target:['es2022'],write:false,external:['/pdfjs/*','/papergraph/*']});
+const readerPreview=readerBundle.outputFiles[0].text;
 const readerVersion=createHash('sha256').update(readerPreview).digest('hex').slice(0,16);
 const motionVersion=createHash('sha256').update(await readFile('public/page-motion.mjs')).digest('hex').slice(0,16);
 // Real ESM entry points replace source concatenation and regex import rewrites.
