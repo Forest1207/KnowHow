@@ -1245,3 +1245,4 @@ body[data-view=map] .canvas-viewport{height:calc(100dvh - 190px);min-height:420p
 /* React hosts preserve the attachment inspector's native section layout. */
 .library-attachment-component{display:contents}
 .library-info-section>.library-attachment-component>.hint{font-size:var(--text-sm);margin:0 0 12px;padding-left:28px}
+.library-toolbar-search{display:contents}
