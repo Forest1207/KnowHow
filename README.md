@@ -75,3 +75,39 @@ node scripts/seed-local.mjs
 构建时可设置 `KNOWHOW_PUBLIC_ORIGIN=https://your-domain.example`，为首页 canonical 和分享图片生成绝对地址。值只包含 HTTP(S) 协议、主机和可选端口，不包含路径、查询参数或凭据。未设置时使用 `/home` 与 `/home-social-studio.jpg?v=1`，以便预览沿用当前站点；正式部署建议配置公开域名，方便分享平台抓取图片。
 
 品牌样式源文件为 `ui/knowhow-brand.css`；构建会生成 `public/knowhow-brand.css` 并更新首页、登录页与工作台的资源版本。
+
+## Built-in browser
+
+The browser rail mode shows a submitted HTTPS address inside the workspace; **在新窗口打开** opens it in a separate popup. Before embedding, `GET /api/web/frame` reads the page's response headers. Pages sent with `X-Frame-Options`, or with a CSP `frame-ancestors` that excludes this site, open in the popup. Embedded pages run in a sandboxed iframe. The address history is kept in page memory, up to 100 entries.
+
+## PDF metadata lookup
+
+A PDF attachment exposes **检索文献信息** in an item's attachment list, and uploading a PDF runs the same lookup. The server reads the first three pages, takes the embedded or first-page title, and looks up identifiers: DOI via Crossref, arXiv ID via arXiv, PMID/PMCID via Europe PMC, otherwise a Crossref title search. **填入资料** applies the returned fields.
+
+## Attachment viewer
+
+Attachment previews open as a macOS-style floating window: red closes the reader, yellow returns to the library, green toggles full screen. PDFs and images render to a canvas.
+
+## Library menus
+
+The library provides a manual item-type menu, identifier lookup, file uploads, HTTP(S) link records, and nested collections (up to eight levels). Identifier lookup: DOI via Crossref, PMID via PubMed, ISBN via OpenLibrary, arXiv via its API. Missing abstracts are filled from Europe PMC or OpenAlex. Open-access results are saved with their PDF when a direct download is available (arXiv, PLoS, PMC, or OA links from Europe PMC/OpenAlex). Set `OPENALEX_API_KEY` in the Worker environment to lift OpenAlex rate limits. Reference lists come from Europe PMC or Crossref, sorted by Europe PMC citation counts, with multi-word search and RIS export; clicking a reference opens a card with authors, journal, abstract and citation count, and **加入文库** adds it. Journal metrics combine OpenAlex citation counts with CAS partitions and JCR impact factors from the ShowJCR mirrors. Journal tracking has field presets (CNS, bioinformatics, medical AI, computer science) and fetches latest Crossref articles; candidates can be added with a field tag. The 公众号 tab imports a single public `mp.weixin.qq.com` article as Markdown, adds a link attachment, and tags it with the selected field; account history and logged-in scraping are not supported. An HTTPS RSS/Atom subscription (for example a self-hosted We-MP-RSS feed) can be previewed and its entries imported one by one.
+
+Collection copy duplicates hierarchy and memberships. Deleting a collection keeps its items; deleting it with items removes records found only in that collection.
+
+Library rows can be dragged in the sidebar. Dropping an item on a collection files it there (Shift moves it); dropping it on **我的文库** unfiles it. Collections can be dragged onto another collection or the root. An attachment can be dragged onto another item. Items dropped on **回收站** (or removed with Delete) are hidden until restored; **彻底删除** and **清空回收站** remove them with their unshared attachments. Right-click records, attachments or **回收站** for their actions; the menus also open with Shift+F10 or the Menu key.
+
+Attachment upload uses a Finder-like **最近使用** panel: selecting a recent attachment opens it, and **+** or a drop adds a local file.
+
+附件菜单的“移到回收站”保留文件，恢复后作为独立文件，可通过“更改所属条目”归档。回收站中的“彻底删除”与“清空回收站”才清理未共用的附件。
+
+## Daily bulletin
+
+The 公众号 / 前沿简报 settings are stored in `state.autoBulletin` (field, days, enabled, RSS sources). `POST /api/cron/bulletin` runs a server-side daily sync for every workspace with `autoBulletin.enabled`: it fetches the configured field's Crossref journals and up to three RSS sources, adds new items with field tags, and updates the workspace with CAS.
+
+Set `BULLETIN_CRON_SECRET` in the Worker environment. The included `.github/workflows/bulletin-cron.yml` calls the endpoint daily at 22:00 UTC (07:00 Asia/Tokyo); configure repository secrets `BULLETIN_URL` (deployment origin) and `BULLETIN_CRON_SECRET`. Any external scheduler can call the same endpoint with `Authorization: Bearer <secret>`. Without the secret the endpoint returns 503.
+
+## 研究项目工作流
+
+项目包含总览、研究问题、资料和任务四个页面。证据按结论标记支持、反对、补充背景或待分类，并保留经服务端核对的来源摘录快照。任务可设置状态与截止日期，文献阅读状态按项目手动记录，项目对话上下文由服务端从当前账号资料组装。
+
+已实现：证据分析与人工置信度、画布引用节点同步、研究成果与综述提纲版本保存，以及 Markdown/JSON 导出。格式、并发保存、兼容约束与验证方式见 [研究项目工作流](docs/research-project-workflow.md)，运行 `npm run test:projects` 验证契约与保存逻辑。AI 自动证据分析与成果输出属于后续阶段。
