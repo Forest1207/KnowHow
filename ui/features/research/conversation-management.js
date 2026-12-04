@@ -6,7 +6,7 @@ export function createConversationManagement(host){
   if(!conversation||!viewCurrent()||host.session.expired||!host.session.user?.id||host.researchPending||host.researchLoading)return false;
   const owner=host.session.user.id,epoch=host.session.epoch,researchEpoch=host.researchEpoch,id=conversation.id;
   const key=JSON.stringify([owner,epoch,researchEpoch,id]);if(flights.has(key))return false;flights.add(key);
-  const current=()=>!host.session.expired&&host.session.user?.id===owner&&host.session.epoch===epoch&&host.researchEpoch===researchEpoch&&host.researchConversation?.id===id&&host.route.view==='subscriptions';
+  const current=()=>!host.session.expired&&host.session.user?.id===owner&&host.session.epoch===epoch&&host.researchEpoch===researchEpoch&&host.researchConversation?.id===id&&(host.route.view==='subscriptions'||host.researchInlineOpen);
   try{
    const answer=await host.promptDialog(kind==='rename'?{title:'对话名称',value:conversation.title,confirmLabel:'保存'}:{title:'删除对话',message:'删除这段对话及其专属附件？已保存的项目证据会保留。',confirmLabel:'删除',destructive:true});
    if(!answer||!current()||!viewCurrent()||host.researchPending||host.researchLoading)return false;

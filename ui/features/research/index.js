@@ -24,10 +24,9 @@ function subscriptions(p){renderResearch(p)}
 const history=createResearchHistory(host,{get restoreResearchConversation(){return restoreResearchConversation},get researchSelectBranch(){return researchSelectBranch},get loadResearchHistory(){return loadResearchHistory},get researchHistorySearch(){return researchHistorySearch}});
 function renderResearchSidebar(){history.render()}
 
-function renderResearch(p){
+function renderResearch(p,inline=false){
  if(host.researchOwner!==(host.session.user?.id||null))host.resetResearch();p.classList.add('research-page');
- renderResearchSidebar();
- p.append(chrome.toolbar());
+ if(!inline){renderResearchSidebar();p.append(chrome.toolbar())}
  const workspace=host.el('div','research-workspace'+(host.researchPapersOpen&&host.researchSession?' papers-open':'')),scroll=host.el('div','research-scroll'),thread=host.el('div','research-thread');scroll.id='researchScroll';scroll.tabIndex=0;scroll.setAttribute('aria-label','对话消息');thread.id='researchThread';thread.setAttribute('aria-busy',String(host.researchPending||host.researchLoading));
  if(!host.researchConversation?.turns?.length&&!host.researchPending&&!host.researchLoading)thread.append(chrome.hero());
  for(const turn of host.researchConversation?.turns||[])thread.append(researchTurnView(turn));
@@ -40,9 +39,9 @@ function renderResearch(p){
 
  p.append(workspace);
  p.append(renderComposer());
- if(host.researchScrollToEnd){host.researchScrollToEnd=false;requestAnimationFrame(()=>{if(host.route.view==='subscriptions'){const scroller=host.$('#researchScroll');if(scroller){const last=host.$('#researchThread')?.querySelector('.research-turn:last-of-type');scroller.scrollTop=host.researchPending||!last?scroller.scrollHeight:last.getBoundingClientRect().top-scroller.getBoundingClientRect().top+scroller.scrollTop-20;if(!host.researchPending&&!host.researchLoading)host.$('#researchQuestion')?.focus({preventScroll:true})}}})}
+ if(host.researchScrollToEnd){host.researchScrollToEnd=false;requestAnimationFrame(()=>{if((host.route.view==='subscriptions'||host.researchInlineOpen)){const scroller=host.$('#researchScroll');if(scroller){const last=host.$('#researchThread')?.querySelector('.research-turn:last-of-type');scroller.scrollTop=host.researchPending||!last?scroller.scrollHeight:last.getBoundingClientRect().top-scroller.getBoundingClientRect().top+scroller.scrollTop-20;if(!host.researchPending&&!host.researchLoading)host.$('#researchQuestion')?.focus({preventScroll:true})}}})}
  if(!host.researchInitialized&&!host.session.expired){host.researchInitialized=true;void loadResearchHistory(true)}
 }
 
-return {subscriptions};
+return {subscriptions,inline:p=>renderResearch(p,true)};
 }

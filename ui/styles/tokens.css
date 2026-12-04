@@ -129,3 +129,18 @@
   --win-shadow: 0 24px 80px rgb(0 0 0 / .55), 0 4px 16px rgb(0 0 0 / .2);
 }
 }
+
+/* Shared semantic surfaces and native window controls. */
+:root {
+ --on-accent:#fff;
+ --danger-fill:#b42318;
+ --success-soft:color-mix(in srgb,var(--success) 12%,var(--bg));
+ --warning-soft:color-mix(in srgb,var(--warning) 16%,var(--bg));
+ --danger-soft:color-mix(in srgb,var(--danger) 12%,var(--bg));
+ --chat-bubble:var(--accent);
+ --window-close:#ff5f57;--window-close-border:#e54848;--window-close-ink:#651d18;
+ --window-minimize:#febc2e;--window-maximize:#28c840;
+ --shadow-faint:#00000012;--shadow-subtle:#0001;--shadow-low:#0002;--shadow-medium:#0003;--shadow-strong:#0004;--shadow-deep:#0005;--shadow-overlay:#0006;
+}
+:root[data-theme=dark]{--chat-bubble:#3f5f85}
+@media(prefers-color-scheme:dark){:root:not([data-theme]){--chat-bubble:#3f5f85}}

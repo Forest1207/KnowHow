@@ -11,7 +11,7 @@ export function createResearchHistory(host,ports){
   if(active&&(active.panel!==panel||active.owner!==owner||active.sessionEpoch!==sessionEpoch))dispose();
   if(!active){const view={panel,owner,sessionEpoch,epoch,timer:null,disposed:false,observer:new MutationObserver(()=>{if(!panel.isConnected&&active===view)dispose()})};view.observer.observe(document.body,{childList:true,subtree:true});active=view}
   const view=active;if(view.epoch!==epoch){clearSearch(view);view.epoch=epoch}
-  const valid=()=>active===view&&!view.disposed&&panel.isConnected&&!host.session.expired&&host.session.user?.id===owner&&host.session.epoch===sessionEpoch&&host.route.view==='subscriptions';
+  const valid=()=>active===view&&!view.disposed&&panel.isConnected&&!host.session.expired&&host.session.user?.id===owner&&host.session.epoch===sessionEpoch&&(host.route.view==='subscriptions'||host.researchInlineOpen);
   const current=()=>valid()&&host.researchEpoch===epoch;
   const run=action=>{if(current())void Promise.resolve().then(()=>{if(current())return action()}).catch(error=>{if(current())host.notify(error.message,true)})};
   const available=id=>host.researchConversation?.id===id||host.researchHistory.some(row=>row.id===id);

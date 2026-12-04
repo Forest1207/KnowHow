@@ -168,7 +168,7 @@
     position: fixed;
     inset: 0;
     z-index: calc(var(--z-dock) - 1);
-    background: #0005;
+    background: var(--shadow-deep);
   }
 
   .titleline {
@@ -491,7 +491,7 @@ button[data-ui-disabled=true] {
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 640px) {
   #settings {
     height: min(660px, 90dvh);
   }
@@ -677,7 +677,7 @@ button[data-ui-disabled=true] {
   font-size: var(--text-sm);
 }
 
-@media (max-width: 480px) {
+@media (max-width: 640px) {
   .invitation-record {
     align-items: flex-start;
     flex-wrap: wrap;
@@ -833,7 +833,7 @@ button[data-ui-disabled=true] {
   pointer-events: none;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 640px) {
   .account-login-method {
     flex-wrap: wrap;
     gap: 6px;
@@ -982,7 +982,7 @@ button[data-ui-disabled=true] {
   margin: 8px 0;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .attachment-preview {
     padding: 12px;
   }
@@ -1053,7 +1053,7 @@ button[data-ui-disabled=true] {
   cursor: pointer;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   #error.feedback-toast,
   #notice.feedback-toast {
     inset: auto 12px 16px 12px;
@@ -1143,7 +1143,7 @@ button[data-ui-disabled=true] {
   min-width: 180px;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .review-filters>* {
     width: 100%;
   }
@@ -1160,7 +1160,7 @@ button[data-ui-disabled=true] {
 .analysis-template-panel {
   margin-top: 28px;
   padding-top: 22px;
-  border-top: 1px solid var(--line, #ddd);
+  border-top: 1px solid var(--line);
 }
 
 .analysis-template-panel .settings-section-head h3 {
@@ -1216,7 +1216,7 @@ button[data-ui-disabled=true] {
   overflow: auto;
   margin: 12px 0;
   padding: 12px;
-  border: 1px solid var(--line, #ddd);
+  border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
 
@@ -1224,7 +1224,7 @@ button[data-ui-disabled=true] {
   flex-wrap: wrap;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .analysis-template-dialog {
     width: calc(100vw - 20px);
     padding: 18px;

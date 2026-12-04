@@ -22,7 +22,7 @@ export function createResearchChrome(host,ports){
  const management=createConversationManagement(host),roots=new Map();let observer=null;
  function mount(tag,className,render){
   const node=host.el(tag,className),owner=host.session.user?.id,epoch=host.session.epoch,researchEpoch=host.researchEpoch,conversation=host.researchConversation?.id;
-  const view={connected:false,disposed:false,current:()=>!view.disposed&&node.isConnected&&!host.session.expired&&host.session.user?.id===owner&&host.session.epoch===epoch&&host.researchEpoch===researchEpoch&&host.researchConversation?.id===conversation&&host.route.view==='subscriptions',dispose(){if(view.disposed)return;view.disposed=true;roots.delete(node);view.unmount?.();if(!roots.size){observer?.disconnect();observer=null}}};
+  const view={connected:false,disposed:false,current:()=>!view.disposed&&node.isConnected&&!host.session.expired&&host.session.user?.id===owner&&host.session.epoch===epoch&&host.researchEpoch===researchEpoch&&host.researchConversation?.id===conversation&&(host.route.view==='subscriptions'||host.researchInlineOpen),dispose(){if(view.disposed)return;view.disposed=true;roots.delete(node);view.unmount?.();if(!roots.size){observer?.disconnect();observer=null}}};
   roots.set(node,view);if(!observer){observer=new MutationObserver(records=>{for(const [node,view] of roots){if(records.some(record=>[...record.addedNodes].some(added=>added===node||added.contains?.(node))))view.connected=true;if(node.isConnected)view.connected=true;else if(view.connected)view.dispose()}});observer.observe(document.body,{childList:true,subtree:true})}
   flushSync(()=>{view.unmount=mountReact(node,render(view.current))});return node;
  }

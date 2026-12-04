@@ -251,8 +251,8 @@ svg {
 }
 
 .avatar {
-  background: #dedede;
-  color: #555;
+  background: var(--line);
+  color: var(--muted);
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -729,7 +729,7 @@ dialog {
 }
 
 dialog::backdrop {
-  background: #0006;
+  background: var(--shadow-overlay);
 }
 
 .modal-head {

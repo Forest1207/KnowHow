@@ -41,7 +41,7 @@ function Composer({host,ports,current}){
 export function mountComposer(dock,host,ports){
  const owner=host.session.user?.id,epoch=host.session.epoch,researchEpoch=host.researchEpoch,conversation=host.researchConversation?.id;
  let disposed=false,connected=false;
- const current=()=>!disposed&&dock.isConnected&&!host.session.expired&&host.session.user?.id===owner&&host.session.epoch===epoch&&host.researchEpoch===researchEpoch&&host.researchConversation?.id===conversation&&(!host.route||host.route.view==='subscriptions');
+ const current=()=>!disposed&&dock.isConnected&&!host.session.expired&&host.session.user?.id===owner&&host.session.epoch===epoch&&host.researchEpoch===researchEpoch&&host.researchConversation?.id===conversation&&(!host.route||(host.route.view==='subscriptions'||host.researchInlineOpen));
  let unmount;
  // The native refresh restores selection immediately after render returns.
  flushSync(()=>{unmount=mountReact(dock,<Composer host={host} ports={ports} current={current}/>)});

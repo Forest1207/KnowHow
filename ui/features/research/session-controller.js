@@ -9,7 +9,7 @@ async function pollResearchProgress(epoch,owner,requestId,id){
  host.researchProgressPolls.add(key);
  try{const result=await host.api('/api/research/conversations/'+encodeURIComponent(id),{cache:'no-store',signal:AbortSignal.timeout(15000)});if(!current())return;if(adoptResearchResult(result,epoch,owner,requestId,id))return;if(result.conversation?.id===id&&result.conversation.pending?.requestId===requestId)host.researchLive=result.conversation.pending.process||null}catch{}
  finally{host.researchProgressPolls.delete(key)}
- if(current()&&host.route.view==='subscriptions'){
+ if(current()&&(host.route.view==='subscriptions'||host.researchInlineOpen)){
   const live=document.querySelector('#researchThread .research-live');
   if(live&&!live.contains(document.activeElement)){
    const updated=ports.researchLiveView();
@@ -117,7 +117,7 @@ async function loadResearchHistory(restore=false){
   if(restore&&!host.researchConversation){try{saved=localStorage.getItem(host.researchStorageKey())||''}catch{}}
  }catch(error){if(current()&&sequence===historySequence)host.researchError='读取历史失败：'+error.message}
  finally{if(current()){host.researchLoading=false;host.researchRefresh()}}
- if(saved&&current()&&sequence===historySequence&&host.route.view==='subscriptions')await restoreResearchConversation(saved);
+ if(saved&&current()&&sequence===historySequence&&(host.route.view==='subscriptions'||host.researchInlineOpen))await restoreResearchConversation(saved);
 }
 async function restoreResearchConversation(id){
  if(host.researchNavigationBlocked()||host.session.expired)return;

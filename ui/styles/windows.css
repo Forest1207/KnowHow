@@ -47,7 +47,7 @@ dialog.search-dialog::backdrop {
   padding: 0;
   border: 1px solid var(--win-border);
   border-radius: 50%;
-  font-size: 20px;
+  font-size:var(--text-xl);
   line-height: 1;
 }
 
@@ -117,3 +117,24 @@ body.attachment-reader-open .research-shortcut { display: none; }
 @media (max-width: 640px) {
   .research-shortcut { right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); }
 }
+
+.research-inline {
+ position:fixed;right:24px;bottom:72px;width:min(560px,calc(100vw - 32px));height:min(720px,calc(100dvh - 100px));
+ display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--win-border);border-radius:var(--radius-xl);
+ background:var(--win-bg);color:var(--ink);box-shadow:var(--win-shadow);z-index:calc(var(--z-sticky) + 2);
+}
+.research-inline-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:var(--win-titlebar);border-bottom:1px solid var(--line);flex:none}
+.research-inline-heading button{width:30px;height:30px;border-radius:50%;font-size:var(--text-xl)}
+.research-inline-content.research-page{display:flex;flex-direction:column;flex:1;min-height:0;width:100%;overflow:hidden}
+.research-inline .research-workspace{flex:1;min-height:0;padding:0;display:flex;flex-direction:column;overflow:hidden}
+.research-inline .research-scroll{flex:1;min-height:0;overflow:auto}
+.research-inline .research-thread{width:100%;padding:16px;box-sizing:border-box}
+.research-inline .research-hero{padding:16px 0}
+.research-inline .research-hero h2{font-size:var(--text-lg)}
+.research-inline .research-dock{position:static;flex:none;width:100%;padding:12px;box-sizing:border-box;background:var(--bg)}
+.research-inline .research-composer{width:100%;min-width:0}
+.research-inline .research-query{max-height:120px}
+.research-inline .research-papers{position:static;width:100%;max-height:40%;overflow:auto}
+body.attachment-reader-open .research-shortcut-host{display:none}
+@media(max-width:900px){body.sidebar-open .research-shortcut-host{display:none}}
+@media(max-width:640px){.research-inline{right:8px;bottom:64px;width:calc(100vw - 16px);height:min(640px,calc(100dvh - 88px))}.research-inline .research-dock{padding:8px}.research-inline .research-bar{flex-wrap:wrap}}

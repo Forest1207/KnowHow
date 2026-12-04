@@ -56,7 +56,7 @@ function Process({process,live,citations,panelKey,host,current}){
 export function mountProcess(box,props){
  const {host}=props,owner=host.session?.user?.id,epoch=host.session?.epoch,researchEpoch=host.researchEpoch,conversation=host.researchConversation?.id;
  let disposed=false,connected=false,unmount;
- const current=()=>!disposed&&box.isConnected&&!host.session?.expired&&host.session?.user?.id===owner&&host.session?.epoch===epoch&&host.researchEpoch===researchEpoch&&host.researchConversation?.id===conversation&&(!host.route||host.route.view==='subscriptions');
+ const current=()=>!disposed&&box.isConnected&&!host.session?.expired&&host.session?.user?.id===owner&&host.session?.epoch===epoch&&host.researchEpoch===researchEpoch&&host.researchConversation?.id===conversation&&(!host.route||(host.route.view==='subscriptions'||host.researchInlineOpen));
  const record={props,current,update(next){record.props=next;flushSync(()=>{unmount=mountReact(box,<Process {...next} current={current}/>)});},dispose(){if(disposed)return;disposed=true;observer.disconnect();panels.delete(box);unmount?.()}};
  const observer=new MutationObserver(records=>{if(records.some(record=>[...record.addedNodes].some(node=>node===box||node.contains?.(box))))connected=true;if(box.isConnected){connected=true;return}if(connected)record.dispose()});
  observer.observe(document.body,{childList:true,subtree:true});

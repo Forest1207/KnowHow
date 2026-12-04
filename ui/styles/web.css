@@ -161,7 +161,7 @@ body[data-view=web] header {
   height: max(320px, calc(100dvh - 150px));
   border: 0;
   border-radius: 0 0 var(--radius-xl) var(--radius-xl);
-  background: #fff;
+  background: var(--on-accent);
 }
 
 .web-empty {

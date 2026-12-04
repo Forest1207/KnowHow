@@ -44,6 +44,7 @@ try{
   assert.equal(requests.some(url=>/\/runtime-[^/]+\.js/.test(url)),false,'note runtime must not load with the library');
   await page.locator('#libraryRow-0').click();await page.locator('#libraryField-title').waitFor();assert.equal(await page.locator('#libraryField-title').inputValue(),state.items[0].title);
   if(name==='desktop'){
+   for(const width of [640,641,900,901,1200,1201]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'library breakpoint '+width)}
    await page.setViewportSize({width:900,height:900});
    await page.waitForFunction(()=>document.querySelector('.sidebar').inert&&document.querySelector('.sidebar').getBoundingClientRect().right<=1);
    assert.equal(await page.locator('#menuToggle').getAttribute('aria-expanded'),'false');
@@ -96,6 +97,35 @@ try{
    await page.evaluate(route=>{location.hash='#'+route},route);
    await page.waitForFunction(route=>document.body.dataset.view===route,route);
    await page.locator('#content > *').first().waitFor();await page.locator('.feature-loading').waitFor({state:'detached'});
+   if(route==='notes'){await page.route('**/api/providers',r=>r.fulfill({json:{providers:[{id:'fixture-model',active:true,hasKey:true,model:'Test model',name:'Local fixture',revision:1}],secureStorage:true}}))}
+   if(['notes','map','web','bulletin','journals','wechat'].includes(route)){
+    const trigger=page.getByRole('button',{name:'问问资料库',exact:true});await trigger.click();
+    const inline=page.getByRole('dialog',{name:'问问资料库',exact:true});await inline.waitFor();
+    const question=inline.locator('#researchQuestion');await question.waitFor();
+    assert.equal(await page.evaluate(()=>location.hash),'#'+route);
+    await question.fill('Inline draft '+route);await question.press('Escape');await inline.waitFor({state:'detached'});
+    assert.equal(await trigger.evaluate(el=>el===document.activeElement),true);
+    await trigger.click();await inline.waitFor();await inline.locator('#researchQuestion').waitFor();
+    assert.equal(await inline.locator('#researchQuestion').inputValue(),'Inline draft '+route);
+    const bounds=await inline.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,bottom:el.getBoundingClientRect().bottom,height:innerHeight}));
+    assert.ok(bounds.scroll<=bounds.width+2,name+' '+route+' inline overflow');assert.ok(bounds.bottom<=bounds.height,name+' inline outside viewport');
+    report.push({screen:name,route:route+'-inline',document:bounds.scroll,viewport:bounds.width});
+    await inline.screenshot({path:resolve(output,name+'-'+route+'-inline.png')});
+    if(route==='notes'){
+     let sends=0,release;
+     const gate=new Promise(resolve=>{release=resolve});
+     await page.route('**/api/research/chat',async r=>{sends++;const payload=r.request().postDataJSON();await gate;await r.fulfill({json:{conversation:{id:'chat-'+payload.requestId,revision:1,title:'Inline fixture',turns:[{id:'fixture-turn',requestId:payload.requestId,question:payload.question,status:'complete',answer:{text:'Inline response received',citations:[],followUps:[]}}]},session:null}})});
+     await inline.locator('#aiResearchSearch').click();
+     await page.waitForFunction(()=>!!document.querySelector('.research-live'));
+     await inline.getByRole('button',{name:'收起资料库提问',exact:true}).click();
+     await trigger.click();await inline.waitFor();release();
+     await inline.getByText('Inline response received',{exact:true}).waitFor();
+     assert.equal(sends,1,'reopening must not resubmit');assert.equal(await page.evaluate(()=>location.hash),'#notes');
+     assert.equal(await page.locator('#notePage h1').textContent(),'测试笔记');
+    }
+
+    await inline.getByRole('button',{name:'收起资料库提问',exact:true}).click();
+   }
    if(route==='notes'){
     await page.locator('#notePage h1').waitFor();assert.equal(await page.locator('#notePage h1').textContent(),'测试笔记');
     await page.getByRole('button',{name:'源代码模式',exact:true}).click();await page.locator('.note-source').waitFor();assert.equal(await page.locator('.note-source').inputValue(),state.notes[0].body);

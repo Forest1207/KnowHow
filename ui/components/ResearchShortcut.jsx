@@ -1,13 +1,28 @@
-import {useSyncExternalStore} from 'react';
+import {useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {mountReact} from '../core/react-mount.jsx';
 const compactViews=new Set(['notes','map','web','bulletin','journals','wechat']);
-/** Reuse the research route and its persisted drafts instead of mounting a second composer. */
-export function ResearchShortcut({store}){
- const route=useSyncExternalStore(store.subscribe,store.getSnapshot,store.getSnapshot);
- return compactViews.has(route.view)?<a className="research-shortcut" href="#subscriptions">问问资料库</a>:null;
+function InlineResearch({mount,onClose}){
+ const content=useRef(null);
+ useLayoutEffect(()=>mount(content.current),[mount]);
+ return <section className="research-inline" role="dialog" aria-label="问问资料库" onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();e.stopPropagation();onClose()}}}>
+  <header className="research-inline-heading"><strong>问问资料库</strong><button type="button" aria-label="收起资料库提问" onClick={onClose}>×</button></header>
+  <div ref={content} className="research-inline-content"/>
+ </section>;
 }
-export function mountResearchShortcut(document,store){
+/** One research session, displayed either in its page or in this non-modal surface. */
+export function ResearchShortcut({store,sessionStore,mount}){
+ const route=useSyncExternalStore(store.subscribe,store.getSnapshot,store.getSnapshot);
+ const session=useSyncExternalStore(sessionStore.subscribe,sessionStore.getSnapshot,sessionStore.getSnapshot);
+ const scope=route.view+':'+session.epoch+':'+(session.user?.id||'');
+ const [opened,setOpened]=useState(null),trigger=useRef(null);
+ useLayoutEffect(()=>setOpened(null),[scope]);
+ const available=compactViews.has(route.view)&&!session.expired;
+ const expanded=available&&opened===scope;
+ const close=()=>{setOpened(null);trigger.current?.focus()};
+ return available?<><button ref={trigger} className="research-shortcut" type="button" aria-expanded={expanded} aria-controls="inlineResearch" onClick={()=>expanded?close():setOpened(scope)}>{expanded?'收起提问':'问问资料库'}</button>{expanded&&<div id="inlineResearch"><InlineResearch mount={mount} onClose={close}/></div>}</>:null;
+}
+export function mountResearchShortcut(document,store,sessionStore,mount){
  const host=document.createElement('div');host.className='research-shortcut-host';document.body.append(host);
- const dispose=mountReact(host,<ResearchShortcut store={store}/>);
+ const dispose=mountReact(host,<ResearchShortcut store={store} sessionStore={sessionStore} mount={mount}/>);
  return ()=>{dispose();host.remove()};
 }

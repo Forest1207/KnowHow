@@ -838,6 +838,7 @@ get researchProviderLoading(){return researchState.researchProviderLoading},set 
 get researchProviders(){return researchState.researchProviders},set researchProviders(value){researchState.researchProviders=value},
 get researchQuestion(){return researchState.researchQuestion},set researchQuestion(value){researchState.researchQuestion=value},
 get researchRefresh(){return researchRefresh},
+get researchInlineOpen(){return !!inlineResearchPaint},
 get researchRelation(){return researchState.researchRelation},set researchRelation(value){researchState.researchRelation=value},
 get researchRetry(){return researchState.researchRetry},set researchRetry(value){researchState.researchRetry=value},
 get researchScrollToEnd(){return researchState.researchScrollToEnd},set researchScrollToEnd(value){researchState.researchScrollToEnd=value},
@@ -1632,10 +1633,10 @@ function rememberResearchConversation(){if(!session.user?.id)return;try{if(resea
 
 function resetResearch(){draftProjectChat=null;projectPage='';researchSends.clear();researchComposerDrafts.clear();stopResearchObservation();researchProgressPolls.clear();researchState.researchLive=null;researchState.researchLiveStarted=0;researchState.researchEpoch++;researchState.researchProviderLoad++;researchState.researchQuestion='';researchState.researchPlan=null;researchState.researchSession=null;researchState.researchSelection.clear();researchState.researchTypes={};researchState.researchPending=false;researchState.researchError='';researchState.researchTopic='';researchState.researchCollection='';researchState.researchRelation='补充';researchState.researchConsent=false;researchState.researchStage='';researchState.researchFile=null;researchState.researchMenu='';researchState.researchProviders=null;researchState.researchProviderLoading=false;researchState.researchConversation=null;researchState.researchHistory=[];researchState.researchInitialized=false;researchState.researchLoading=false;researchState.researchMode='auto';researchState.researchAnswerStyle='auto';researchState.researchFocus.clear();researchState.researchRetry=null;researchState.researchUncertainId='';researchState.researchPapersOpen=false;researchState.researchScrollToEnd=false;researchState.researchOwner=session.user?.id||null;$('#researchHistoryPanel')?.remove();$('#researchThread')?.replaceChildren();$('#researchForm')?.replaceChildren();$('#researchResults')?.replaceChildren();$('#researchPlan')?.replaceChildren()}
 function researchRefresh(){
- if(route.view!=='subscriptions')return;
+ if(route.view!=='subscriptions'&&!inlineResearchPaint)return;
  const scroller=$('#researchScroll'),paperScroll=$('#researchPapers'),scroll=scroller?.scrollTop||0,paperTop=paperScroll?.scrollTop||0,expanded=new Map([...document.querySelectorAll('[data-research-key]')].map(node=>[node.dataset.researchKey,node.open]));
  const selector='#researchThread .research-bubble,#researchThread .research-answer-text p,#researchThread .research-answer-text h3',nodes=[...document.querySelectorAll(selector)],top=scroller?.getBoundingClientRect().top||0,anchorIndex=nodes.findIndex(node=>node.getBoundingClientRect().bottom>top+1),anchorOffset=anchorIndex>=0?nodes[anchorIndex].getBoundingClientRect().top-top:null;
- const focused=document.activeElement,focusId=focused?.id,selection=focused?.selectionStart,jump=researchState.researchScrollToEnd;render();
+ const focused=document.activeElement,focusId=focused?.id,selection=focused?.selectionStart,jump=researchState.researchScrollToEnd;if(inlineResearchPaint&&route.view!=='subscriptions')inlineResearchPaint();else render();
  for(const node of document.querySelectorAll('[data-research-key]'))if(expanded.has(node.dataset.researchKey)){node.open=expanded.get(node.dataset.researchKey);if(node.classList.contains('research-process-panel'))node.classList.add('is-restored')}
  if(!jump){const next=$('#researchScroll'),anchor=[...document.querySelectorAll(selector)][anchorIndex];if(next){next.scrollTop=scroll;if(anchor&&anchorOffset!==null)next.scrollTop+=anchor.getBoundingClientRect().top-next.getBoundingClientRect().top-anchorOffset}}
  if($('#researchPapers'))$('#researchPapers').scrollTop=paperTop;
@@ -1812,3 +1813,19 @@ function canvasMarkdownPreview(body){
  return box
 }
 function canvasDownload(name,text,type='text/plain'){const url=URL.createObjectURL(new Blob([text],{type:type+';charset=utf-8'})),a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove?.();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+
+// Mount the existing research feature without changing the underlying workspace route.
+let inlineResearchPaint=null;
+export function mountInlineResearch(container){
+ const owner=session.user?.id,epoch=session.epoch,view=route.view;
+ let disposed=false,paint=null;
+ const current=()=>!disposed&&container.isConnected&&!session.expired&&session.epoch===epoch&&session.user?.id===owner&&route.view===view;
+ const load=()=>{container.textContent='正在载入研究对话…';void featureViews.load('research').then(feature=>{
+  if(!current())return;
+  paint=()=>{if(!current())return;container.replaceChildren();feature.inline(container)};
+  inlineResearchPaint=paint;paint();
+  requestAnimationFrame(()=>{if(current())container.querySelector('textarea')?.focus({preventScroll:true})});
+ },()=>{if(!current())return;container.replaceChildren(btn('重新载入研究对话',load))})};
+ load();
+ return ()=>{disposed=true;if(inlineResearchPaint===paint)inlineResearchPaint=null;container.replaceChildren()};
+}

@@ -43,7 +43,7 @@ function Candidates({host,ports,actions,current}){
 export function mountCandidates(panel,host,ports,actions){
  const owner=host.session.user?.id,epoch=host.session.epoch,researchEpoch=host.researchEpoch,session=host.researchSession,conversation=host.researchConversation?.id;
  let disposed=false,connected=false,unmount;
- const current=()=>!disposed&&panel.isConnected&&!host.session.expired&&host.session.user?.id===owner&&host.session.epoch===epoch&&host.researchEpoch===researchEpoch&&host.researchSession===session&&host.researchConversation?.id===conversation&&(!host.route||host.route.view==='subscriptions');
+ const current=()=>!disposed&&panel.isConnected&&!host.session.expired&&host.session.user?.id===owner&&host.session.epoch===epoch&&host.researchEpoch===researchEpoch&&host.researchSession===session&&host.researchConversation?.id===conversation&&(!host.route||(host.route.view==='subscriptions'||host.researchInlineOpen));
  const observer=new MutationObserver(records=>{if(records.some(record=>[...record.addedNodes].some(node=>node===panel||node.contains?.(panel))))connected=true;if(panel.isConnected){connected=true;return}if(connected&&!disposed){disposed=true;observer.disconnect();unmount()}});
  observer.observe(document.body,{childList:true,subtree:true});
  flushSync(()=>{unmount=mountReact(panel,<Candidates host={host} ports={ports} actions={actions} current={current}/>)});
