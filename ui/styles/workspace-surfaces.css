@@ -202,7 +202,7 @@ mark.search-hit {
 .research-conversation-menu>summary::-webkit-details-marker{display:none}
 .research-conversation-menu>summary:hover{background:var(--soft)}
 .research-toolbar .research-conversation-menu[open]>:not(summary){position:relative;display:block;width:190px;margin:0;text-align:left;padding:9px 12px;background:var(--bg);color:var(--ink);font-size:var(--text-sm)}
-.research-conversation-menu[open]{filter:drop-shadow(0 5px 12px #0002);z-index:var(--z-popover)}
+.research-conversation-menu[open]{filter:drop-shadow(0 5px 12px var(--shadow-low));z-index:var(--z-popover)}
 .research-conversation-menu[open]>:nth-child(2){margin-top:6px!important;border-radius:10px 10px 0 0}
 .research-conversation-menu[open]>:last-child{border-radius:0 0 10px 10px;color:var(--danger)!important}
 .research-toolbar .research-conversation-menu[open]>:not(summary):hover{background:var(--soft)}

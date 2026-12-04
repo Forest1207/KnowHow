@@ -207,7 +207,9 @@ export function readerTools({work,stage,textLayer,marks,resource,attachment,opti
    setResult({kind:'answer',out,segments,partial,cited:valid.length,note:keepAnswer(q,valid.length?out:out+'\n\n本回答未标注可定位的原文片段。',valid)});
   });
  }
+ function focusSearch(){if(waiting()||indexButton.disabled)return;if(index.hidden)toggle(index,indexButton);const input=index.querySelector('input');input?.focus();input?.select()}
+ function closePanels(){let closed=false;for(const [panel,trigger] of [[index,indexButton],[aid,aiButton]]){if(!panel.hidden){panel.hidden=true;trigger.setAttribute('aria-expanded','false');trigger.focus();closed=true}}return closed}
  function dispose(){if(disposed)return;disposed=true;observer.disconnect();sessionSignal.removeEventListener('abort',dispose);assistant.dispose();navigation.dispose();stage.removeEventListener('pointerup',captureAfterPointer);stage.removeEventListener('keyup',capture);graphUI?.dispose();++scan;clearTimeout(inputTimer);job?.controller.abort();job=null;pageCache.clear();clearLayer();indexButton.disabled=aiButton.disabled=true}
  const observer=new MutationObserver(()=>{if(!work.isConnected)dispose()});observer.observe(document.body,{childList:true,subtree:true});sessionSignal.addEventListener('abort',dispose,{once:true});if(sessionSignal.aborted)dispose();
- return {indexButton,aiButton,graphButton,locate,clearLayer,navigate,start,paintText,pageLabel,dispose,suspend};
+ return {indexButton,aiButton,graphButton,locate,clearLayer,navigate,start,paintText,pageLabel,dispose,suspend,focusSearch,closePanels};
 }

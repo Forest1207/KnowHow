@@ -179,6 +179,14 @@ try{
   await page.evaluate(async()=>{const reader=await import('/attachment-preview.mjs');await reader.openPreview({id:'fixture-pdf',name:'fixture.pdf',mime:'application/pdf'},{userId:'fixture-user'})});
   const reader=page.getByRole('dialog',{name:'文件阅读器'});await reader.waitFor();
   await reader.locator('.reader-text-layer').getByText('Research evidence browser fixture',{exact:true}).waitFor();
+  await reader.locator('.reader-stage').focus();await page.keyboard.press('Control+f');
+  await reader.getByRole('searchbox',{name:'搜索 PDF 文本'}).waitFor();
+  assert.equal(await reader.getByRole('searchbox',{name:'搜索 PDF 文本'}).evaluate(el=>el===document.activeElement),true);
+  await page.keyboard.press('Escape');assert.equal(await reader.isVisible(),true);
+  assert.equal(await reader.locator('.reader-index').isVisible(),false);
+  await reader.getByRole('button',{name:'全屏阅读',exact:true}).click();
+  await reader.locator('.reader-stage').focus();await page.keyboard.press('Escape');
+  assert.equal(await reader.isVisible(),true);assert.equal(await reader.getByRole('button',{name:'全屏阅读',exact:true}).getAttribute('aria-pressed'),'false');
   await reader.getByRole('button',{name:'目录和全文搜索',exact:true}).click();
   await reader.getByRole('searchbox',{name:'搜索 PDF 文本'}).fill('evidence');
   const hit=reader.getByRole('button',{name:'跳转搜索结果',exact:true});await hit.waitFor();await hit.click();

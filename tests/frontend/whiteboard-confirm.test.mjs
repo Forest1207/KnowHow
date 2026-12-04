@@ -24,9 +24,14 @@ await test('board disposal and changes during persistence prevent leaving with a
 await test('clean board returns without confirmation or persistence',async()=>{
  const f=fixture();f.runtime.hasDirty=()=>false;f.runtime.host.confirm=()=>assert.fail('unexpected confirmation');await f.leave();assert.deepEqual(f.calls,['back']);
 });
-await test('canvas export does not download after disposal while confirming',async()=>{
- const f=fixture(),wait=deferred();f.runtime.host.confirm=()=>wait.promise;f.runtime.download=()=>assert.fail('stale download');
- const pending=createTransferController(f.runtime).exportCanvas();f.ctx.active=false;wait.resolve(true);await pending;
+await test('canvas exports directly and ignores a disposed board',async()=>{
+ const f=fixture(),downloads=[];f.runtime.host.confirm=()=>assert.fail('unexpected confirmation');
+ f.runtime.api={current:{getSceneElements:()=>[{id:'note',type:'text',x:1,y:2,width:200,height:100,text:'研究笔记'}]}};
+ f.runtime.initial={title:'研究白板'};f.runtime.download=(name,blob)=>downloads.push({name,blob});
+ const transfer=createTransferController(f.runtime);await transfer.exportCanvas();
+ assert.equal(downloads.length,1);assert.equal(downloads[0].name,'研究白板.canvas');
+ const data=JSON.parse(await downloads[0].blob.text());assert.equal(data.nodes[0].text,'研究笔记');assert.deepEqual(data.edges,[]);
+ f.ctx.active=false;await transfer.exportCanvas();assert.equal(downloads.length,1);
 });
 const OriginalFormData=globalThis.FormData;
 globalThis.FormData=class {constructor(target){this.target=target}get(key){return this.target[key]}};
