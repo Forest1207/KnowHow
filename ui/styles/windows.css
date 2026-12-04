@@ -94,3 +94,26 @@ select:focus-visible,
 @media (forced-colors: active) {
   .search-dialog .search-row.active { outline: 2px solid Highlight; }
 }
+
+/* A compact entrance to the existing research conversation; drafts stay in that feature. */
+.research-shortcut {
+  position: fixed;
+  right: 24px;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  z-index: calc(var(--z-sticky) + 1);
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: var(--shadow-menu);
+  font-size: var(--text-base);
+  text-decoration: none;
+}
+body.attachment-reader-open .research-shortcut { display: none; }
+@media (max-width: 900px) {
+  body.sidebar-open .research-shortcut { display: none; }
+}
+@media (max-width: 640px) {
+  .research-shortcut { right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); }
+}

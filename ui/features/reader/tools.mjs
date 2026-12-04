@@ -26,8 +26,8 @@ export function readerTools({work,stage,textLayer,marks,resource,attachment,opti
  const normalized=t=>String(t).normalize('NFKC').toLowerCase().replace(/\s+/gu,' ').trim();
  let searchQuery='',searchComposing=false,searchStatus='',outlineItems=[],outlineStatus='',outlineSeq=0,outlineLoad=0;
  const question={value:'',composing:false},language={value:'zh'},excerptNotes=new Map();
- let resultModel=null,selectionMessage='选中文字可围绕选文提问，未选择时使用本页。';
- function saveExcerptNote(){if(!selection||!options.noteAction)return;const target='knowhow-source:'+encodeURIComponent(JSON.stringify({id:attachment.id,page:selection.page,rects:selection.rects})).replace(/[()]/g,c=>'%'+c.charCodeAt(0).toString(16));const body='# '+(attachment.name||attachment.filename||'PDF 摘录')+'\n\n'+selection.text.split('\n').map(l=>'> '+l).join('\n')+'\n\n[第 '+selection.page+' 页]('+target+')';let action=excerptNotes.get(body);if(!action){action=options.noteAction(body);excerptNotes.set(body,action)}setResult({kind:'note',note:action});if(!action.disabled)action.click()}
+ const entries=[];let entrySequence=0;let selectionMessage='选中文字可围绕选文提问，未选择时使用本页。';
+ function saveExcerptNote(){if(!selection||!options.noteAction)return;const target='knowhow-source:'+encodeURIComponent(JSON.stringify({id:attachment.id,page:selection.page,rects:selection.rects})).replace(/[()]/g,c=>'%'+c.charCodeAt(0).toString(16));const body='# '+(attachment.name||attachment.filename||'PDF 摘录')+'\n\n'+selection.text.split('\n').map(l=>'> '+l).join('\n')+'\n\n[第 '+selection.page+' 页]('+target+')';let action=excerptNotes.get(body);if(!action){action=options.noteAction(body);excerptNotes.set(body,action)}if(!entries.some(entry=>entry.model?.note===action)){entries.push({id:++entrySequence,title:'摘录笔记',page:selection.page,model:{kind:'note',note:action}});updateControls()}if(!action.disabled)action.click()}
  let hits=[],hitIndex=-1,notedSearch='',pageCache=new Map();
  const sessionSignal=resource.controller.signal;
  const waiting=()=>disposed||sessionSignal.aborted||!work.isConnected;
@@ -40,14 +40,16 @@ export function readerTools({work,stage,textLayer,marks,resource,attachment,opti
   copy:()=>copyText(selection?.text),quote:()=>{if(selection)void copyText('“'+selection.text+'”\n'+(attachment.name||attachment.filename||'PDF')+' · '+pageLabel(selection.page))},
   evidence:()=>{if(selection&&selection.text.length<=2000)options.saveExcerpt?.({...selection})},note:saveExcerptNote,
   question:value=>{question.value=value;updateControls()},composition:value=>{question.composing=value;updateControls()},language:value=>{language.value=value;updateControls()},
-  ask:()=>void askText(),translate:all=>void translateText(all),cancel:suspend,locate,pageLabel,resultCurrent:model=>resultModel===model
+  ask:()=>void askText(),translate:all=>void translateText(all),cancel:suspend,locate,pageLabel,resultCurrent:model=>entries.some(entry=>entry.model===model)
  },()=>!waiting());
- function setResult(model){resultModel=model;updateControls()}
+ function setResult(model){if(job)job.entry.model=model;updateControls()}
  async function copyText(t){if(!t)return;const original=selection;try{await navigator.clipboard.writeText(t);if(!waiting()&&selection===original){selectionMessage='已复制';updateControls()}}catch{if(!waiting()&&selection===original){selectionMessage='无法复制，请使用系统复制';updateControls()}}}
- function setSelection(value){selection=value;selectionMessage=value?value.text.slice(0,220)+(value.text.length>220?'…':''):'选中文字可围绕选文提问，未选择时使用本页。';if(value?.text.length>18000)selectionMessage+=' · 翻译或问答请缩短选文';updateControls()}
- function updateControls(){if(disposed)return;const hasText=painted?.page===currentPage()&&painted.spans?.length,supportedSelection=selection&&selection.text.length<=18000;assistant.paint({question,language,result:resultModel,selectionMessage,controls:{selection:!!selection,note:!!selection&&!!options.noteAction,evidence:!!selection&&selection.text.length<=2000&&!!options.saveExcerpt,translate:!!options.assist&&!!supportedSelection&&!job,bilingual:!!options.assist&&!!hasText&&!job,ask:!!options.assist&&!!(selection?supportedSelection:hasText)&&!!question.value.trim()&&!job&&!question.composing}})}
+ function setSelection(value){selection=value;selectionMessage=value?value.text:'选中文字可围绕选文提问，未选择时使用本页。';if(value?.text.length>18000)selectionMessage+=' · 翻译或问答请缩短选文';updateControls()}
+ function updateControls(){if(disposed)return;const hasText=painted?.page===currentPage()&&painted.spans?.length,supportedSelection=selection&&selection.text.length<=18000;assistant.paint({question,language,entries:[...entries],selectionMessage,sourceLabel:selection?pageLabel(selection.page)+' · 选中原文':'阅读范围 · '+pageLabel(currentPage()),controls:{selection:!!selection,note:!!selection&&!!options.noteAction,evidence:!!selection&&selection.text.length<=2000&&!!options.saveExcerpt,translate:!!options.assist&&!!supportedSelection&&!job,bilingual:!!options.assist&&!!hasText&&!job,ask:!!options.assist&&!!(selection?supportedSelection:hasText)&&!!question.value.trim()&&!job&&!question.composing}})}
  updateControls();
- const selectButton=button('选文','打开选中文本工具',()=>{capture();if(aid.hidden)toggle(aid,aiButton)});selectButton.className='reader-selection-button';selectButton.hidden=true;work.append(selectButton);
+ const selectButton=node('div',undefined,'reader-selection-button');selectButton.setAttribute('role','toolbar');selectButton.setAttribute('aria-label','选文操作');
+ for(const [title,action] of [['解释',()=>{question.value='请解释这段原文';void askText()}],['翻译',()=>void translateText(false)],['摘录',()=>{const details=aid.querySelector('[data-excerpts]');details.open=true;details.querySelector('button')?.focus()}]])selectButton.append(button(title,title+'选中原文',()=>{if(aid.hidden)toggle(aid,aiButton);action()}));
+ selectButton.hidden=true;work.append(selectButton);
  function capture(){
   if(waiting()||!painted||painted.page!==currentPage())return;
   const active=document.getSelection?.();if(!active||!active.rangeCount||active.isCollapsed||!textLayer.contains(active.anchorNode)||!textLayer.contains(active.focusNode))return;
@@ -55,12 +57,13 @@ export function readerTools({work,stage,textLayer,marks,resource,attachment,opti
   const base=marks.getBoundingClientRect(),vp=painted.viewport;
   const rects=[...range.getClientRects()].slice(0,100).filter(r=>r.width>0&&r.height>0).map(r=>[...vp.convertToPdfPoint(r.left-base.left,r.top-base.top),...vp.convertToPdfPoint(r.right-base.left,r.bottom-base.top)]);
   setSelection({page:painted.page,text,rects});selectButton.hidden=false;
+  const box=range.getBoundingClientRect(),bounds=work.getBoundingClientRect();selectButton.style.left=Math.max(8,Math.min(box.left-bounds.left,work.clientWidth-200))+'px';selectButton.style.top=Math.max(8,Math.min(box.bottom-bounds.top+8,work.clientHeight-48))+'px';
  }
  const captureAfterPointer=()=>queueMicrotask(capture);
  stage.addEventListener('pointerup',captureAfterPointer);stage.addEventListener('keyup',capture);
  function clearLayer(){++layerNonce;layer?.cancel();layer=null;painted=null;textLayer.replaceChildren();marks.replaceChildren();selectButton.hidden=true;updateControls()}
- function suspend(){if(job){const old=job;job=null;old.controller.abort();setResult(old.previous)}}
- function navigate(){++outlineSeq;if(anchor?.page!==currentPage())anchorJump=false;clearLayer();suspend();setSelection(null);setResult(null)}
+ function suspend(){if(job){const old=job;job=null;old.controller.abort();old.entry.model={kind:'stopped'};updateControls()}}
+ function navigate(){++outlineSeq;if(anchor?.page!==currentPage())anchorJump=false;clearLayer();suspend();setSelection(null)}
  async function paintText(page,viewport,n){
   if(waiting()||n!==currentPage())return;const nonce=layerNonce;
   try{
@@ -173,7 +176,7 @@ export function readerTools({work,stage,textLayer,marks,resource,attachment,opti
  }
  const excerpt=()=>selection&&selection.text.length<=18000?[{id:'S1',text:selection.text,page:selection.page,rects:selection.rects}]:[];
  async function request(payload,segments,show){
-  if(waiting()||!options.assist||job||!segments.length)return;const controller=new AbortController(),id={controller,previous:resultModel};job=id;setResult({kind:'loading'});
+  if(waiting()||!options.assist||job||!segments.length)return;const controller=new AbortController(),entry={id:++entrySequence,title:payload.question||'翻译原文',page:segments[0].page||currentPage(),model:null},id={controller,entry};entries.push(entry);job=id;setResult({kind:'loading'});
   try{const reply=await options.assist({...payload,segments:segments.map(({id,text})=>({id,text}))},controller.signal);
    if(waiting()||job!==id)return;const out=typeof reply?.result==='string'?reply.result.trim():'';if(!out)throw Error('模型没有返回正文');show(out);
   }catch(error){if(!waiting()&&job===id)setResult({kind:'error',message:error.message||'请求未完成',retry:()=>request(payload,segments,show)})}
@@ -192,7 +195,7 @@ export function readerTools({work,stage,textLayer,marks,resource,attachment,opti
  async function translateText(all){
   const {segments:parts,partial}=all?spansForPage():{segments:excerpt(),partial:false};if(!parts.length)return;
   const text=parts.map(s=>s.text).join('\n\n').slice(0,18000),location={...parts[0],indices:all?parts.flatMap(s=>s.indices):parts[0].indices};
-  await request({operation:'translate',targetLanguage:language.value},[{id:'S1',text}],out=>{
+  await request({operation:'translate',targetLanguage:language.value},[{id:'S1',text,page:location.page}],out=>{
    setResult({kind:'translation',location,partial,all,text,out,note:keepAnswer('译文',out,[{...location,id:'S1',text}])});
   });
  }

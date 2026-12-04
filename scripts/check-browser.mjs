@@ -156,11 +156,28 @@ try{
   await reader.getByRole('button',{name:'选文翻译和问答',exact:true}).click();
   await reader.getByRole('textbox',{name:'阅读问题'}).fill('What evidence is on this page?');
   assert.equal(await reader.getByRole('button',{name:'基于选文或本页提问',exact:true}).isDisabled(),true);
+  await reader.getByRole('button',{name:'关闭阅读助手',exact:true}).click();
+  await page.keyboard.press('Escape');await reader.waitFor({state:'hidden'});
+  await page.evaluate(async()=>{window.readerFixtureRequests=[];const module=await import('/attachment-preview.mjs');module.closePreview();await module.openPreview({id:'fixture-pdf',name:'fixture.pdf',mime:'application/pdf'},{userId:'fixture-user',assist:async payload=>{window.readerFixtureRequests.push(payload);return {result:'Fixture answer '+window.readerFixtureRequests.length+' [S1]'}}})});
+  await reader.waitFor();await reader.locator('.reader-text-layer').getByText('Research evidence browser fixture',{exact:true}).waitFor();
+  await reader.getByRole('button',{name:'选文翻译和问答',exact:true}).click();
+  for(const question of ['First question','Second question']){
+   await reader.getByRole('textbox',{name:'阅读问题'}).fill(question);
+   await reader.getByRole('button',{name:'基于选文或本页提问',exact:true}).click();
+   await reader.getByText('Fixture answer '+(question==='First question'?1:2),{exact:false}).waitFor();
+  }
+  assert.equal(await reader.locator('.reader-assist-entry').count(),2);
+  await reader.locator('.reader-citation').first().click();
+  if(viewport.width>640){const separator=reader.getByRole('separator',{name:'调整阅读助手宽度'});await separator.focus();await page.keyboard.press('ArrowLeft');assert.equal(await separator.getAttribute('aria-valuenow'),'400')}
+  const assistantLayout=await reader.locator('.reader-assist').evaluate(el=>{const conversation=el.querySelector('.reader-assist-conversation').getBoundingClientRect(),footer=el.querySelector('.reader-assist-footer').getBoundingClientRect();return {conversationBottom:conversation.bottom,footerTop:footer.top,scroll:el.scrollWidth,width:el.clientWidth}});
+  assert.ok(assistantLayout.conversationBottom<=assistantLayout.footerTop+1,name+' assistant footer overlaps answers');
+  assert.ok(assistantLayout.scroll<=assistantLayout.width+2,name+' assistant horizontal overflow');
   const readerDimensions=await reader.evaluate(node=>({viewport:node.clientWidth,document:node.scrollWidth,body:document.body.scrollWidth}));
   assert.ok(readerDimensions.document<=readerDimensions.viewport+2,name+' reader horizontal overflow');
   report.push({viewport:name,route:'reader',...readerDimensions});
   await reader.screenshot({path:resolve(output,name+'-reader.png')});
-  await reader.getByRole('button',{name:'关闭阅读助手',exact:true}).click();
+  await reader.getByRole('textbox',{name:'阅读问题'}).focus();await page.keyboard.press('Escape');
+  assert.equal(await reader.isVisible(),true);assert.equal(await reader.locator('.reader-assist').isVisible(),false);
   await page.keyboard.press('Escape');await reader.waitFor({state:'hidden'});
   assert.deepEqual(errors,[],name+' browser errors');await context.close();
  }
