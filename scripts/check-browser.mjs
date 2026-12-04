@@ -23,9 +23,23 @@ const objects=[
 let pdf='%PDF-1.4\n';const offsets=[0];
 for(const [index,object] of objects.entries()){offsets.push(Buffer.byteLength(pdf));pdf+=`${index+1} 0 obj\n${object}\nendobj\n`}
 const xref=Buffer.byteLength(pdf);pdf+=`xref\n0 ${offsets.length}\n0000000000 65535 f \n`+offsets.slice(1).map(offset=>String(offset).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+// A large non-linearized PDF: page two lives beyond an unused 2 MiB stream.
+const rangeObjects=[...objects];rangeObjects[1]='<< /Type /Pages /Kids [3 0 R 9 0 R] /Count 2 >>';
+rangeObjects.push('<< /Length 2097152 >>\nstream\n'+' '.repeat(2097152)+'\nendstream');
+rangeObjects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 10 0 R >>');
+const secondStream='BT /F1 18 Tf 72 720 Td (Second page loaded on demand) Tj ET';rangeObjects.push(`<< /Length ${secondStream.length} >>\nstream\n${secondStream}\nendstream`);
+let rangePdf='%PDF-1.4\n';const rangeOffsets=[0];for(const [i,obj] of rangeObjects.entries()){rangeOffsets.push(Buffer.byteLength(rangePdf));rangePdf+=`${i+1} 0 obj\n${obj}\nendobj\n`}
+const rangeXref=Buffer.byteLength(rangePdf);rangePdf+=`xref\n0 ${rangeOffsets.length}\n0000000000 65535 f \n`+rangeOffsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${rangeOffsets.length} /Root 1 0 R >>\nstartxref\n${rangeXref}\n%%EOF\n`;
+const rangeBytes=Buffer.from(rangePdf);let transferred=0;
 const publicRoot=resolve('public'),mime={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.json':'application/json'};
 const server=createServer(async(req,res)=>{
  try{const path=new URL(req.url,'http://local').pathname;
+  if(path==='/api/attachments/range-pdf'){
+   assert.equal(req.headers['x-pkm-user'],'fixture-user');const m=/^bytes=(\d+)-(\d+)$/.exec(req.headers.range||'');assert.ok(m,'reader must request ranges');
+   if(req.headers['if-match'])assert.equal(req.headers['if-match'],'"range-v1"');
+   const begin=Number(m[1]),end=Math.min(Number(m[2]),rangeBytes.length-1),chunk=rangeBytes.subarray(begin,end+1);transferred+=chunk.length;
+   await new Promise(r=>setTimeout(r,100));res.writeHead(206,{'Content-Type':'application/octet-stream','Content-Range':`bytes ${begin}-${end}/${rangeBytes.length}`,'Content-Length':chunk.length,'ETag':'"range-v1"','Accept-Ranges':'bytes'});res.end(chunk);return;
+  }
   if(path==='/api/attachments/fixture-pdf'){res.writeHead(200,{'Content-Type':'application/pdf'});res.end(pdf);return}
   if(path.startsWith('/api/')){let data={};if(path==='/api/session')data={user:{id:'fixture-user',displayName:'测试用户',email:'test@example.test',role:'member'}};else if(path==='/api/state')data={state,revision:1,capabilities:{}};else if(path==='/api/ai/template')data=await describeTemplate(state,1);else if(path==='/api/ai/request-template')data=await describeRequestTemplate(state,1);else if(path==='/api/account/login-methods')data={methods:[{provider:'password',email:'test@example.test'}],currentMethod:'password',email:'test@example.test',passwordAccountExists:true,chatgptSignInPath:'/signin-with-chatgpt?return_to=%2F%23link-chatgpt',chatgptCandidate:null};else if(path==='/api/discovery')data={candidates:[],revision:1};else if(path.startsWith('/api/providers'))data={providers:[],secureStorage:true};else if(path.startsWith('/api/research/conversations'))data={conversations:[]};else if(path.startsWith('/api/projects'))data={projects:[]};else if(path.startsWith('/api/canvases'))data={canvases:[]};res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(data));return}
   if(path==='/app'||path==='/'){res.writeHead(200,{'Content-Type':'text/html'});res.end(html);return}
@@ -176,6 +190,15 @@ try{
    await page.evaluate(()=>scrollTo(0,0));
    await page.screenshot({path:resolve(output,name+'-'+route+'.png')});
   }
+  transferred=0;
+  await page.evaluate(async()=>{const module=await import('/attachment-preview.mjs');await module.openPreview({id:'range-pdf',name:'large.pdf',mime:'application/pdf'},{userId:'fixture-user'})});
+  const incremental=page.getByRole('dialog',{name:'文件阅读器'});
+  await incremental.locator('.reader-text-layer').getByText('Research evidence browser fixture',{exact:true}).waitFor();
+  assert.ok(transferred<rangeBytes.length/2,`first page must render before full transfer: ${transferred}/${rangeBytes.length}`);
+  await incremental.getByRole('button',{name:'下一页',exact:true}).click();await incremental.locator('.reader-text-layer').getByText('Second page loaded on demand',{exact:true}).waitFor();
+  assert.ok(transferred<rangeBytes.length/2,'navigation must not force a whole file download');
+  console.log(name,'incremental PDF bytes',transferred,'of',rangeBytes.length);
+  await page.evaluate(async()=>{(await import('/attachment-preview.mjs')).closePreview()});
   await page.evaluate(async()=>{const reader=await import('/attachment-preview.mjs');await reader.openPreview({id:'fixture-pdf',name:'fixture.pdf',mime:'application/pdf'},{userId:'fixture-user'})});
   const reader=page.getByRole('dialog',{name:'文件阅读器'});await reader.waitFor();
   await reader.locator('.reader-text-layer').getByText('Research evidence browser fixture',{exact:true}).waitFor();

@@ -1,3 +1,4 @@
+import {openRangeSource,PDF_CHUNK} from './features/reader/range-source.mjs';
 import {installReaderShortcuts} from './features/reader/shortcuts.mjs';
 import {node,button} from './features/reader/dom.mjs';
 import {readerTools} from './features/reader/tools.mjs';
@@ -94,16 +95,21 @@ function makeResource(attachment,{userId,onExpired,onProgress,fetcher=fetch,load
  const controller=new AbortController();let loading=null,bitmap=null,closed=false;
  const resource={controller,pdf:null,lib:null,bitmap:null,info:null,close(){if(closed)return;closed=true;controller.abort();bitmap?.close();bitmap=null;void loading?.destroy().catch(()=>{});resource.pdf=resource.bitmap=null;}};
  resource.ready=(async()=>{
+  let bytes,source;
+  if(/pdf/i.test(attachment.mime||'')||/\.pdf$/i.test(attachment.name||attachment.filename||'')){
+   source=await openRangeSource({url:'/api/attachments/'+encodeURIComponent(attachment.id),userId,fetcher,signal:controller.signal,onExpired,read:readLimited,onProgress,maxBytes:MAX_BYTES});bytes=source.bytes;
+  }else{
   const response=await fetcher('/api/attachments/'+encodeURIComponent(attachment.id),{credentials:'same-origin',redirect:'manual',cache:'no-cache',headers:{'X-PKM-User':userId},signal:controller.signal});
   if(response.status===401||response.type==='opaqueredirect'){onExpired?.();throw Error('登录已变化，请重新登录')}
   if(response.status===403||response.status===409){const detail=await response.json().catch(()=>null);if(detail?.code==='account_changed'||detail?.code==='authentication_required')onExpired?.();throw Error(detail?.error||'没有权限打开这个文件')}
   if(response.status===404)throw Error('这个附件已移除，或云端没有找到原文件');
   if(!response.ok)throw Error('附件无法读取，请重新打开资料');
-  const bytes=await readLimited(response,controller.signal,onProgress);if(closed)throw new DOMException('Aborted','AbortError');
+  bytes=await readLimited(response,controller.signal,onProgress);if(closed)throw new DOMException('Aborted','AbortError');
+  }
   const info=inspect(bytes,attachment.name||attachment.filename,(attachment.mime||'').toLowerCase());resource.info=info;
   if(info.type==='pdf'){
    const lib=await loadPDF();if(closed)throw new DOMException('Aborted','AbortError');lib.GlobalWorkerOptions.workerSrc='/pdfjs/pdf.worker.mjs';
-   loading=lib.getDocument({data:bytes,isEvalSupported:false,enableXfa:false,useWasm:false,useWorkerFetch:false,disableFontFace:true,isOffscreenCanvasSupported:false,isImageDecoderSupported:false,maxImageSize:MAX_PIXELS,canvasMaxAreaInBytes:32*1024*1024,disableAutoFetch:true,disableStream:true,disableRange:true,stopAtErrors:true,cMapUrl:'/pdfjs/cmaps/',cMapPacked:true,standardFontDataUrl:'/pdfjs/standard_fonts/',wasmUrl:'/pdfjs/decoders/'});
+   loading=lib.getDocument({...(source?.transport?{range:source.transport(lib,()=>resource.close()),length:source.length,rangeChunkSize:PDF_CHUNK}:{data:bytes}),isEvalSupported:false,enableXfa:false,useWasm:false,useWorkerFetch:false,disableFontFace:true,isOffscreenCanvasSupported:false,isImageDecoderSupported:false,maxImageSize:MAX_PIXELS,canvasMaxAreaInBytes:32*1024*1024,disableAutoFetch:true,disableStream:true,disableRange:!source?.transport,stopAtErrors:true,cMapUrl:'/pdfjs/cmaps/',cMapPacked:true,standardFontDataUrl:'/pdfjs/standard_fonts/',wasmUrl:'/pdfjs/decoders/'});
    loading.onPassword=()=>{resource.passwordProtected=true;resource.close()};
    const pdf=await loading.promise;if(closed)throw Error(resource.passwordProtected?'加密 PDF 请下载后查看':'预览已关闭');if(pdf.numPages>500)throw Error('PDF 超过 500 页，请下载查看');resource.pdf=pdf;resource.lib=lib;
   }else if(info.type!=='text'){
