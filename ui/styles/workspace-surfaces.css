@@ -186,3 +186,13 @@ mark.search-hit {
 .library-filter-choice:has(input:checked)::after { content:'✓'; margin-inline-start:auto; }
 .library-filter-choice:hover,.library-filter-trigger:hover { background:var(--selected); }
 .library-filter-choice:has(input:focus-visible),.library-filter-trigger:focus-visible { outline:1px solid var(--muted); outline-offset:-2px; }
+
+/* Keep research controls readable as two labeled choices instead of a nested disclosure. */
+.research-composer-options{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-right:auto;min-width:0}
+.research-control-group{display:flex;align-items:center;gap:4px;min-width:0}
+.research-control-label{color:var(--muted);font-size:var(--text-xs);white-space:nowrap}
+.research-choice{display:inline-flex;align-items:center;gap:7px;max-width:220px;padding:6px 10px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:var(--text-sm);line-height:1.3}
+.research-choice::after{content:'';width:6px;height:6px;flex:none;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg)}
+.research-choice:hover,.research-choice[aria-expanded=true]{background:var(--selected);color:var(--ink)}
+.research-choice[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
+@media(max-width:640px){.research-composer-options{gap:6px}.research-control-label{display:none}}

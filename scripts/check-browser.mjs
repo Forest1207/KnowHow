@@ -154,7 +154,8 @@ try{
     const input=page.getByRole('textbox',{name:'研究问题',exact:true});await input.fill('比较两种研究方法');
     await input.press('Shift+Enter');await input.pressSequentially('并说明适用条件');
     assert.equal(await input.inputValue(),'比较两种研究方法\n并说明适用条件');
-    await page.locator('.research-composer-options summary').click();
+    await page.locator('#researchModel').click();
+    await page.keyboard.press('Escape');
     const trigger=page.locator('#researchAnswerStyle');await trigger.press('ArrowDown');
     const menu=page.getByRole('menu',{name:'回答方式',exact:true});await menu.waitFor();
     assert.equal(await page.getByRole('menuitemradio',{name:'自动',exact:true}).evaluate(node=>node===document.activeElement),true);
@@ -164,7 +165,7 @@ try{
     assert.equal(await trigger.getAttribute('aria-label'),'回答方式，当前为直接回答');
     assert.equal(await trigger.evaluate(node=>node===document.activeElement),true);
     assert.equal(await input.inputValue(),'比较两种研究方法\n并说明适用条件');
-    await input.fill('');await page.locator('.research-composer-options summary').click();
+    await input.fill('');
     assert.equal(await page.locator('#aiResearchSearch').isDisabled(),true);
    }
    if(route==='map')await page.locator('.wb-boot').waitFor({state:'detached',timeout:30000});

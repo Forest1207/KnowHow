@@ -21,7 +21,7 @@ export function AnswerStyle({host,current}){
  },[host,current]);
  const label=choices.find(([value])=>value===selected)[1];
  return <div className="research-menu-wrap answer-style-picker">
-  <button ref={trigger} type="button" id="researchAnswerStyle" className="research-model research-mode" disabled={host.researchPending||host.researchLoading} aria-haspopup="menu" aria-controls="researchAnswerStyleMenu" aria-expanded={expanded} aria-label={'回答方式，当前为'+label} onClick={()=>{if(enabled()){if(opened.current)close();else open()}}} onKeyDown={e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();open()}}}>{label}</button>
+  <button ref={trigger} type="button" id="researchAnswerStyle" className="research-model research-mode research-choice" disabled={host.researchPending||host.researchLoading} aria-haspopup="menu" aria-controls="researchAnswerStyleMenu" aria-expanded={expanded} aria-label={'回答方式，当前为'+label} onClick={()=>{if(enabled()){if(opened.current)close();else open()}}} onKeyDown={e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();open()}}}>{label}</button>
   <div ref={menu} id="researchAnswerStyleMenu" className="answer-style-menu" popover="auto" role="menu" aria-label="回答方式" onKeyDown={e=>{
    if(!current())return;const items=[...menu.current.querySelectorAll('[role=menuitemradio]')],index=items.indexOf(document.activeElement);
    if(e.key==='Escape'||e.key==='Tab'){if(e.key==='Escape'){e.preventDefault();e.stopPropagation()}close(true);return}

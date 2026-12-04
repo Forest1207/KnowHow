@@ -28,12 +28,12 @@ function Composer({host,ports,current}){
     <input ref={fileInput} type="file" hidden id="researchFileInput" accept=".pdf,.txt,.md,.tex,.bib,application/pdf,text/plain,text/markdown" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)run(()=>ports.attachResearchFile(file))}}/>
     {menu==='add'&&<div className="research-menu"><button type="button" id="researchUpload" className="research-menu-item" onClick={()=>run(()=>{changeMenu('');fileInput.current?.click()})}><span className="research-menu-glyph">⎘</span><span>上传文件</span></button></div>}
    </div>
-   <details className="research-composer-options" data-research-key="composer-options"><summary>模型与回答方式</summary>
-    <div className="research-menu-wrap research-model-wrap"><button type="button" id="researchModel" className="research-model" aria-label="AI 模型" aria-expanded={menu==='model'} disabled={host.researchPending} onClick={()=>run(()=>{const next=menu==='model'?'':'model';changeMenu(next);if(next)ports.loadResearchProviders()})}>{active?active.model:'选择模型'}</button>
+   <div className="research-composer-options" data-research-key="composer-options">
+    <div className="research-control-group"><div className="research-menu-wrap research-model-wrap"><button type="button" id="researchModel" className="research-model research-choice" aria-label="AI 模型" aria-expanded={menu==='model'} disabled={host.researchPending} onClick={()=>run(()=>{const next=menu==='model'?'':'model';changeMenu(next);if(next)ports.loadResearchProviders()})}>{active?active.model:'选择模型'}</button>
      {menu==='model'&&<div className="research-menu">{!host.researchProviders?<p className="hint">正在读取…</p>:<>{host.researchProviders.filter(p=>p.hasKey).map((p,i)=><button type="button" key={p.id||i} className={'research-menu-item'+(p.active?' active':'')} onClick={()=>run(()=>ports.switchResearchProvider(p))}><span className="research-menu-label">{p.model}</span><span className="research-menu-value">{p.name+(p.active?' ✓':'')}</span></button>)}{!host.researchProviders.some(p=>p.hasKey)&&<p className="hint">还没有可用的 AI 服务</p>}</>}<button type="button" className="research-menu-item research-menu-manage" onClick={()=>run(()=>{changeMenu('');window.openSettingsPanel?.('ai')})}>管理 AI 服务…</button></div>}
-    </div>
-    <AnswerStyle host={host} current={current}/>
-   </details>
+    </div></div>
+    <div className="research-control-group"><AnswerStyle host={host} current={current}/></div>
+   </div>
    <button type="button" id="aiResearchSearch" className="send-button" disabled={disabled} aria-label={host.researchActiveJob?'停止生成':'发送消息并使用配置的模型'} onClick={()=>run(()=>host.researchActiveJob?ports.stopResearchJob():ports.aiResearchSearch())}>{host.researchActiveJob?'■':host.researchPending?'…':'↑'}</button>
   </div>
  </section>;
