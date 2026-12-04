@@ -94,7 +94,7 @@ function makeResource(attachment,{userId,onExpired,onProgress,fetcher=fetch,load
  const controller=new AbortController();let loading=null,bitmap=null,closed=false;
  const resource={controller,pdf:null,lib:null,bitmap:null,info:null,close(){if(closed)return;closed=true;controller.abort();bitmap?.close();bitmap=null;void loading?.destroy().catch(()=>{});resource.pdf=resource.bitmap=null;}};
  resource.ready=(async()=>{
-  const response=await fetcher('/api/attachments/'+encodeURIComponent(attachment.id),{credentials:'same-origin',redirect:'manual',cache:'no-store',headers:{'X-PKM-User':userId},signal:controller.signal});
+  const response=await fetcher('/api/attachments/'+encodeURIComponent(attachment.id),{credentials:'same-origin',redirect:'manual',cache:'no-cache',headers:{'X-PKM-User':userId},signal:controller.signal});
   if(response.status===401||response.type==='opaqueredirect'){onExpired?.();throw Error('登录已变化，请重新登录')}
   if(response.status===403||response.status===409){const detail=await response.json().catch(()=>null);if(detail?.code==='account_changed'||detail?.code==='authentication_required')onExpired?.();throw Error(detail?.error||'没有权限打开这个文件')}
   if(response.status===404)throw Error('这个附件已移除，或云端没有找到原文件');
