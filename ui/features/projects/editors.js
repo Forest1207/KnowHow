@@ -7,7 +7,6 @@ function projectReadingEditor(t,item){const old=host.projectData(t).reading.find
 function projectAssessmentEditor(t,r){
  const claim=r.kind==='claim',a=r.assessment||{};
  host.projectEditor(claim?'评估结论置信度':'评估证据质量',t.id,t.id+':assessment:'+r.id,f=>({type:'assessment.save',id:r.id,rating:f.get('rating'),rationale:f.get('rationale').trim(),limitations:f.get('limitations').trim(),resolution:f.get('resolution').trim()}),()=>{
-  host.messageField('人工评估需说明研究设计、样本、偏倚、适用范围及来源独立性。等级不是统计概率，证据数量不会自动提高等级。',true);
   host.projectSelectField('rating',claim?'置信度':'证据质量',(claim?host.projectModel.CONFIDENCE:host.projectModel.EVIDENCE_QUALITY).map(v=>[v,v]),a.rating||'未评估');
   const rationale=host.field('rationale','判断依据',a.rationale||'','textarea',true);rationale.required=true;rationale.maxLength=4000;
   host.field('limitations','局限与适用条件',a.limitations||'','textarea',true).maxLength=4000;

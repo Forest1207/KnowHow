@@ -27,7 +27,6 @@ function Citation({citation,terms,detail,host,current}){
    <p className="research-evidence-mapping-note" aria-live="polite" ref={node=>{detail.researchMappingNote=node}}/>
    {passages.map((passage,index)=><details key={index} className="research-evidence-passage" data-context-id={typeof passage.contextId==='string'&&/^pqac-[A-Za-z0-9_-]{1,120}$/.test(passage.contextId)?passage.contextId:undefined}>
     <summary className="research-evidence-passage-head"><span className="research-evidence-passage-kind">{passage.evidenceLevel==='abstract'?'摘要':'原文'}</span><span className="research-evidence-passage-section">{passage.section||''}</span><span className="research-evidence-passage-current">当前引用</span></summary>
-    {passage.extractionNote==='PDF text extraction; equations, tables and reading order may be incomplete.'&&<p className="research-evidence-extraction-note">PDF 文字提取，公式、表格和阅读顺序可能不完整。</p>}
     <p className="research-evidence-passage-text"><Highlight text={passage.excerpt} terms={terms}/></p>
     {(citation.attachmentId||passage.attachmentId)&&Number.isInteger(passage.page)&&passage.page>0&&<button type="button" className="text-btn" onClick={()=>{if(current())void host.openResearchPdf(citation,passage)}}>打开 PDF 第 {passage.page} 页</button>}
    </details>)}

@@ -63,7 +63,6 @@ function projectOutputEditor(t,kind,existing=null){
  const key=t.id+':output:'+kind,id=runtime.projectDraftId(key),generated=existing?.content||runtime.projectModel.projectDocument(runtime.workspace.data,t,kind);
  if(generated.length>100000){runtime.notify('成果超过单版本 10 万字上限，请精简项目记录后重试',true);return}
  runtime.projectEditor('核对并保存'+(kind==='outline'?'综述提纲':'研究成果')+'新版本',t.id,key,f=>({type:'output.save',id,kind,title:f.get('title').trim(),content:f.get('content').trim(),sourceOutputId:existing?.id||''}),()=>{
-  runtime.messageField('文稿已按当前记录生成，可修改后保存。保存为独立版本；项目后续变化会提示重新核对，不会改写历史版本。',true);
   const title=runtime.field('title','成果标题',existing?.title||t.title+(kind==='outline'?' · 综述提纲':' · 研究成果'));title.required=true;title.maxLength=300;
   const content=runtime.field('content','成果正文（Markdown）',generated,'textarea',true);content.required=true;content.maxLength=100000;content.rows=18;
  });
