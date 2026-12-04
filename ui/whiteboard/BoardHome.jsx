@@ -8,7 +8,7 @@ return <section className="wb-home" aria-label="研究白板">
   <div className="wb-board-grid" aria-busy={loading||working}>
    {loading&&!list?<div className="wb-list-loading" role="status"><span className="wb-loader"/>正在读取白板…</div>:boards.map(b=><button disabled={working} className="wb-board" key={b.id} onClick={()=>open(b.id)}><span className="wb-board-symbol" aria-hidden="true">▧</span><div className="wb-board-info"><strong>{b.title}</strong><div><span className="wb-role">{b.role==='owner'?'我的白板':b.role==='editor'?'可编辑':'只读'}</span>{b.shared&&<span className="wb-shared">已共享</span>}</div></div></button>)}
   </div>
-  {!loading&&list&&!boards.length&&<div className="wb-empty"><div className="wb-empty-icon" aria-hidden="true">＋</div><h2>从一张白板开始</h2><p>整理研究思路，也可以邀请他人一起编辑。</p><button className="primary" onClick={()=>setCreating(true)}>新建第一张白板</button></div>}
+  {!loading&&list&&!boards.length&&<div className="wb-empty"><div className="wb-empty-icon" aria-hidden="true">＋</div><button className="primary" onClick={()=>setCreating(true)}>新建第一张白板</button></div>}
   {working&&<p className="wb-home-progress" role="status">正在打开白板…</p>}
   {draftOnly&&<button onClick={onExportDraft}>导出未同步草稿</button>}
  </section>;
