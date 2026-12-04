@@ -190,6 +190,24 @@ mark.search-hit {
 /* Keep research controls readable as two labeled choices instead of a nested disclosure. */
 .research-composer-options{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-right:auto;min-width:0}
 .research-control-group{display:flex;align-items:center;gap:4px;min-width:0}
+.research-reply .research-save-actions{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:16px}
+.research-reply .research-save-actions button{width:auto;min-height:30px;margin:0;padding:5px 9px;border:0;border-radius:7px;background:transparent;color:var(--muted);font-size:var(--text-xs)}
+.research-reply .research-save-actions button:hover{background:var(--soft);color:var(--ink)}
+.research-reply .research-turn-actions{gap:4px;margin-top:6px}
+.research-turn-actions .text-btn{padding:5px 9px;border-radius:7px;color:var(--muted)}
+.research-turn-actions select{max-width:150px;border:0;border-radius:7px;background:transparent;padding:5px 8px;font-size:var(--text-xs);color:var(--muted)}
+.research-toolbar .research-conversation-menu{position:relative;flex:none;margin-left:auto}
+.research-toolbar .research-conversation-menu[open]{display:block}
+.research-conversation-menu>summary{list-style:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:8px;font-size:22px;line-height:1;color:var(--muted);cursor:pointer}
+.research-conversation-menu>summary::-webkit-details-marker{display:none}
+.research-conversation-menu>summary:hover{background:var(--soft)}
+.research-toolbar .research-conversation-menu[open]>:not(summary){position:relative;display:block;width:190px;margin:0;text-align:left;padding:9px 12px;background:var(--bg);color:var(--ink);font-size:var(--text-sm)}
+.research-conversation-menu[open]{filter:drop-shadow(0 5px 12px #0002);z-index:var(--z-popover)}
+.research-conversation-menu[open]>:nth-child(2){margin-top:6px!important;border-radius:10px 10px 0 0}
+.research-conversation-menu[open]>:last-child{border-radius:0 0 10px 10px;color:var(--danger)!important}
+.research-toolbar .research-conversation-menu[open]>:not(summary):hover{background:var(--soft)}
+.research-toolbar .research-conversation-menu[open]{height:32px;width:32px}
+.research-toolbar .research-conversation-menu[open]>:not(summary){left:calc(32px - 190px)}
 .research-control-label{color:var(--muted);font-size:var(--text-xs);white-space:nowrap}
 .research-choice{display:inline-flex;align-items:center;gap:7px;max-width:220px;padding:6px 10px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:var(--text-sm);line-height:1.3}
 .research-choice::after{content:'';width:6px;height:6px;flex:none;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg)}

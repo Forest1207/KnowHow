@@ -28,7 +28,7 @@ function Turn({host,turn,process,answerBody,evidence,note,select,current,actions
   <NativeNodes nodes={[process,answerBody]} current={current}/>
   {!!citations.length&&<details className="research-answer-sources"><summary className="research-sources-toggle"><span>{turn.action==='web'?'网页来源':'参考文献'} ({citations.length})</span><span className="research-sources-chevron">⌄</span></summary><NativeNodes nodes={[...evidence.values()]} current={current}/></details>}
   {turn.status==='complete'&&turn.id===host.researchConversation?.turns?.at(-1)?.id&&Array.isArray(turn.answer?.followUps)&&<Followups host={host} turn={turn} select={select} current={current}/>}
-  {note&&<><NativeNodes nodes={[note]} current={current}/><button type="button" className="text-btn" onClick={actions.save}>保存到研究项目</button></>}
+  {note&&<div className="research-save-actions"><NativeNodes nodes={[note]} current={current}/><button type="button" className="text-btn" onClick={actions.save}>保存到研究项目</button></div>}
   <BranchActions host={host} turn={turn} actions={actions}/>
  </div></>;
 }
