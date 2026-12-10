@@ -18,7 +18,7 @@ async function flush(){if(!runtime.ctx.active||runtime.ctx.hydrating||runtime.ct
  }
 function schedule(){clearTimeout(runtime.ctx.timer);runtime.ctx.timer=setTimeout(flush,400)}
 async function connect(){if(!runtime.ctx.active||!runtime.collaboration||runtime.ctx.connecting||runtime.ctx.socket?.readyState<=1)return;runtime.ctx.connecting=true;try{
-  const ticket=await runtime.host.api(runtime.endpoint('/ticket'),{method:'POST',body:'{}'});if(!runtime.ctx.active)return;const ws=new WebSocket(ticket.url,['knowhow',ticket.token]);runtime.ctx.socket=ws;
+  const ticket=await runtime.host.api(runtime.endpoint('/ticket'),{method:'POST',body:'{}'});if(!runtime.ctx.active||ticket.realtimeAvailable===false)return;const ws=new WebSocket(ticket.url,['knowhow',ticket.token]);runtime.ctx.socket=ws;
   ws.onopen=()=>{if(!runtime.ctx.active||runtime.ctx.socket!==ws)return;runtime.setConnected(true);if(runtime.ctx.pending||hasDirty()){runtime.ctx.saving=false;void flush()}};
   ws.onmessage=async event=>{if(!runtime.ctx.active||runtime.ctx.socket!==ws)return;let data;try{data=JSON.parse(event.data)}catch{return}
    if(data.type==='snapshot')receive(data);
