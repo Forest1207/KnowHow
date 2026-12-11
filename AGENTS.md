@@ -16,6 +16,7 @@ npm run typecheck           # TypeScript 类型检查 (tsc --noEmit)
 npm run lint                # ESLint 检查
 npm run check:client        # 检查客户端引用边界
 npm run check:frontend      # 构建后运行前端契约与 DOM 回归测试
+npm run check:browser       # 运行浏览器端集成校验
 npm run build               # 生产构建到 dist/
 npm start                   # 使用 wrangler 本地运行构建产物
 npm run db:generate         # 根据 db/schema.ts 生成 Drizzle 迁移
@@ -43,7 +44,8 @@ npm run start:collaboration       # 使用 Bun 启动协同服务 (collab/server
 | `collab/` | 基于 Bun/Workers 的白板实时协同服务 |
 | `services/literature-agent/` | 可选的 Python/Docker 文献检索侧车（PaperQA2 + LangGraph） |
 | `scripts/` | 构建、同步、环境检查与本地初始化脚本 |
-| `docs/` | 各模块设计与接口说明 |
+| `tests/frontend/` | 前端契约与 DOM 回归测试 |
+| `docs/` | 各模块设计与接口说明（索引见 `docs/README.md`） |
 
 ## 开发约定
 
