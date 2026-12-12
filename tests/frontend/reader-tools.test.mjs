@@ -50,6 +50,88 @@ await test('guided narration advances through sources and stops on panel close',
   assert.ok(cancelled);assert.equal(spoken[1].onend,null);
  }finally{delete globalThis.IS_REACT_ACT_ENVIRONMENT;f.tools.dispose();delete window.speechSynthesis;delete window.SpeechSynthesisUtterance}
 });
+await test('guided playback pauses for a draft, resumes, changes speed and stops when the PDF is suspended',async()=>{
+ const spoken=[];
+ window.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
+ const speech=window.speechSynthesis={
+  getVoices:()=>[{localService:true,lang:'zh-Hans'}],speak:u=>spoken.push(u),cancel(){},
+  pause(){this.paused=true},resume(){this.paused=false}
+ };
+ const f=await fixture();
+ try{
+  f.tools.aiButton.disabled=false;f.tools.aiButton.click();
+  f.options.assist=async()=>({result:'问题｜问题 [S1]\n证据｜依据 [S1]'});
+  f.options.noteAction=()=>document.createElement('button');
+  f.button('生成分步讲解').click();await tick();
+  f.button('专注讲解').click();
+  globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+  const click=label=>act(async()=>f.button(label).click());
+  await click('朗读');
+  assert.equal(spoken[0].rate,1);
+  await click('记录这一步');
+  assert.equal(speech.paused,true);
+  await click('继续朗读');
+  assert.equal(speech.paused,false);
+  assert.equal(spoken.length,1);
+  await click('播放速度 1 倍');
+  assert.equal(spoken[1].rate,1.25);
+  assert.equal(spoken[0].onend,null);
+  await act(async()=>f.tools.suspend());
+  assert.equal(spoken[1].onend,null);
+  assert.equal(f.work.querySelector('.is-presenting'),null);
+  assert.ok(f.button('朗读'));
+ }finally{delete globalThis.IS_REACT_ACT_ENVIRONMENT;f.tools.dispose();delete window.speechSynthesis;delete window.SpeechSynthesisUtterance}
+});
+await test('no offline voice uses timed captions and never sends text to a network voice',async()=>{
+ const f=await fixture();
+ let spoken=false;
+ window.SpeechSynthesisUtterance=class {};
+ window.speechSynthesis={getVoices:()=>[{localService:false,lang:'zh-CN'}],speak(){spoken=true}};
+ try{
+  f.tools.aiButton.disabled=false;f.tools.aiButton.click();
+  f.options.assist=async()=>({result:'问题｜原文 [S1]\n第二步｜依据 [S1]'});
+  f.button('生成分步讲解').click();await tick();
+  globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+  await act(async()=>f.button('朗读').click());
+  assert.ok(f.button('暂停播放字幕'));
+  assert.equal(spoken,false);
+  await act(async()=>f.button('暂停播放字幕').click());
+  assert.ok(f.button('继续播放字幕'));
+  await act(async()=>f.tools.closePanels());
+  assert.equal(f.button('继续播放字幕'),null);
+ }finally{delete globalThis.IS_REACT_ACT_ENVIRONMENT;f.tools.dispose();delete window.speechSynthesis;delete window.SpeechSynthesisUtterance}
+});
+await test('scoped quick note retains its original anchor and does not activate the block editor on mousedown',async()=>{
+ const {createMarkdownViewController}=await import('../../ui/features/notes/markdownView.js');
+ const f=await fixture(),saved=[],opened=[];
+ f.options.noteAction=body=>{
+  const button=document.createElement('button');
+  button.onclick=()=>saved.push(body);
+  return button;
+ };
+ f.options.assist=async()=>({result:'问题｜原文 [S1]\n第二步｜依据 [S1]'});
+ f.button('生成分步讲解').click();await tick();
+ globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+ await act(async()=>f.button('记录这一步').click());
+ const input=f.button('本步笔记');
+ await act(async()=>{input.value='我的想法';input.dispatchEvent(new window.Event('input',{bubbles:true}))});
+ await act(async()=>input.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true})));
+ assert.equal(saved.length,1);
+ assert.match(saved[0],/我的想法/);
+ assert.doesNotMatch(saved[0],/第二步/);
+ const markdown=createMarkdownViewController({
+  el:tag=>document.createElement(tag),append:(parent,...nodes)=>parent.append(...nodes),
+  findReaderAttachment:id=>({id}),previewAttachment:(file,anchor)=>opened.push([file,anchor])
+ });
+ const block=document.createElement('div');
+ block.onmousedown=()=>assert.fail('block editor intercepted source link');
+ block.append(...markdown.noteInline(saved[0].split('\n').find(line=>line.startsWith('原文'))));
+ const link=block.querySelector('a');
+ link.dispatchEvent(new window.MouseEvent('mousedown',{bubbles:true}));
+ link.click();
+ assert.deepEqual(opened,[[{id:'file'},{page:1,indices:[0]}]]);
+ delete globalThis.IS_REACT_ACT_ENVIRONMENT;f.tools.dispose();
+});
 await test('free form guide responses remain readable without fabricated anchors',async()=>{
  const f=await fixture();f.options.assist=async()=>({result:'原文证据不足'});
  f.button('生成分步讲解').click();await tick();

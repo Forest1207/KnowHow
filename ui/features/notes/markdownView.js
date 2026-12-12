@@ -3,6 +3,7 @@ export function createMarkdownViewController(runtime){
 function noteLink(label,href,nodes){
  if(href.startsWith('knowhow-source:')){
   const link=runtime.el('a','note-link');runtime.append(link,...nodes);link.href='#';link.title='定位 PDF 原文';
+  link.onmousedown=e=>e.stopPropagation();
   link.onclick=e=>{
    e.preventDefault();e.stopPropagation();
    try{

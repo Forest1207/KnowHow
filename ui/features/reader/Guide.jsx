@@ -1,5 +1,6 @@
+import {NativeNote} from './NativeNote.jsx';
 import {ReaderSymbol} from './Symbol.jsx';
-import {useEffect, useEffectEvent, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useLayoutEffect, useRef, useState} from 'react';
 
 export const guidePrompt =
   '请用中文带我分步理解原文。只用原文中的信息，依次说明核心问题、关键依据和结论或局限。每步单独一行，格式为「短标题｜一句解释 [S1]」，引用实际片段编号。不要编造缺失的步骤，不要添加序言。';
@@ -21,44 +22,137 @@ export function guideSteps(out, segments) {
   return steps.length && steps.length <= 8 && steps.every(s => s.text && s.sources.length) ? steps : null;
 }
 
-export function Guide({model, actions, current, children}) {
+const rates = [1, 1.25, 1.5, 0.75];
+
+function Tool({label, children, ...props}) {
+  return (
+    <button type="button" aria-label={label} title={label} {...props}>
+      {children}
+    </button>
+  );
+}
+
+function StepNote({note, update, save, current}) {
+  return (
+    <div className="guide-notepad">
+      <textarea
+        aria-label="本步笔记"
+        placeholder="写下你的想法…"
+        maxLength={3000}
+        rows={2}
+        value={note.text}
+        readOnly={!!note.action}
+        onInput={e => update({text: e.currentTarget.value})}
+        onKeyDown={e => {
+          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.nativeEvent.isComposing && !note.action) {
+            e.preventDefault();
+            save();
+          }
+        }}
+      />
+      {note.action ? (
+        <NativeNote node={note.action} current={current} />
+      ) : (
+        <Tool label="保存本步笔记" onClick={save}>
+          保存本步
+        </Tool>
+      )}
+    </div>
+  );
+}
+
+export function Guide({model, actions, current, children, presenting}) {
   const [index, select] = useState(0);
   const [voice, setVoice] = useState(null);
-  const playing = Boolean(voice);
+  const [paused, setPaused] = useState(false);
+  const [speed, setSpeed] = useState(0);
+  const [drafts, setDrafts] = useState({});
+  const [writing, setWriting] = useState(false);
   const [error, setError] = useState('');
   const root = useRef(null);
   const steps = model.steps,
     step = steps[index];
+  const note = drafts[index] || {text: ''};
   const plain = step.text.replace(/\[S\d+\]/g, '').trim();
   const synth = window.speechSynthesis;
+  const captions = voice === 'captions';
+  const canSpeak = !!(synth && window.SpeechSynthesisUtterance);
+  const playing = voice && !paused;
+  const speechLabel = captions
+    ? paused
+      ? '继续播放字幕'
+      : '暂停播放字幕'
+    : playing
+      ? '暂停朗读'
+      : paused
+        ? '继续朗读'
+        : canSpeak
+          ? '朗读'
+          : '播放字幕';
+  const focusLabel = presenting ? '退出专注讲解' : '专注讲解';
+
   useEffect(() => {
     synth?.getVoices();
   }, [synth]);
 
+  function updateNote(value) {
+    setDrafts(previous => ({...previous, [index]: value}));
+  }
+  function save() {
+    if (!current() || note.action) return;
+    const action = actions.noteStep(step, note.text);
+    if (!action) return;
+    updateNote({...note, action});
+    action.click();
+  }
   function move(i) {
-    if (!current()) return;
-    select(i);
+    if (!current() || !steps[i]) return;
+    if (i !== index) {
+      setWriting(false);
+      setPaused(false);
+      select(i);
+    }
     actions.locate(steps[i].sources[0]);
   }
+  function toggleFocus() {
+    if (!current()) return;
+    move(index);
+    actions.present(presenting ? null : model);
+    root.current.querySelector('.guide-focus')?.focus({preventScroll: true});
+  }
+  function toggleNote() {
+    if (!current()) return;
+    if (playing) toggleSpeech();
+    setWriting(!writing);
+  }
+  useLayoutEffect(() => {
+    if (writing) root.current.querySelector('textarea')?.focus();
+  }, [writing]);
+
   function toggleSpeech() {
-    if (playing) {
-      setVoice(null);
+    if (!current()) return;
+    if (voice) {
+      if (!captions) {
+        if (paused) synth.resume();
+        else synth.pause();
+      }
+      if (paused) setWriting(false);
+      setPaused(!paused);
       return;
     }
-    const localVoice = synth.getVoices().find(v => v.localService && /^zh(?:-|_|$)/i.test(v.lang));
-    if (!localVoice) {
-      setError('未找到本机中文语音，请安装中文语音后重试。');
-      return;
-    }
+    const localVoice =
+      canSpeak && synth.getVoices().find(v => v.localService && /^zh(?:-|_|$)/i.test(v.lang));
     root.current.closest('.reader-assist').dispatchEvent(new window.Event('reader-stop'));
     setError('');
     move(index);
-    setVoice(localVoice);
+    setWriting(false);
+    setVoice(localVoice || 'captions');
   }
 
   const advance = useEffectEvent(() => {
     if (!current() || root.current.closest('.reader-assist').hidden || index === steps.length - 1) {
       setVoice(null);
+      setPaused(false);
       return;
     }
     move(index + 1);
@@ -67,38 +161,66 @@ export function Guide({model, actions, current, children}) {
   useEffect(() => {
     if (!voice) return;
     const panel = root.current.closest('.reader-assist');
-    const stop = () => setVoice(null);
+    const stop = () => {
+      setVoice(null);
+      setPaused(false);
+    };
     panel.addEventListener('reader-stop', stop);
+    return () => panel.removeEventListener('reader-stop', stop);
+  }, [voice]);
+
+  // Devices without an offline Chinese voice still have paced, source-synced captions.
+  useEffect(() => {
+    if (!captions || paused) return;
+    const duration = Math.max(3200, (step.title.length + plain.length) * 240) / rates[speed];
+    const timer = setTimeout(() => advance(), duration);
+    return () => clearTimeout(timer);
+  }, [captions, paused, step, plain, speed]);
+
+  useEffect(() => {
+    if (!voice || captions) return;
     const speech = new window.SpeechSynthesisUtterance(step.title + '。' + plain);
     speech.voice = voice;
     speech.lang = voice.lang;
+    speech.rate = rates[speed];
     speech.onend = () => advance();
     speech.onerror = () => {
-      setError('无法朗读，请检查设备的中文语音。');
-      stop();
+      setError('语音不可用，已切换为字幕。');
+      setVoice('captions');
     };
     synth.speak(speech);
     return () => {
-      panel.removeEventListener('reader-stop', stop);
       speech.onend = speech.onerror = null;
       synth.cancel();
+      if (synth.paused) synth.resume();
     };
-  }, [voice, step, plain, synth]);
+  }, [voice, captions, step, plain, synth, speed]);
 
   return (
-    <section ref={root} className="reader-guide" aria-label="分步讲解">
+    <section
+      ref={root}
+      className={'reader-guide' + (presenting ? ' is-presenting' : '')}
+      aria-label="分步讲解"
+      onKeyDown={e => {
+        if (e.target.closest('textarea') || e.metaKey || e.ctrlKey || e.altKey || e.nativeEvent.isComposing)
+          return;
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          move(index + (e.key === 'ArrowLeft' ? -1 : 1));
+        }
+      }}
+    >
       <div className="guide-track" role="group" aria-label="讲解步骤">
         {steps.map((s, i) => (
-          <button
+          <Tool
             key={i}
-            title={s.title}
-            type="button"
-            aria-label={'第 ' + (i + 1) + ' 步 ' + s.title}
+            label={'第 ' + (i + 1) + ' 步 ' + s.title}
             aria-current={i === index ? 'step' : undefined}
+            className={i < index ? 'guide-past' : undefined}
             onClick={() => move(i)}
           >
             {steps.length <= 4 ? s.title : i + 1}
-          </button>
+          </Tool>
         ))}
       </div>
       <div key={index} className="guide-body">
@@ -110,39 +232,63 @@ export function Guide({model, actions, current, children}) {
               {actions.pageLabel(s.page)}
               {step.sources.length > 1 && ' · ' + s.id} <ReaderSymbol name="jump" />
             </b>
-            <span>{s.text}</span>
+            {!presenting && <span>{s.text}</span>}
           </button>
         ))}
       </div>
       <div className="guide-row">
-        <button type="button" disabled={!index} onClick={() => move(index - 1)}>
-          <ReaderSymbol name="left" />
-          上一步
-        </button>
-        {synth && window.SpeechSynthesisUtterance && (
-          <button type="button" onClick={toggleSpeech}>
+        <div className="guide-view">
+          <Tool label={focusLabel} className="guide-focus" onClick={toggleFocus}>
+            <ReaderSymbol name={presenting ? 'collapse' : 'focus'} />
+            <span>{presenting ? '退出' : '专注'}</span>
+          </Tool>
+          {presenting && (
+            <Tool label="追问这一步" className="guide-ask" onClick={() => actions.follow(step)}>
+              <ReaderSymbol name="ask" />
+            </Tool>
+          )}
+        </div>
+        <div className="guide-transport">
+          <Tool label="上一步" disabled={!index} onClick={() => move(index - 1)}>
+            <ReaderSymbol name="left" />
+          </Tool>
+          <Tool label={speechLabel} className="guide-play" onClick={toggleSpeech}>
             <svg aria-hidden="true" viewBox="0 0 16 16">
-              <path d={playing ? 'M4 4h8v8H4z' : 'M4 2.5 13 8l-9 5.5z'} fill="currentColor" stroke="none" />
+              <path
+                d={playing ? 'M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z' : 'M4 2.5 13 8l-9 5.5z'}
+                fill="currentColor"
+                stroke="none"
+              />
             </svg>
-            {playing ? '停止朗读' : '朗读'}
-          </button>
-        )}
-        <button type="button" disabled={index === steps.length - 1} onClick={() => move(index + 1)}>
-          下一步
-          <ReaderSymbol name="right" />
-        </button>
+            <span className="sr-only">{speechLabel}</span>
+          </Tool>
+          <Tool label="下一步" disabled={index === steps.length - 1} onClick={() => move(index + 1)}>
+            <ReaderSymbol name="right" />
+          </Tool>
+        </div>
+        <div className="guide-options">
+          <Tool
+            disabled={paused}
+            className="guide-speed"
+            label={'播放速度 ' + rates[speed] + ' 倍'}
+            onClick={() => {
+              setSpeed((speed + 1) % rates.length);
+            }}
+          >
+            {rates[speed]}×
+          </Tool>
+          {model.note && (
+            <Tool label="记录这一步" aria-expanded={writing} className="guide-write" onClick={toggleNote}>
+              <ReaderSymbol name="note" />
+            </Tool>
+          )}
+        </div>
       </div>
       {error && <p role="status">{error}</p>}
+      {writing && <StepNote note={note} update={updateNote} save={save} current={current} />}
       <div className="guide-actions">
         {children}
-        <button
-          type="button"
-          className="reader-primary"
-          onClick={() => {
-            setVoice(null);
-            actions.follow(step);
-          }}
-        >
+        <button type="button" className="reader-primary" onClick={() => actions.follow(step)}>
           追问这一步
         </button>
       </div>

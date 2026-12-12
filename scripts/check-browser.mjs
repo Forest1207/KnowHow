@@ -10,7 +10,24 @@ const output=resolve(process.env.KNOWHOW_BROWSER_OUTPUT||'/tmp/knowhow-browser-c
 const html=JSON.parse((await readFile('lib/ui.ts','utf8')).match(/^export const html = (.*);\s*$/s)[1]);
 const state=emptyState();state.items=[{id:'fixture-paper',title:'测试文献：研究方法与证据',type:'journal-article',authors:'Test Author',date:'2026',doi:'',url:'',abstract:'用于组件验收的本地测试摘要。',note:'',tags:['研究方法'],collectionIds:[],links:[],attachments:[],versions:[],provenance:{source:'manual'},ai:{status:'not_connected'}}];state.notes=[{id:'fixture-note',body:'# 测试笔记\n\n保存的正文与引用核对。',createdAt:'2026-01-01',updatedAt:'2026-01-01'}];state.autoBulletin={enabled:false};
 // A tiny, self-contained PDF exercises the actual PDF.js renderer and text index.
-const stream='BT /F1 18 Tf 72 720 Td (Research evidence browser fixture) Tj ET';
+// Multiple paragraphs let us check that a step moves the highlight and saves only its own passage.
+const stream=[
+ 'BT /F1 10 Tf 66 736 Td 0.20 0.32 0.50 rg (ASTROPHYSICS    /    GW150914) Tj ET',
+ '0.75 G 0.6 w 66 722 m 546 722 l S',
+ 'BT /F1 24 Tf 66 674 Td 0.10 0.12 0.16 rg (Evidence from two observatories) Tj ET',
+ 'BT /F1 14 Tf 66 632 Td 22 TL (How can we tell a passing gravitational wave from a local disturbance?) Tj',
+ 'T* (Two distant instruments can compare the arrival times of the same signal.) Tj ET',
+ 'BT /F1 14 Tf 66 557 Td 22 TL (On 14 September 2015, the two LIGO observatories recorded a chirp.) Tj',
+ 'T* (It arrived at Livingston about 7 milliseconds before Hanford.) Tj ET',
+ 'BT /F1 14 Tf 66 486 Td 22 TL (As two black holes orbit more rapidly, the frequency of the waves rises.) Tj',
+ 'T* (The signal reaches a peak near merger and then fades.) Tj ET',
+ 'BT /F1 10 Tf 66 422 Td 0.20 0.32 0.50 rg (01    /    FREQUENCY OVER TIME) Tj ET',
+ '0.88 G 0.5 w 66 390 m 546 390 l 66 355 m 546 355 l 66 320 m 546 320 l S',
+ '0.18 0.31 0.54 RG 1.4 w 66 355 m 130 379 156 323 198 355 c 237 394 263 303 294 355 c',
+ '317 407 342 290 363 355 c 383 421 401 285 418 355 c 431 426 444 273 458 355 c',
+ '468 434 476 266 486 355 c 494 413 502 318 509 355 c 518 377 521 347 529 355 c 546 355 l S',
+ 'BT /F1 11 Tf 66 270 Td (Illustration of a chirp, not measured strain data.) Tj ET'
+].join('\n');
 const objects=[
  '<< /Type /Catalog /Pages 2 0 R /Outlines 6 0 R >>',
  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
@@ -193,15 +210,15 @@ try{
   transferred=0;
   await page.evaluate(async()=>{const preview=await import('/attachment-preview.mjs');await preview.openPreview({id:'range-pdf',name:'large.pdf',mime:'application/pdf'},{userId:'fixture-user'})});
   const incremental=page.getByRole('dialog',{name:'文件阅读器'});
-  await incremental.locator('.reader-text-layer').getByText('Research evidence browser fixture',{exact:true}).waitFor();
+  await incremental.locator('.reader-text-layer').getByText('Evidence from two observatories',{exact:true}).waitFor();
   assert.ok(transferred<rangeBytes.length/2,`first page must render before full transfer: ${transferred}/${rangeBytes.length}`);
   await incremental.getByRole('button',{name:'下一页',exact:true}).click();await incremental.locator('.reader-text-layer').getByText('Second page loaded on demand',{exact:true}).waitFor();
   assert.ok(transferred<rangeBytes.length/2,'navigation must not force a whole file download');
   console.log(name,'incremental PDF bytes',transferred,'of',rangeBytes.length);
   await page.evaluate(async()=>{(await import('/attachment-preview.mjs')).closePreview()});
-  await page.evaluate(async()=>{const reader=await import('/attachment-preview.mjs');await reader.openPreview({id:'fixture-pdf',name:'fixture.pdf',mime:'application/pdf'},{userId:'fixture-user'})});
+  await page.evaluate(async()=>{const reader=await import('/attachment-preview.mjs');await reader.openPreview({id:'fixture-pdf',name:'GW150914.pdf',mime:'application/pdf'},{userId:'fixture-user'})});
   const reader=page.getByRole('dialog',{name:'文件阅读器'});await reader.waitFor();
-  await reader.locator('.reader-text-layer').getByText('Research evidence browser fixture',{exact:true}).waitFor();
+  await reader.locator('.reader-text-layer').getByText('Evidence from two observatories',{exact:true}).waitFor();
   await reader.locator('.reader-stage').focus();await page.keyboard.press('Control+f');
   await reader.getByRole('searchbox',{name:'搜索 PDF 文本'}).waitFor();
   assert.equal(await reader.getByRole('searchbox',{name:'搜索 PDF 文本'}).evaluate(el=>el===document.activeElement),true);
@@ -220,12 +237,12 @@ try{
   assert.equal(await reader.getByRole('button',{name:'基于选文或本页提问',exact:true}).isDisabled(),true);
   await reader.getByRole('button',{name:'关闭阅读助手',exact:true}).click();
   await page.keyboard.press('Escape');await reader.waitFor({state:'hidden'});
-  await page.evaluate(async()=>{window.readerFixtureRequests=[];const preview=await import('/attachment-preview.mjs');preview.closePreview();await preview.openPreview({id:'fixture-pdf',name:'fixture.pdf',mime:'application/pdf'},{userId:'fixture-user',noteAction:body=>{
+  await page.evaluate(async()=>{window.readerFixtureRequests=[];const preview=await import('/attachment-preview.mjs');preview.closePreview();await preview.openPreview({id:'fixture-pdf',name:'GW150914.pdf',mime:'application/pdf'},{userId:'fixture-user',noteAction:body=>{
    const save=document.createElement('button');save.textContent='保存为笔记';save.className='text-btn';
    save.onclick=()=>{window.savedGuide=body;save.disabled=true;save.textContent='已保存为笔记'};
    return save;
-  },assist:async payload=>{window.readerFixtureRequests.push(payload);if(payload.question?.startsWith('请用中文带我'))return {result:'研究问题｜研究中使用了哪些证据？[S1]\n原文依据｜本页给出一个用于验证阅读器的证据片段。[S1]'};return {result:'Fixture answer '+window.readerFixtureRequests.length+' [S1]'}}})});
-  await reader.waitFor();await reader.locator('.reader-text-layer').getByText('Research evidence browser fixture',{exact:true}).waitFor();
+  },assist:async payload=>{window.readerFixtureRequests.push(payload);if(payload.question?.startsWith('请用中文带我'))return {result:'研究问题｜如何区分引力波和本地干扰？[S1]\n原文依据｜同一信号先到达利文斯顿，约 7 毫秒后才到达汉福德。[S2]'};return {result:'Fixture answer '+window.readerFixtureRequests.length+' [S1]'}}})});
+  await reader.waitFor();await reader.locator('.reader-text-layer').getByText('Evidence from two observatories',{exact:true}).waitFor();
   await reader.getByRole('button',{name:'选文翻译和问答',exact:true}).click();
   for(const question of ['First question','Second question']){
    await reader.getByRole('textbox',{name:'阅读问题'}).fill(question);
@@ -237,9 +254,12 @@ try{
   if(viewport.width>640){const separator=reader.getByRole('separator',{name:'调整阅读助手宽度'});await separator.focus();await page.keyboard.press('ArrowLeft');assert.equal(await separator.getAttribute('aria-valuenow'),'400')}
   await reader.getByRole('button',{name:'生成分步讲解'}).click();
   const guide=reader.locator('.reader-guide');await guide.waitFor();
+  await reader.locator('.reader-mark').first().waitFor();
+  const firstTop=await reader.locator('.reader-mark').first().evaluate(el=>el.offsetTop);
   await guide.getByRole('button',{name:'第 2 步 原文依据'}).click();
   await guide.locator('.guide-source').click();
   await reader.locator('.reader-mark').first().waitFor();
+  assert.ok(await reader.locator('.reader-mark').first().evaluate(el=>el.offsetTop)>firstTop,'step two should highlight the second passage');
   const theme=await page.evaluate(()=>document.documentElement.dataset.theme);
   for(const appearance of ['light','dark']){
    await page.evaluate(value=>document.documentElement.dataset.theme=value,appearance);
@@ -248,10 +268,75 @@ try{
    await page.mouse.move(0,0);
    await reader.screenshot({path:resolve(output,name+'-guide-'+appearance+'.png')});
   }
+  const focusGuide=guide.getByRole('button',{name:'专注讲解',exact:true});
+  const player=reader.locator('.reader-guide.is-presenting');
+  const checkPlayer=async mode=>{
+   await player.waitFor();
+   await reader.locator('.reader-mark').first().waitFor();
+   const dimensions=await reader.locator('.reader-work').evaluate(work=>{
+    const stage=work.querySelector('.reader-stage').getBoundingClientRect();
+    const panel=work.querySelector('.reader-assist').getBoundingClientRect();
+    const guide=work.querySelector('.reader-guide.is-presenting');
+    return {viewport:guide.clientWidth,document:guide.scrollWidth,stageHeight:stage.height,
+     overlap:stage.bottom-panel.top,overflow:panel.bottom-work.getBoundingClientRect().bottom};
+   });
+   assert.ok(dimensions.stageHeight>0&&dimensions.overlap<=1&&dimensions.overflow<=1,name+' '+mode+' player covers PDF or extends outside reader');
+   assert.ok(dimensions.document<=dimensions.viewport+1,name+' '+mode+' player horizontal overflow');
+   report.push({viewport:name,route:'reader-focus-'+mode,...dimensions});
+   await page.mouse.move(0,0);
+   await reader.screenshot({path:resolve(output,name+'-focus-'+mode+'.png')});
+  };
+  await focusGuide.click();
+  for(const appearance of ['light','dark']){
+   await page.evaluate(value=>document.documentElement.dataset.theme=value,appearance);
+   await checkPlayer(appearance);
+  }
+  await page.keyboard.press('Escape');
+  await focusGuide.waitFor();
+  await focusGuide.click();
+  const record=player.getByRole('button',{name:'记录这一步',exact:true});
+  const draft=player.getByRole('textbox',{name:'本步笔记',exact:true});
+  const firstStep=player.getByRole('button',{name:'第 1 步 研究问题'});
+  const secondStep=player.getByRole('button',{name:'第 2 步 原文依据'});
+  await record.click();
+  await draft.fill('复核这段证据的适用范围');
+  await firstStep.click();
+  await draft.waitFor({state:'hidden'});
+  await record.click();
+  assert.equal(await draft.inputValue(),'');
+  await secondStep.click();
+  await record.click();
+  assert.equal(await draft.inputValue(),'复核这段证据的适用范围');
+  await checkPlayer('note');
+  if(name==='mobile'){
+   // Exercise the reduced space available to the document when a keyboard is shown.
+   await page.setViewportSize({width:viewport.width,height:490});
+   await draft.focus();
+   await checkPlayer('compact');
+   assert.equal(await draft.inputValue(),'复核这段证据的适用范围');
+   await page.setViewportSize(viewport);
+  }
+  await player.getByRole('button',{name:'保存本步笔记',exact:true}).click();
+  const stepNote=await page.evaluate(()=>window.savedGuide);
+  assert.match(stepNote,/复核这段证据的适用范围/);
+  assert.match(stepNote,/同一信号先到达利文斯顿/);
+  assert.match(stepNote,/knowhow-source:/);
+  assert.match(stepNote,/7 milliseconds/);
+  assert.doesNotMatch(stepNote,/local disturbance/);
+  assert.doesNotMatch(stepNote,/如何区分引力波/);
+  assert.equal(await page.evaluate(()=>window.readerFixtureRequests.length),3);
+  await player.getByRole('button',{name:'退出专注讲解',exact:true}).click();
+  await focusGuide.waitFor();
   await page.evaluate(value=>{if(value)document.documentElement.dataset.theme=value;else delete document.documentElement.dataset.theme},theme);
   await guide.getByRole('button',{name:'保存为笔记',exact:true}).click();
-  assert.match(await page.evaluate(()=>window.savedGuide),/knowhow-source:/);
-  await guide.getByText('追问这一步').click();
+  const fullGuide=await page.evaluate(()=>window.savedGuide);
+  assert.match(fullGuide,/knowhow-source:/);
+  assert.match(fullGuide,/如何区分引力波/);
+  assert.match(fullGuide,/同一信号先到达利文斯顿/);
+  if(name==='mobile'){
+   await focusGuide.click();
+   await player.getByRole('button',{name:'追问这一步'}).click();
+  }else await guide.getByText('追问这一步').click();
   await reader.getByRole('button',{name:'取消本步追问'}).waitFor();
   assert.equal(await reader.getByRole('textbox',{name:'阅读问题'}).inputValue(),'');
   await reader.screenshot({path:resolve(output,name+'-guide.png')});
@@ -259,6 +344,7 @@ try{
   await reader.getByRole('button',{name:'基于选文或本页提问'}).click();
   await reader.getByText('Fixture answer 4',{exact:false}).waitFor();
   assert.match(await page.evaluate(()=>window.readerFixtureRequests.at(-1).question),/原文依据/);
+  assert.deepEqual(await page.evaluate(()=>window.readerFixtureRequests.at(-1).segments.map(s=>s.id)),['S2']);
   const assistantLayout=await reader.locator('.reader-assist').evaluate(el=>{const conversation=el.querySelector('.reader-assist-conversation').getBoundingClientRect(),footer=el.querySelector('.reader-assist-footer').getBoundingClientRect();return {conversationBottom:conversation.bottom,footerTop:footer.top,scroll:el.scrollWidth,width:el.clientWidth}});
   assert.ok(assistantLayout.conversationBottom<=assistantLayout.footerTop+1,name+' assistant footer overlaps answers');
   assert.ok(assistantLayout.scroll<=assistantLayout.width+2,name+' assistant horizontal overflow');

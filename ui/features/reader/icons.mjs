@@ -1,5 +1,9 @@
 // Shared 20-point grid for the PDF toolbar and React side panels.
 export const readerPaths = {
+  ask: 'M5 3.5h10A2.5 2.5 0 0 1 17.5 6v6a2.5 2.5 0 0 1-2.5 2.5H9L5 18v-3.5A2.5 2.5 0 0 1 2.5 12V6A2.5 2.5 0 0 1 5 3.5ZM6.5 8h7M6.5 11h4',
+  focus: 'M7 3H4a1 1 0 0 0-1 1v3m10-4h3a1 1 0 0 1 1 1v3M3 13v3a1 1 0 0 0 1 1h3m6 0h3a1 1 0 0 0 1-1v-3',
+  collapse: 'M7 3v4H3m10-4v4h4M3 13h4v4m6 0v-4h4',
+  note: 'M10 4H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-5M8 12l.5-2.5 7-7a1.4 1.4 0 0 1 2 2l-7 7Z',
   up: 'M4.5 12.5 10 7l5.5 5.5',
   down: 'M4.5 7.5 10 13l5.5-5.5',
   left: 'M12.5 4.5 7 10l5.5 5.5',

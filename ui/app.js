@@ -1229,7 +1229,6 @@ function restoreNoteDraft(){return noteEditorLoader.restore()}
 function retryOfflineNote(...args){return noteEditorLoader.peek()?.retryOfflineNote(...args)}
 globalThis.addEventListener?.('online',retryOfflineNote);
 function noteChanged(...args){return noteEditorLoader.peek()?.noteChanged(...args)}
-function noteRecordSame(...args){return noteEditorLoader.peek()?.noteRecordSame(...args)}
 function saveNote(...args){return noteEditorLoader.peek()?.saveNote(...args)}
 function refreshNoteConflict(...args){return noteEditorLoader.peek()?.refreshNoteConflict(...args)}
 function keepMyNote(...args){return noteEditorLoader.peek()?.keepMyNote(...args)}
@@ -1349,28 +1348,17 @@ function restoreReaderDocument(){
   if(file)void previewAttachment(file);
  }catch{}
 }
-function researchNoteAction(body,id=uid()){
- const owner=session.user?.id,epoch=session.epoch,now=new Date().toISOString();
- const note={id,body,createdAt:now,updatedAt:now};
- const exists=()=>workspace.data?.notes?.some(entry=>entry.id===id);
- const action=btn(exists()?'已保存为笔记':'保存为笔记',async()=>{
-  if(action.disabled||session.expired||!sessionRequestCurrent(epoch,owner))return;
-  action.disabled=true;
-  try{
-   const baseRevision=workspace.revision;
-   const result=await api('/api/notes',{method:'PATCH',body:JSON.stringify({base:null,note,revision:baseRevision})});
-   if(!sessionRequestCurrent(epoch,owner)||session.expired)return;
-   if(result.state&&workspaceResponseCanAdvance(result)){workspace.data=result.state;workspace.revision=result.revision}
-   else if(workspace.revision===baseRevision&&result.revision===baseRevision+1&&noteRecordSame(result.note,note)){
-    workspace.data={...workspace.data,notes:[note,...(workspace.data.notes||[]).filter(n=>n.id!==id)]};workspace.revision=result.revision;
-   }
-   if(!exists())throw Error('请刷新核对笔记');
-   action.textContent='已保存为笔记';renderNoteList();
-  }catch(error){if(sessionRequestCurrent(epoch,owner)&&!session.expired){action.disabled=false;notify(error.message,true)}}
- },'text-btn');
- action.disabled=Boolean(exists());return action;
+import {createNoteSaveActions} from './features/notes/save-action.js';
+const {researchNoteAction,readerNoteAction}=createNoteSaveActions({
+ session,workspace,api,workspaceResponseCanAdvance,renderNoteList,notify,openReaderNote
+});
+async function openReaderNote(id){
+ const generation=previewGeneration,owner=session.user?.id,epoch=session.epoch;
+ const opened=await openProjectSource({kind:'note',sourceId:id});
+ // A view change already hides the reader. Also minimize if it was opened from Notes.
+ if(opened&&generation===previewGeneration&&!session.expired&&sessionRequestCurrent(epoch,owner))previewModule?.showLibrary();
 }
-async function previewAttachment(a,anchor){const generation=++previewGeneration;try{if(session.expired||!session.user)throw Error('请重新登录后预览');previewModule=await import('/attachment-preview.mjs');if(generation!==previewGeneration)return;const owner=session.user.id,epoch=session.epoch;await previewModule.openPreview(a,{userId:owner,anchor,findAttachment:findReaderAttachment,openAttachment:previewAttachment,noteAction:body=>researchNoteAction(body),saveExcerpt:excerpt=>{if(sessionRequestCurrent(epoch,owner))projectExcerptEditor(a,excerpt)},onExpired:expireSession,assist:(input,signal)=>requestReaderAssist(owner,epoch,input,signal),papergraph:signal=>openPapergraphModel(owner,epoch,a.id,signal)})}catch(e){if(generation===previewGeneration)notify(e.message||'预览无法载入，请下载查看',true)}}
+async function previewAttachment(a,anchor){const generation=++previewGeneration;try{if(session.expired||!session.user)throw Error('请重新登录后预览');previewModule=await import('/attachment-preview.mjs');if(generation!==previewGeneration)return;const owner=session.user.id,epoch=session.epoch;await previewModule.openPreview(a,{userId:owner,anchor,findAttachment:findReaderAttachment,openAttachment:previewAttachment,noteAction:readerNoteAction,saveExcerpt:excerpt=>{if(sessionRequestCurrent(epoch,owner))projectExcerptEditor(a,excerpt)},onExpired:expireSession,assist:(input,signal)=>requestReaderAssist(owner,epoch,input,signal),papergraph:signal=>openPapergraphModel(owner,epoch,a.id,signal)})}catch(e){if(generation===previewGeneration)notify(e.message||'预览无法载入，请下载查看',true)}}
 
 function closeIdentifyDialog(...args){return attachmentController.closeIdentifyDialog(...args)}
 function identifyCandidateMeta(...args){return attachmentController.identifyCandidateMeta(...args)}

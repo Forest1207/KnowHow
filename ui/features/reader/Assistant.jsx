@@ -1,3 +1,4 @@
+import {NativeNote} from './NativeNote.jsx';
 import {ReaderSymbol} from './Symbol.jsx';
 import {Guide} from './Guide.jsx';
 import {useLayoutEffect, useRef, useState} from 'react';
@@ -10,27 +11,7 @@ function Button({label, children, ...props}) {
     </button>
   );
 }
-function NativeNote({node, current}) {
-  const host = useRef(null);
-  useLayoutEffect(() => {
-    if (!node) return;
-    host.current.append(node);
-    return () => node.remove();
-  }, [node]);
-  return (
-    <span
-      style={{display: 'contents'}}
-      ref={host}
-      onClickCapture={e => {
-        if (!current()) {
-          e.preventDefault();
-          e.stopPropagation();
-        }
-      }}
-    />
-  );
-}
-function Answer({model, actions, current}) {
+function Answer({model, actions, current, presenting}) {
   if (!model) return null;
   if (model.kind === 'stopped')
     return (
@@ -101,7 +82,7 @@ function Answer({model, actions, current}) {
     return (
       <>
         {model.partial && <p className="reader-hint">本页文字较多，仅讲解前段</p>}
-        <Guide model={model} actions={actions} current={current}>
+        <Guide presenting={presenting} model={model} actions={actions} current={current}>
           <NativeNote node={model.note} current={current} />
         </Guide>
       </>
@@ -257,6 +238,7 @@ function Assistant({state, actions, current}) {
             <div className="reader-assist-result" aria-live="polite">
               <Answer
                 model={entry.model}
+                presenting={state.presentation === entry.model}
                 actions={actions}
                 current={() => current() && actions.resultCurrent(entry.model)}
               />
@@ -365,7 +347,7 @@ export function createReaderAssistant(host, actions, current) {
   let unmount = null;
   host.setAttribute('aria-label', '阅读助手');
   const escape = e => {
-    if (e.key === 'Escape' && current()) {
+    if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229 && current()) {
       e.preventDefault();
       e.stopPropagation();
       actions.close();

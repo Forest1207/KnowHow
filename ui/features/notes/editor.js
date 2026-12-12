@@ -1,3 +1,4 @@
+import {noteRecordSame} from './save-action.js';
 // Explicit runtime ports keep this component independently testable.
 export function createEditorController(runtime){
 let noteSwitchGeneration=0;
@@ -100,7 +101,6 @@ async function retryOfflineNote(){
  cacheNoteDraft(draft);
 }
 function noteChanged(sourceBody){if(!runtime.noteDraft)return;runtime.noteDraft.body=typeof sourceBody==='string'?sourceBody:runtime.noteSource?(runtime.noteDraft.blocks[0]??''):runtime.noteJoin(runtime.noteDraft.blocks);runtime.noteDraft.dirty=runtime.noteDraft.body!==(runtime.noteDraft.isNew?'':runtime.noteDraft.base.body);runtime.noteDraft.generation++;cacheNoteDraft(runtime.noteDraft);if(!runtime.noteDraft.conflict&&!runtime.noteDraft.needsRefresh)runtime.noteDraft.error='';noteStatus();drawNoteItems();drawNoteOutline();runtime.refreshNoteChrome?.();globalThis.clearTimeout?.(runtime.noteTimer);if(runtime.noteDraft.dirty&&!noteComposing())runtime.noteTimer=setTimeout(()=>saveNote(),800)}
-function noteRecordSame(a,b){return Boolean(a&&b)&&['id','body','createdAt','updatedAt'].every(key=>a[key]===b[key])}
 async function saveNote(){
  const draft=runtime.noteDraft;if(noteComposing(draft))return false;
  if(!draft||!draft.dirty||draft.error||draft.needsRefresh||runtime.session.expired||!runtime.workspace.data||draft.owner!==runtime.session.user?.id||draft.epoch!==runtime.session.epoch)return !draft?.dirty&&!draft?.error;
