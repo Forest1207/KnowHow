@@ -1,3 +1,4 @@
+import {ReaderSymbol} from './Symbol.jsx';
 import { useEffect, useRef, useState } from 'react';
 
 export const guidePrompt =
@@ -104,7 +105,7 @@ export function Guide({ model, actions, current, children }) {
             onClick={() => actions.locate(s)}
           >
             <b>
-              {actions.pageLabel(s.page)} · {s.id} ↗
+              {actions.pageLabel(s.page)} · {s.id} <ReaderSymbol name="jump" />
             </b>
             <span>{s.text}</span>
           </button>
@@ -112,9 +113,7 @@ export function Guide({ model, actions, current, children }) {
       </div>
       <div className="guide-row">
         <button type="button" disabled={!index} onClick={() => move(index - 1)}>
-          <svg aria-hidden="true" viewBox="0 0 16 16">
-            <path d="M10 3 5 8l5 5" />
-          </svg>
+          <ReaderSymbol name="left" />
           上一步
         </button>
         {synth && window.SpeechSynthesisUtterance && (
@@ -147,9 +146,7 @@ export function Guide({ model, actions, current, children }) {
           onClick={() => move(index + 1)}
         >
           下一步
-          <svg aria-hidden="true" viewBox="0 0 16 16">
-            <path d="m6 3 5 5-5 5" />
-          </svg>
+          <ReaderSymbol name="right" />
         </button>
       </div>
       {error && <p role="status">{error}</p>}

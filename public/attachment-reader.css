@@ -614,7 +614,7 @@ dialog.attachment-reader::backdrop { background: var(--win-backdrop); }
   font-size:var(--text-sm);
   padding:5px 3px;
 }
-.reader-guide .guide-row svg {
+.reader-guide .guide-row svg:not(.reader-symbol) {
   width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.6;
   stroke-linecap:round;stroke-linejoin:round;
 }
@@ -645,4 +645,41 @@ dialog.attachment-reader::backdrop { background: var(--win-backdrop); }
   .reader-guide .guide-track button,.reader-guide .guide-actions button,.reader-guide .guide-row button{min-height:34px}
   .reader-guide .guide-actions{margin-top:5px;padding-top:8px}
   .guide-body{margin:8px 0}
+}
+
+
+/* PDF toolbar and sidebar share the same chevrons across fonts and themes. */
+.reader-symbol {
+  display:inline-block;
+  flex:none;
+  width:16px;
+  height:16px;
+  vertical-align:middle;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.8;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  pointer-events:none;
+}
+.reader-toolbar .reader-icon-control,
+.reader-toolbar .reader-download,
+.reader-searchbar button,
+.reader-chat-send-row .reader-primary {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+}
+.reader-toolbar .reader-icon-control .reader-symbol {width:18px;height:18px}
+.reader-toolbar .reader-icon-control:disabled {opacity:.4}
+.reader-assist .guide-source b {display:inline-flex;align-items:center;gap:3px}
+.guide-source .reader-symbol {width:12px;height:12px}
+.reader-chat-send-row .reader-symbol {width:19px;height:19px;stroke-width:2.1}
+.reader-assist details > summary {display:flex;align-items:center;gap:5px;list-style:none;cursor:pointer}
+.reader-assist details > summary::-webkit-details-marker {display:none}
+.reader-assist summary .reader-symbol {width:13px;height:13px;color:var(--muted);stroke-width:2}
+.reader-assist details[open] > summary .reader-symbol {transform:rotate(90deg)}
+@media(prefers-reduced-motion:no-preference){
+  .reader-assist summary .reader-symbol {transition:transform .14s ease}
 }

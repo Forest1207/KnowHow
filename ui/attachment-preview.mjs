@@ -1,3 +1,4 @@
+import {readerIcon} from './features/reader/icons.mjs';
 import {openRangeSource,PDF_CHUNK} from './features/reader/range-source.mjs';
 import {installReaderShortcuts} from './features/reader/shortcuts.mjs';
 import {node,button} from './features/reader/dom.mjs';
@@ -166,13 +167,19 @@ export async function openPreview(attachment,options={}){
  tabWrap.append(tab,button('×','关闭 '+(attachment.name||attachment.filename||'附件'),close));activate(session);
  const fail=message=>{if(closed||failed)return;failed=true;clearTimeout(timer);renderTask?.cancel();resource.close();canvas.width=canvas.height=0;status.hidden=false;status.textContent=message;status.setAttribute('role','alert');controls.forEach(b=>b.disabled=true);reader.dispose()};
  const armTimeout=()=>{clearTimeout(timer);timer=setTimeout(()=>fail('预览超时，请关闭后重试或下载'),30000)};armTimeout();
- const previous=button('⌃','上一页',()=>go(pageNo-1)),next=button('⌄','下一页',()=>go(pageNo+1));
+ const tool=(name,label,action)=>{
+  const control=button('',label,action);
+  control.className='reader-icon-control';
+  control.append(readerIcon(name));
+  return control;
+ };
+ const previous=tool('up','上一页',()=>go(pageNo-1)),next=tool('down','下一页',()=>go(pageNo+1));
  const pageInput=node('input');pageInput.type='number';pageInput.min='1';pageInput.value='1';pageInput.setAttribute('aria-label','页码');pageInput.onchange=()=>go(Number(pageInput.value));pageInput.onfocus=()=>pageInput.select();pageInput.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();go(Number(pageInput.value));pageInput.blur()}};
  const pages=node('span','/ —','reader-page-count');pages.setAttribute('aria-live','polite');
  const zoomLabel=node('span','100%','reader-zoom-label');
- const minus=button('−','缩小',()=>{zoom=Math.max(.5,zoom-.25);void paint()}),plus=button('＋','放大',()=>{zoom=Math.min(3,zoom+.25);void paint()});
- const fitWidth=button('↔','适合宽度',()=>{fitMode='width';zoom=1;void paint()}),fitPage=button('▣','适合整页',()=>{fitMode='page';zoom=1;void paint()});
- const download=node('a','↓ 下载原文件','reader-download');download.href='/api/attachments/'+encodeURIComponent(attachment.id);download.download=attachment.name||attachment.filename||'';
+ const minus=tool('minus','缩小',()=>{zoom=Math.max(.5,zoom-.25);void paint()}),plus=tool('plus','放大',()=>{zoom=Math.min(3,zoom+.25);void paint()});
+ const fitWidth=tool('width','适合宽度',()=>{fitMode='width';zoom=1;void paint()}),fitPage=tool('page','适合整页',()=>{fitMode='page';zoom=1;void paint()});
+ const download=node('a','下载原文件','reader-download');download.prepend(readerIcon('download'));download.href='/api/attachments/'+encodeURIComponent(attachment.id);download.download=attachment.name||attachment.filename||'';
  const controls=[previous,next,pageInput,minus,plus,fitWidth,fitPage];controls.forEach(b=>b.disabled=true);toolbar.append(minus,plus,fitWidth,fitPage,zoomLabel,node('span','','reader-separator'),previous,next,pageInput,pages,reader.indexButton,reader.aiButton,reader.graphButton,download);
  function go(value){if(!resource.pdf||!Number.isInteger(value)||value<1||value>resource.pdf.numPages){pageInput.value=String(pageNo);return}if(value!==pageNo){pageNo=value;reader.navigate();stage.scrollTop=0}void paint()}
  async function paint(){
