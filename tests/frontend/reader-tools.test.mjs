@@ -1,3 +1,4 @@
+import {act} from "react";
 import {test} from 'node:test';import assert from 'node:assert/strict';import {Window} from 'happy-dom';
 import {build} from 'esbuild';import {mkdtemp,rm} from 'node:fs/promises';import {pathToFileURL} from 'node:url';
 const window=new Window();globalThis.document=window.document;globalThis.window=window;globalThis.MutationObserver=window.MutationObserver;
@@ -6,6 +7,48 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve}};
 async function fixture(pdf){document.body.replaceChildren();const work=document.createElement('div'),stage=document.createElement('div'),textLayer=document.createElement('div'),marks=document.createElement('div');document.body.append(work);work.append(stage);stage.append(textLayer,marks);let pageNumber=1;const options={assist:async()=>({result:'Answer [S1]'}),userId:'user'},resource={pdf,controller:new AbortController(),lib:{TextLayer:class{constructor({container}){const span=document.createElement('span');span.textContent='Original source';container.append(span);this.textDivs=[span];this.textContentItemsStr=['Original source']}async render(){}cancel(){}}}},page={streamTextContent(){return {}},cleanup(){}};const tools=readerTools({work,stage,textLayer,marks,resource,attachment:{id:'file',name:'Paper.pdf'},options,currentPage:()=>pageNumber,go:n=>{pageNumber=n}});await tools.paintText(page,{},1);const question=work.querySelector('textarea');question.value='Question';question.dispatchEvent(new window.Event('input',{bubbles:true}));const button=label=>work.querySelector('[aria-label="'+label+'"]');return {tools,work,stage,options,resource,button,currentPage:()=>pageNumber,result:()=>[...work.querySelectorAll('.reader-assist-result')].at(-1),send:async()=>{button('基于选文或本页提问').click();await tick()}}}
 try{
+await test('guided reading uses real source anchors, keeps drafts and scopes follow-up to the step',async()=>{
+ const f=await fixture(),requests=[]; let note;
+ f.options.noteAction=body=>{note=body;return document.createElement('button')};
+ f.options.assist=async payload=>{requests.push(payload);return {result:'问题｜要解释的现象 [S1]\n依据｜来自原文 [S1]'}};
+ f.button('生成分步讲解').click();await tick();
+ assert.equal(requests.length,1);assert.equal(requests[0].operation,'ask');
+ assert.equal(f.work.querySelector('textarea').value,'Question');
+ assert.match(note,/knowhow-source:/);assert.match(note,/> Original source/);
+ const guide=f.work.querySelector('.reader-guide');
+ assert.match(guide.textContent,/要解释的现象/);
+ f.button('第 2 步 依据').click();await tick();
+ assert.match(guide.textContent,/来自原文/);
+ guide.querySelector('.reader-primary').click();await tick();
+ assert.ok(f.button('取消本步追问'));await f.send();
+ assert.match(requests[1].question,/依据.*Question/);
+ assert.deepEqual(requests[1].segments,[{id:'S1',text:'Original source'}]);
+ assert.equal(f.button('取消本步追问'),null);
+ f.tools.dispose();
+});
+await test('guided narration advances through sources and stops on panel close',async()=>{
+ const spoken=[];let cancelled=0;
+ window.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
+ window.speechSynthesis={getVoices:()=>[{localService:true,lang:'zh-CN'}],speak:u=>spoken.push(u),cancel:()=>cancelled++};
+ const f=await fixture();
+ try{
+  f.tools.aiButton.disabled=false;f.tools.aiButton.click();
+  f.options.assist=async()=>({result:'问题｜原文问题 [S1]\n证据｜原文依据 [S1]'});
+  f.button('生成分步讲解').click();await tick();
+  const speak=[...f.work.querySelectorAll('.guide-row button')].find(b=>b.textContent==='朗读');
+  globalThis.IS_REACT_ACT_ENVIRONMENT=true;await act(async()=>speak.click());
+  assert.equal(spoken[0].text,'问题。原文问题');
+  await act(async()=>spoken[0].onend());assert.equal(spoken[1].text,'证据。原文依据');
+  await act(async()=>{f.tools.closePanels()});
+  assert.ok(cancelled);assert.equal(spoken[1].onend,null);
+ }finally{delete globalThis.IS_REACT_ACT_ENVIRONMENT;f.tools.dispose();delete window.speechSynthesis;delete window.SpeechSynthesisUtterance}
+});
+await test('free form guide responses remain readable without fabricated anchors',async()=>{
+ const f=await fixture();f.options.assist=async()=>({result:'原文证据不足'});
+ f.button('生成分步讲解').click();await tick();
+ assert.equal(f.work.querySelector('.reader-guide'),null);assert.match(f.result().textContent,/原文证据不足/);
+ f.tools.dispose();
+});
 await test('reader question passes source segments and renders only valid citation links',async()=>{const f=await fixture();let payload,note;f.options.assist=async value=>{payload=value;return {result:'Answer [S1] and unknown [S99]'}};f.options.noteAction=body=>{note=body;return document.createElement('button')};await f.send();assert.deepEqual(payload,{operation:'ask',question:'Question',segments:[{id:'S1',text:'Original source'}]});assert.equal(f.result().querySelectorAll('.reader-citation').length,1);assert.match(f.result().textContent,/\[S99\]/);assert.match(note,/> Original source/);assert.match(note,/knowhow-source:/);f.tools.dispose()});
 await test('reader suppresses duplicate requests while generating',async()=>{const f=await fixture(),wait=deferred();let calls=0;f.options.assist=()=>{calls++;return wait.promise};await f.send();await f.send();assert.equal(calls,1);wait.resolve({result:'Answer'});await tick();f.tools.dispose()});
 await test('page navigation aborts generation and ignores its late result',async()=>{const f=await fixture(),wait=deferred();let signal;f.options.assist=(_,s)=>{signal=s;return wait.promise};await f.send();f.tools.navigate();assert.equal(signal.aborted,true);wait.resolve({result:'Old answer'});await tick();assert.match(f.result().textContent,/已停止/);f.tools.dispose()});

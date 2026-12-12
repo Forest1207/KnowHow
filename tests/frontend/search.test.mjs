@@ -17,12 +17,28 @@ function fixture() {
   const opened = [], workspace = {data:{topics:[{id:'t',title:'问题',question:'neural evidence'}]}};
   let items = [{id:'a',title:'Alpha',authors:'Author'},{id:'b',title:'Beta',abstract:'neural evidence'}];
   const session = {epoch:1,user:{id:'u'},expired:false}, $ = selector => document.querySelector(selector);
-  const controller = createSearchController({$,workspace,session,icons:{},liveItems:()=>items,openItem:id=>opened.push(['item',id]),openTopic:id=>opened.push(['topic',id])});
+  const controller = createSearchController({$,workspace,session,icons:{},liveItems:()=>items,openNote:id=>opened.push(['note',id]),openItem:id=>opened.push(['item',id]),openTopic:id=>opened.push(['topic',id])});
   return {controller,workspace,session,$,opened,setItems:next=>{items=next},input:$('#searchInput'),dialog:$('#searchDialog')};
 }
 function key(f, key, extra={}) {f.input.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,...extra}))}
 function query(f, value) {f.input.value=value;f.input.dispatchEvent(new Event('input',{bubbles:true}))}
 try {
+await test('search includes saved notes and project questions among many matching papers',()=>{
+  const items=Array.from({length:45},(_,i)=>({id:String(i),title:'Evidence '+i}));
+  const notes=[{id:'n',body:'# Reading\nEvidence [source](knowhow-source:encoded)'},{id:'trash',body:'Evidence',deletedAt:'2026'}];
+  const topics=[{id:'t',title:'Project',project:{questions:[{text:'Evidence?'}]}}];
+  const results=searchResults('evidence',items,topics,notes);
+  assert.equal(results.length,30);
+  assert.ok(results.some(r=>r.kind==='topic'&&r.hit==='Evidence?'));
+  assert.ok(results.some(r=>r.kind==='note'&&r.title==='Reading'&&!r.hit.includes('encoded')));
+  assert.ok(!results.some(r=>r.id==='trash'));
+});
+await test('opening a note rechecks that it is still live',async()=>{
+  const f=fixture();const note={id:'n',body:'# Memo\nTraceable evidence'};
+  f.workspace.data.notes=[note];f.controller.open();query(f,'Traceable');await tick();
+  note.deletedAt='2026';key(f,'Enter');assert.deepEqual(f.opened,[]);
+  delete note.deletedAt;query(f,'Memo');await tick();key(f,'Enter');assert.deepEqual(f.opened,[['note','n']]);
+});
 await test('search preserves metadata matches, topic questions, recent and result caps', () => {
   const items = Array.from({length:40}, (_,i)=>({id:String(i),title:'Title '+i,doi:'10/example'}));
   assert.equal(searchResults('',items,[]).length,6);

@@ -17,11 +17,11 @@ function Results({results, index, terms, recent, icons, onOpen}) {
   useLayoutEffect(() => {active.current?.scrollIntoView?.({block: 'nearest'})}, [index, results]);
   return <>
     {recent && results.length > 0 && <div className="search-section" role="presentation">最近</div>}
-    {!results.length && <p className="search-empty" role="status">{recent ? '暂无资料' : '没有找到匹配的资料'}</p>}
+    {!results.length && <p className="search-empty" role="status">{recent ? '暂无资料' : '没有找到匹配内容'}</p>}
     {results.map((result, i) => <button type="button" key={resultKey(result)} id={resultId(result)}
       ref={i === index ? active : null} className={'search-row' + (i === index ? ' active' : '')}
       role="option" aria-selected={i === index} tabIndex={-1} onClick={() => onOpen(result)}>
-      <span className="row-icon" aria-hidden="true" dangerouslySetInnerHTML={{__html: icons[result.kind === 'topic' ? 'topics' : 'library'] || ''}}/>
+      <span className="row-icon" aria-hidden="true" dangerouslySetInnerHTML={{__html: icons[result.kind === 'topic' ? 'topics' : result.kind === 'note' ? 'notes' : 'library'] || ''}}/>
       <span className="search-text">
         <Highlight className="search-title" value={result.title} terms={terms}/>
         {result.meta && <Highlight className="search-meta" value={result.meta} terms={terms}/>}

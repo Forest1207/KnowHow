@@ -1,3 +1,4 @@
+import {guidePrompt,guideSteps} from './Guide.jsx';
 import {createReaderNavigation} from './Navigation.jsx';
 import {createReaderAssistant} from './Assistant.jsx';
 import {node,button} from './dom.mjs';
@@ -20,13 +21,14 @@ export function readerTools({work,stage,textLayer,marks,resource,attachment,opti
  });
  graphButton.className='reader-tool-button';graphButton.hidden=true;graphButton.disabled=true;
  for(const b of [indexButton,aiButton]){b.className='reader-tool-button';b.disabled=true;b.setAttribute('aria-expanded','false')}
- function toggle(panel,trigger){const other=panel===index?aid:index;if(!panel.hidden){panel.hidden=true}else{if(!other.hidden){other.hidden=true;(other===index?indexButton:aiButton).setAttribute('aria-expanded','false')}panel.hidden=false}trigger.setAttribute('aria-expanded',String(!panel.hidden))}
+ function stopReading(){aid.dispatchEvent(new window.Event("reader-stop"))}
+ function toggle(panel,trigger){stopReading();const other=panel===index?aid:index;if(!panel.hidden){panel.hidden=true}else{if(!other.hidden){other.hidden=true;(other===index?indexButton:aiButton).setAttribute('aria-expanded','false')}panel.hidden=false}trigger.setAttribute('aria-expanded',String(!panel.hidden))}
  let disposed=false,scan=0,inputTimer=0,labels=null,layer=null,layerNonce=0,painted=null,selection=null,anchor=null,anchorJump=false,job=null;
  const pageLabel=n=>labels?.[n-1]&&labels[n-1]!==String(n)?labels[n-1]+'（第 '+n+' 页）':'第 '+n+' 页';
  const normalized=t=>String(t).normalize('NFKC').toLowerCase().replace(/\s+/gu,' ').trim();
  let searchQuery='',searchComposing=false,searchStatus='',outlineItems=[],outlineStatus='',outlineSeq=0,outlineLoad=0;
  const question={value:'',composing:false},language={value:'zh'},excerptNotes=new Map();
- const entries=[];let entrySequence=0;let selectionMessage='选中文字可围绕选文提问，未选择时使用本页。';
+ let follow=null,lastSent=null;const entries=[];let entrySequence=0;let selectionMessage='选中文字可围绕选文提问，未选择时使用本页。';
  function saveExcerptNote(){if(!selection||!options.noteAction)return;const target='knowhow-source:'+encodeURIComponent(JSON.stringify({id:attachment.id,page:selection.page,rects:selection.rects})).replace(/[()]/g,c=>'%'+c.charCodeAt(0).toString(16));const body='# '+(attachment.name||attachment.filename||'PDF 摘录')+'\n\n'+selection.text.split('\n').map(l=>'> '+l).join('\n')+'\n\n[第 '+selection.page+' 页]('+target+')';let action=excerptNotes.get(body);if(!action){action=options.noteAction(body);excerptNotes.set(body,action)}if(!entries.some(entry=>entry.model?.note===action)){entries.push({id:++entrySequence,title:'摘录笔记',page:selection.page,model:{kind:'note',note:action}});updateControls()}if(!action.disabled)action.click()}
  let hits=[],hitIndex=-1,notedSearch='',pageCache=new Map();
  const sessionSignal=resource.controller.signal;
@@ -39,13 +41,16 @@ export function readerTools({work,stage,textLayer,marks,resource,attachment,opti
   close:()=>{if(!aid.hidden)toggle(aid,aiButton);aiButton.focus()},clear:()=>{setSelection(null);selectButton.hidden=true},
   copy:()=>copyText(selection?.text),quote:()=>{if(selection)void copyText('“'+selection.text+'”\n'+(attachment.name||attachment.filename||'PDF')+' · '+pageLabel(selection.page))},
   evidence:()=>{if(selection&&selection.text.length<=2000)options.saveExcerpt?.({...selection})},note:saveExcerptNote,
-  question:value=>{question.value=value;updateControls()},composition:value=>{question.composing=value;updateControls()},language:value=>{language.value=value;updateControls()},
+  question:value=>{lastSent=null;question.value=value;updateControls()},composition:value=>{question.composing=value;updateControls()},language:value=>{language.value=value;updateControls()},
+  guide:()=>{stopReading();void askText(true)},
+  follow:step=>{if(question.value===lastSent)question.value="";follow=step;updateControls();aid.querySelector('textarea')?.focus()},
+  resetFollow:()=>{follow=null;updateControls()},
   ask:()=>void askText(),translate:all=>void translateText(all),cancel:suspend,locate,pageLabel,resultCurrent:model=>entries.some(entry=>entry.model===model)
  },()=>!waiting());
  function setResult(model){if(job)job.entry.model=model;updateControls()}
  async function copyText(t){if(!t)return;const original=selection;try{await navigator.clipboard.writeText(t);if(!waiting()&&selection===original){selectionMessage='已复制';updateControls()}}catch{if(!waiting()&&selection===original){selectionMessage='无法复制，请使用系统复制';updateControls()}}}
- function setSelection(value){selection=value;selectionMessage=value?value.text:'选中文字可围绕选文提问，未选择时使用本页。';if(value?.text.length>18000)selectionMessage+=' · 翻译或问答请缩短选文';updateControls()}
- function updateControls(){if(disposed)return;const hasText=painted?.page===currentPage()&&painted.spans?.length,supportedSelection=selection&&selection.text.length<=18000;assistant.paint({question,language,entries:[...entries],selectionMessage,sourceLabel:selection?pageLabel(selection.page)+' · 选中原文':'阅读范围 · '+pageLabel(currentPage()),controls:{selection:!!selection,note:!!selection&&!!options.noteAction,evidence:!!selection&&selection.text.length<=2000&&!!options.saveExcerpt,translate:!!options.assist&&!!supportedSelection&&!job,bilingual:!!options.assist&&!!hasText&&!job,ask:!!options.assist&&!!(selection?supportedSelection:hasText)&&!!question.value.trim()&&!job&&!question.composing}})}
+ function setSelection(value){follow=null;selection=value;selectionMessage=value?value.text:'选中文字可围绕选文提问，未选择时使用本页。';if(value?.text.length>18000)selectionMessage+=' · 翻译或问答请缩短选文';updateControls()}
+ function updateControls(){if(disposed)return;const hasText=painted?.page===currentPage()&&painted.spans?.length,supportedSelection=selection&&selection.text.length<=18000;assistant.paint({question,language,follow,entries:[...entries],selectionMessage,sourceLabel:selection?pageLabel(selection.page)+' · 选中原文':'阅读范围 · '+pageLabel(currentPage()),controls:{guide:!!options.assist&&!!(selection?supportedSelection:hasText)&&!job,tooLong:selection?.text.length>2000,selection:!!selection,note:!!selection&&!!options.noteAction,evidence:!!selection&&selection.text.length<=2000&&!!options.saveExcerpt,translate:!!options.assist&&!!supportedSelection&&!job,bilingual:!!options.assist&&!!hasText&&!job,ask:!!options.assist&&!!(follow||(selection?supportedSelection:hasText))&&!!question.value.trim()&&!job&&!question.composing}})}
  updateControls();
  const selectButton=node('div',undefined,'reader-selection-button');selectButton.setAttribute('role','toolbar');selectButton.setAttribute('aria-label','选文操作');
  for(const [title,action] of [['解释',()=>{question.value='请解释这段原文';void askText()}],['翻译',()=>void translateText(false)],['摘录',()=>{const details=aid.querySelector('[data-excerpts]');details.open=true;details.querySelector('button')?.focus()}]])selectButton.append(button(title,title+'选中原文',()=>{if(aid.hidden)toggle(aid,aiButton);action()}));
@@ -63,7 +68,7 @@ export function readerTools({work,stage,textLayer,marks,resource,attachment,opti
  stage.addEventListener('pointerup',captureAfterPointer);stage.addEventListener('keyup',capture);
  function clearLayer(){++layerNonce;layer?.cancel();layer=null;painted=null;textLayer.replaceChildren();marks.replaceChildren();selectButton.hidden=true;updateControls()}
  function suspend(){if(job){const old=job;job=null;old.controller.abort();old.entry.model={kind:'stopped'};updateControls()}}
- function navigate(){++outlineSeq;if(anchor?.page!==currentPage())anchorJump=false;clearLayer();suspend();setSelection(null)}
+ function navigate(){stopReading();++outlineSeq;if(anchor?.page!==currentPage())anchorJump=false;clearLayer();suspend();setSelection(null)}
  async function paintText(page,viewport,n){
   if(waiting()||n!==currentPage())return;const nonce=layerNonce;
   try{
@@ -175,11 +180,11 @@ export function readerTools({work,stage,textLayer,marks,resource,attachment,opti
   flush();return {segments,partial};
  }
  const excerpt=()=>selection&&selection.text.length<=18000?[{id:'S1',text:selection.text,page:selection.page,rects:selection.rects}]:[];
- async function request(payload,segments,show){
-  if(waiting()||!options.assist||job||!segments.length)return;const controller=new AbortController(),entry={id:++entrySequence,title:payload.question||'翻译原文',page:segments[0].page||currentPage(),model:null},id={controller,entry};entries.push(entry);job=id;setResult({kind:'loading'});
+ async function request(payload,segments,show,title){
+  if(waiting()||!options.assist||job||!segments.length)return;const controller=new AbortController(),entry={id:++entrySequence,title:title||payload.question||'翻译原文',page:segments[0].page||currentPage(),model:null},id={controller,entry};entries.push(entry);job=id;setResult({kind:'loading'});
   try{const reply=await options.assist({...payload,segments:segments.map(({id,text})=>({id,text}))},controller.signal);
    if(waiting()||job!==id)return;const out=typeof reply?.result==='string'?reply.result.trim():'';if(!out)throw Error('模型没有返回正文');show(out);
-  }catch(error){if(!waiting()&&job===id)setResult({kind:'error',message:error.message||'请求未完成',retry:()=>request(payload,segments,show)})}
+  }catch(error){if(!waiting()&&job===id)setResult({kind:'error',message:error.message||'请求未完成',retry:()=>request(payload,segments,show,title)})}
   finally{if(job===id){job=null;updateControls()}}
  }
  function keepAnswer(title,out,sources){
@@ -199,16 +204,26 @@ export function readerTools({work,stage,textLayer,marks,resource,attachment,opti
    setResult({kind:'translation',location,partial,all,text,out,note:keepAnswer('译文',out,[{...location,id:'S1',text}])});
   });
  }
- async function askText(){
-  const q=question.value.trim();if(!q||question.composing)return;const {segments,partial}=selection?{segments:excerpt(),partial:false}:spansForPage();
-  await request({operation:'ask',question:q},segments,out=>{
+ async function askText(guide=false){
+  const q=guide?guidePrompt:question.value.trim();
+  if(!q||question.composing||job||waiting())return;
+  const context=guide?null:follow;
+  const {segments,partial}=context?{segments:context.sources,partial:false}:selection?{segments:excerpt(),partial:false}:spansForPage();
+  const title=guide?(selection?'选文讲解':'本页讲解'):context?'追问 · '+context.title+'：'+q:q;
+  const prompt=context?('围绕「'+context.title.slice(0,70)+'」的原文回答：'+q):q;
+  if(!guide)lastSent=question.value;
+  if(context){follow=null;question.value=''}
+  await request({operation:'ask',question:prompt},segments,out=>{
    const cited=new Set([...out.matchAll(/\[(S[1-9]\d{0,2})\]/g)].map(m=>m[1]));
    const valid=segments.filter(s=>cited.has(s.id));
-   setResult({kind:'answer',out,segments,partial,cited:valid.length,note:keepAnswer(q,valid.length?out:out+'\n\n本回答未标注可定位的原文片段。',valid)});
-  });
+   const steps=guide?guideSteps(out,segments):null;
+   const noteTitle=guide?[attachment.name||attachment.filename||'PDF',pageLabel(segments[0].page),title].join(' · '):title;
+   const noteBody=steps?steps.map((step,i)=>'## '+(i+1)+'. '+step.title+'\n\n'+step.text).join('\n\n'):out;
+   setResult({kind:'answer',steps,out,segments,partial,cited:valid.length,note:keepAnswer(noteTitle,valid.length?noteBody:out+'\n\n本回答未标注可定位的原文片段。',valid)});
+  },title);
  }
  function focusSearch(){if(waiting()||indexButton.disabled)return;if(index.hidden)toggle(index,indexButton);const input=index.querySelector('input');input?.focus();input?.select()}
- function closePanels(){let closed=false;for(const [panel,trigger] of [[index,indexButton],[aid,aiButton]]){if(!panel.hidden){panel.hidden=true;trigger.setAttribute('aria-expanded','false');trigger.focus();closed=true}}return closed}
+ function closePanels(){stopReading();let closed=false;for(const [panel,trigger] of [[index,indexButton],[aid,aiButton]]){if(!panel.hidden){panel.hidden=true;trigger.setAttribute('aria-expanded','false');trigger.focus();closed=true}}return closed}
  function dispose(){if(disposed)return;disposed=true;observer.disconnect();sessionSignal.removeEventListener('abort',dispose);assistant.dispose();navigation.dispose();stage.removeEventListener('pointerup',captureAfterPointer);stage.removeEventListener('keyup',capture);graphUI?.dispose();++scan;clearTimeout(inputTimer);job?.controller.abort();job=null;pageCache.clear();clearLayer();indexButton.disabled=aiButton.disabled=true}
  const observer=new MutationObserver(()=>{if(!work.isConnected)dispose()});observer.observe(document.body,{childList:true,subtree:true});sessionSignal.addEventListener('abort',dispose,{once:true});if(sessionSignal.aborted)dispose();
  return {indexButton,aiButton,graphButton,locate,clearLayer,navigate,start,paintText,pageLabel,dispose,suspend,focusSearch,closePanels};

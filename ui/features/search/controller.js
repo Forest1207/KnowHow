@@ -9,15 +9,16 @@ export function createSearchController(host) {
   function openResult(result) {
     if (scope !== currentScope() || host.session.expired || !host.workspace.data) return;
     // Recheck existence when a document was removed while the search window was open.
-    const fresh = searchResults(input.value, host.liveItems(), host.workspace.data.topics);
+    const fresh = searchResults(input.value, host.liveItems(), host.workspace.data.topics, host.workspace.data.notes);
     if (!fresh.some(item => resultKey(item) === resultKey(result))) {render(); return}
     dialog.close();
     if (result.kind === 'topic') host.openTopic(result.id);
+    else if (result.kind === 'note') host.openNote(result.id);
     else host.openItem(result.id);
   }
-  function render() {
-    results = host.workspace.data && !host.session.expired
-      ? searchResults(input.value, host.liveItems(), host.workspace.data.topics) : [];
+  function render(refresh = true) {
+    if (refresh) results = host.workspace.data && !host.session.expired
+      ? searchResults(input.value, host.liveItems(), host.workspace.data.topics, host.workspace.data.notes) : [];
     index = Math.max(0, Math.min(index, results.length - 1));
     if (results[index]) input.setAttribute('aria-activedescendant', resultId(results[index]));
     else input.removeAttribute('aria-activedescendant');
@@ -43,7 +44,7 @@ export function createSearchController(host) {
       event.preventDefault();
       if (!results.length) return;
       index = (index + (event.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length;
-      render();
+      render(false);
     } else if (event.key === 'Enter' && results[index]) {
       event.preventDefault(); openResult(results[index]);
     }

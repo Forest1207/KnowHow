@@ -1670,7 +1670,7 @@ $('#addCollection').onclick=()=>{if(!workspace.data||workspace.busy)return;colle
 $('#quickCreate').onclick=()=>newLibraryItem();
 $('#railSettings')&&($('#railSettings').onclick=()=>window.openSettingsPanel?.());
 const globalSearch=createSearchController({$, workspace, session, icons, liveItems,
-openTopic(id){route.view='map';selectNetworkTopic(id)},openItem:revealLibraryItem});
+openTopic:openProject,openNote:id=>openProjectSource({kind:'note',sourceId:id}),openItem:revealLibraryItem});
 function openSearch(){globalSearch.open()}
 function modeShortcut(e){if(!e.altKey||e.metaKey||e.ctrlKey||!/^[1-9]$/.test(e.key)||!Object.keys(modes)[Number(e.key)-1]||document.querySelector('dialog[open]'))return false;e.preventDefault();setMode(Object.keys(modes)[Number(e.key)-1]);return true}
 document.addEventListener('keydown',e=>{if(modeShortcut(e))return;if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){e.preventDefault();$('#quickSearch').click()}});
