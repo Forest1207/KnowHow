@@ -1424,10 +1424,6 @@ let whiteboardPendingSource=null,whiteboardForceHome=false,whiteboardTarget=null
 
 function map(container){featureViews.render('whiteboard','map',container)}
 
-let networkFocus='',networkTrail=[],networkQuery='';
-let networkViewport={zoom:1,x:450,y:240};
-function selectNetworkTopic(id,remember=true){if(id&&!workspace.data.topics.some(t=>t.id===id))return;if(remember&&id!==networkFocus)networkTrail.push(networkFocus);networkFocus=id;networkQuery='';networkViewport={zoom:1,x:450,y:240};render();(id?$('#networkFocusNode'):$('#networkOverview'))?.focus()}
-
 let canvasEditing='',canvasKeyFocus=false,canvasForward=[],canvasParent='',canvasSelected='',canvasViewport={x:40,y:20,zoom:.9},canvasConnect=null,canvasSelection=new Set(),canvasDragEndedAt=0,canvasMinimapVisible=false;
 let canvasDispose=null,canvasRuntime=null,canvasMemoryOwner=null,canvasViewParent='',canvasInputFocus=null,canvasTouchSelect=false;
 const canvasViews=new Map(),canvasDrafts=new Map();

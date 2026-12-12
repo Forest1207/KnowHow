@@ -10,7 +10,7 @@ export const readerPaths = {
   minus: 'M3.5 10h13',
   plus: 'M3.5 10h13M10 3.5v13',
   width: 'M2 4v12M18 4v12M5 10h10M8 7l-3 3 3 3M12 7l3 3-3 3',
-  page: 'M7 3H3v4M13 3h4v4M3 13v4h4M17 13v4h-4M8 7h4v6H8z',
+  page: 'M7 3H3v4M13 3h4v4M3 13v4h4M17 13v4h-4M8 7h4v6H8z'
 };
 
 export function readerIcon(name) {

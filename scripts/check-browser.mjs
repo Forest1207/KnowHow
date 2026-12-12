@@ -191,7 +191,7 @@ try{
    await page.screenshot({path:resolve(output,name+'-'+route+'.png')});
   }
   transferred=0;
-  await page.evaluate(async()=>{const module=await import('/attachment-preview.mjs');await module.openPreview({id:'range-pdf',name:'large.pdf',mime:'application/pdf'},{userId:'fixture-user'})});
+  await page.evaluate(async()=>{const preview=await import('/attachment-preview.mjs');await preview.openPreview({id:'range-pdf',name:'large.pdf',mime:'application/pdf'},{userId:'fixture-user'})});
   const incremental=page.getByRole('dialog',{name:'文件阅读器'});
   await incremental.locator('.reader-text-layer').getByText('Research evidence browser fixture',{exact:true}).waitFor();
   assert.ok(transferred<rangeBytes.length/2,`first page must render before full transfer: ${transferred}/${rangeBytes.length}`);
@@ -220,7 +220,7 @@ try{
   assert.equal(await reader.getByRole('button',{name:'基于选文或本页提问',exact:true}).isDisabled(),true);
   await reader.getByRole('button',{name:'关闭阅读助手',exact:true}).click();
   await page.keyboard.press('Escape');await reader.waitFor({state:'hidden'});
-  await page.evaluate(async()=>{window.readerFixtureRequests=[];const module=await import('/attachment-preview.mjs');module.closePreview();await module.openPreview({id:'fixture-pdf',name:'fixture.pdf',mime:'application/pdf'},{userId:'fixture-user',noteAction:body=>{
+  await page.evaluate(async()=>{window.readerFixtureRequests=[];const preview=await import('/attachment-preview.mjs');preview.closePreview();await preview.openPreview({id:'fixture-pdf',name:'fixture.pdf',mime:'application/pdf'},{userId:'fixture-user',noteAction:body=>{
    const save=document.createElement('button');save.textContent='保存为笔记';save.className='text-btn';
    save.onclick=()=>{window.savedGuide=body;save.disabled=true;save.textContent='已保存为笔记'};
    return save;

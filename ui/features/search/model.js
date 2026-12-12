@@ -1,16 +1,16 @@
-import { noteTitle } from '../notes/markdown.mjs';
+import {noteTitle} from '../notes/markdown.mjs';
 import {
   searchTerms,
   libraryItemMatches,
   librarySearchFields,
   matchesSearchTerms,
   searchHitSnippet,
-  hiddenSearchTerms,
+  hiddenSearchTerms
 } from '../../core/search.mjs';
 
 export function searchResults(query, items, topics, notes = []) {
   const terms = searchTerms(query);
-  const itemResult = (item) => ({
+  const itemResult = item => ({
     kind: 'item',
     id: item.id,
     title: item.title,
@@ -19,8 +19,8 @@ export function searchResults(query, items, topics, notes = []) {
       hiddenSearchTerms(terms, item.title, item.authors),
       item.title,
       item.authors,
-      librarySearchFields(item),
-    ),
+      librarySearchFields(item)
+    )
   });
   if (!terms.length) return items.slice(0, 6).map(itemResult);
   // Reserve space for every kind, even with hundreds of matching library items.
@@ -30,18 +30,14 @@ export function searchResults(query, items, topics, notes = []) {
     if (groups[0].length === 30) break;
   }
   for (const topic of topics) {
-    const fields = [
-      topic.note,
-      topic.question,
-      ...(topic.project?.questions || []).map((q) => q.text),
-    ];
+    const fields = [topic.note, topic.question, ...(topic.project?.questions || []).map(q => q.text)];
     if (!matchesSearchTerms(terms, topic.title, fields)) continue;
     groups[1].push({
       kind: 'topic',
       id: topic.id,
       title: topic.title,
       meta: '研究项目',
-      hit: searchHitSnippet(hiddenSearchTerms(terms, topic.title), fields),
+      hit: searchHitSnippet(hiddenSearchTerms(terms, topic.title), fields)
     });
     if (groups[1].length === 30) break;
   }
@@ -55,7 +51,7 @@ export function searchResults(query, items, topics, notes = []) {
       id: note.id,
       title,
       meta: '笔记',
-      hit: searchHitSnippet(hiddenSearchTerms(terms, title), body),
+      hit: searchHitSnippet(hiddenSearchTerms(terms, title), body)
     });
     if (groups[2].length === 30) break;
   }
@@ -65,12 +61,7 @@ export function searchResults(query, items, topics, notes = []) {
   }
   return ranked
     .slice(0, 30)
-    .sort(
-      (a, b) =>
-        Number(matchesSearchTerms(terms, b.title)) -
-        Number(matchesSearchTerms(terms, a.title)),
-    );
+    .sort((a, b) => Number(matchesSearchTerms(terms, b.title)) - Number(matchesSearchTerms(terms, a.title)));
 }
-export const resultKey = (result) => `${result.kind}:${result.id}`;
-export const resultId = (result) =>
-  `global-search-${encodeURIComponent(resultKey(result))}`;
+export const resultKey = result => `${result.kind}:${result.id}`;
+export const resultId = result => `global-search-${encodeURIComponent(resultKey(result))}`;

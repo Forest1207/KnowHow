@@ -1,5 +1,5 @@
 import {ReaderSymbol} from './Symbol.jsx';
-import { useEffect, useRef, useState } from 'react';
+import {useEffect, useEffectEvent, useRef, useState} from 'react';
 
 export const guidePrompt =
   '请用中文带我分步理解原文。只用原文中的信息，依次说明核心问题、关键依据和结论或局限。每步单独一行，格式为「短标题｜一句解释 [S1]」，引用实际片段编号。不要编造缺失的步骤，不要添加序言。';
@@ -7,28 +7,24 @@ export const guidePrompt =
 export function guideSteps(out, segments) {
   const steps = out
     .split(/\n+/)
-    .filter((line) => line.trim())
-    .map((line) => {
+    .filter(line => line.trim())
+    .map(line => {
       const [title, ...rest] = line.split(/[｜|]/);
-      const refs = new Set([...line.matchAll(/\[(S\d+)\]/g)].map((m) => m[1]));
+      const refs = new Set([...line.matchAll(/\[(S\d+)\]/g)].map(m => m[1]));
       return {
-        title:
-          title.replace(/^\s*[#*> -]*(?:\d+[.、]\s*)?/, '').trim() || '要点',
+        title: title.replace(/^\s*[#*> -]*(?:\d+[.、]\s*)?/, '').trim() || '要点',
         text: rest.join('｜').trim(),
-        sources: segments.filter((segment) => refs.has(segment.id)),
+        sources: segments.filter(segment => refs.has(segment.id))
       };
     });
   // Keep a provider's free-form response intact when it does not follow the outline.
-  return steps.length &&
-    steps.length <= 8 &&
-    steps.every((s) => s.text && s.sources.length)
-    ? steps
-    : null;
+  return steps.length && steps.length <= 8 && steps.every(s => s.text && s.sources.length) ? steps : null;
 }
 
-export function Guide({ model, actions, current, children }) {
+export function Guide({model, actions, current, children}) {
   const [index, select] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const [voice, setVoice] = useState(null);
+  const playing = Boolean(voice);
   const [error, setError] = useState('');
   const root = useRef(null);
   const steps = model.steps,
@@ -44,28 +40,39 @@ export function Guide({ model, actions, current, children }) {
     select(i);
     actions.locate(steps[i].sources[0]);
   }
-  useEffect(() => {
-    if (!playing) return;
-    const panel = root.current.closest('.reader-assist');
-    const stop = () => setPlaying(false);
-    panel.addEventListener('reader-stop', stop);
-    const voice = synth
-      .getVoices()
-      .find((v) => v.localService && /^zh(?:-|_|$)/i.test(v.lang));
-    if (!voice) {
-      setError('未找到本机中文语音，请安装中文语音后重试。');
-      stop();
-      return () => panel.removeEventListener('reader-stop', stop);
+  function toggleSpeech() {
+    if (playing) {
+      setVoice(null);
+      return;
     }
-    const speech = new window.SpeechSynthesisUtterance(
-      step.title + '。' + plain,
-    );
+    const localVoice = synth.getVoices().find(v => v.localService && /^zh(?:-|_|$)/i.test(v.lang));
+    if (!localVoice) {
+      setError('未找到本机中文语音，请安装中文语音后重试。');
+      return;
+    }
+    root.current.closest('.reader-assist').dispatchEvent(new window.Event('reader-stop'));
+    setError('');
+    move(index);
+    setVoice(localVoice);
+  }
+
+  const advance = useEffectEvent(() => {
+    if (!current() || root.current.closest('.reader-assist').hidden || index === steps.length - 1) {
+      setVoice(null);
+      return;
+    }
+    move(index + 1);
+  });
+
+  useEffect(() => {
+    if (!voice) return;
+    const panel = root.current.closest('.reader-assist');
+    const stop = () => setVoice(null);
+    panel.addEventListener('reader-stop', stop);
+    const speech = new window.SpeechSynthesisUtterance(step.title + '。' + plain);
     speech.voice = voice;
     speech.lang = voice.lang;
-    speech.onend = () => {
-      if (!current() || panel.hidden || index === steps.length - 1) stop();
-      else move(index + 1);
-    };
+    speech.onend = () => advance();
     speech.onerror = () => {
       setError('无法朗读，请检查设备的中文语音。');
       stop();
@@ -76,7 +83,7 @@ export function Guide({ model, actions, current, children }) {
       speech.onend = speech.onerror = null;
       synth.cancel();
     };
-  }, [playing, index]);
+  }, [voice, step, plain, synth]);
 
   return (
     <section ref={root} className="reader-guide" aria-label="分步讲解">
@@ -97,15 +104,11 @@ export function Guide({ model, actions, current, children }) {
       <div key={index} className="guide-body">
         <strong>{step.title}</strong>
         <p>{plain}</p>
-        {step.sources.map((s) => (
-          <button
-            type="button"
-            className="guide-source"
-            key={s.id}
-            onClick={() => actions.locate(s)}
-          >
+        {step.sources.map(s => (
+          <button type="button" className="guide-source" key={s.id} onClick={() => actions.locate(s)}>
             <b>
-              {actions.pageLabel(s.page)}{step.sources.length > 1 && " · "+s.id} <ReaderSymbol name="jump" />
+              {actions.pageLabel(s.page)}
+              {step.sources.length > 1 && ' · ' + s.id} <ReaderSymbol name="jump" />
             </b>
             <span>{s.text}</span>
           </button>
@@ -117,34 +120,14 @@ export function Guide({ model, actions, current, children }) {
           上一步
         </button>
         {synth && window.SpeechSynthesisUtterance && (
-          <button
-            type="button"
-            onClick={() => {
-              if (!playing) {
-                root.current
-                  .closest('.reader-assist')
-                  .dispatchEvent(new window.Event('reader-stop'));
-                setError('');
-                move(index);
-              }
-              setPlaying(!playing);
-            }}
-          >
+          <button type="button" onClick={toggleSpeech}>
             <svg aria-hidden="true" viewBox="0 0 16 16">
-              <path
-                d={playing ? 'M4 4h8v8H4z' : 'M4 2.5 13 8l-9 5.5z'}
-                fill="currentColor"
-                stroke="none"
-              />
+              <path d={playing ? 'M4 4h8v8H4z' : 'M4 2.5 13 8l-9 5.5z'} fill="currentColor" stroke="none" />
             </svg>
             {playing ? '停止朗读' : '朗读'}
           </button>
         )}
-        <button
-          type="button"
-          disabled={index === steps.length - 1}
-          onClick={() => move(index + 1)}
-        >
+        <button type="button" disabled={index === steps.length - 1} onClick={() => move(index + 1)}>
           下一步
           <ReaderSymbol name="right" />
         </button>
@@ -156,7 +139,7 @@ export function Guide({ model, actions, current, children }) {
           type="button"
           className="reader-primary"
           onClick={() => {
-            setPlaying(false);
+            setVoice(null);
             actions.follow(step);
           }}
         >

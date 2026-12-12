@@ -21,7 +21,7 @@ export function readerTools({work,stage,textLayer,marks,resource,attachment,opti
  });
  graphButton.className='reader-tool-button';graphButton.hidden=true;graphButton.disabled=true;
  for(const b of [indexButton,aiButton]){b.className='reader-tool-button';b.disabled=true;b.setAttribute('aria-expanded','false')}
- function stopReading(){aid.dispatchEvent(new window.Event("reader-stop"))}
+ function stopReading(){aid.dispatchEvent(new window.Event('reader-stop'))}
  function toggle(panel,trigger){stopReading();const other=panel===index?aid:index;if(!panel.hidden){panel.hidden=true}else{if(!other.hidden){other.hidden=true;(other===index?indexButton:aiButton).setAttribute('aria-expanded','false')}panel.hidden=false}trigger.setAttribute('aria-expanded',String(!panel.hidden))}
  let disposed=false,scan=0,inputTimer=0,labels=null,layer=null,layerNonce=0,painted=null,selection=null,anchor=null,anchorJump=false,job=null;
  const pageLabel=n=>labels?.[n-1]&&labels[n-1]!==String(n)?labels[n-1]+'（第 '+n+' 页）':'第 '+n+' 页';
@@ -43,7 +43,7 @@ export function readerTools({work,stage,textLayer,marks,resource,attachment,opti
   evidence:()=>{if(selection&&selection.text.length<=2000)options.saveExcerpt?.({...selection})},note:saveExcerptNote,
   question:value=>{lastSent=null;question.value=value;updateControls()},composition:value=>{question.composing=value;updateControls()},language:value=>{language.value=value;updateControls()},
   guide:()=>{stopReading();void askText(true)},
-  follow:step=>{if(question.value===lastSent)question.value="";follow=step;updateControls();aid.querySelector('textarea')?.focus()},
+  follow:step=>{if(question.value===lastSent)question.value='';follow=step;updateControls();aid.querySelector('textarea')?.focus()},
   resetFollow:()=>{follow=null;updateControls()},
   ask:()=>void askText(),translate:all=>void translateText(all),cancel:suspend,locate,pageLabel,resultCurrent:model=>entries.some(entry=>entry.model===model)
  },()=>!waiting());
