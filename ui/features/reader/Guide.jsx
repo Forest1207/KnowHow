@@ -1,25 +1,74 @@
+import {noteLineType, noteListLine} from '../notes/markdown.mjs';
 import {NativeNote} from './NativeNote.jsx';
 import {ReaderSymbol} from './Symbol.jsx';
 import {useEffect, useEffectEvent, useLayoutEffect, useRef, useState} from 'react';
 
-export const guidePrompt =
-  '请用中文带我分步理解原文。只用原文中的信息，依次说明核心问题、关键依据和结论或局限。每步单独一行，格式为「短标题｜一句解释 [S1]」，引用实际片段编号。不要编造缺失的步骤，不要添加序言。';
+function citedSources(text, segments) {
+  const refs = new Set([...text.matchAll(/\[(S\d+)\]/g)].map(m => m[1]));
+  return segments.filter(segment => refs.has(segment.id));
+}
+
+// Respect the paragraph boundaries the model actually used. Keep tables, code and
+// ambiguous outlines in the normal reply renderer rather than flattening their meaning.
+function paragraphSteps(out, segments) {
+  const steps = [];
+  let heading = '',
+    lines = [];
+  function flush() {
+    if (!lines.length) return;
+    const body = lines.join('\n').replace(/\*\*([^*\n]+)\*\*/g, '$1');
+    const label = !heading && body.match(/^([^：:｜\n]{1,18})[：:｜]\s*(\S[\s\S]*)$/);
+    const title = heading || (label && label[1].trim()) || '第 ' + (steps.length + 1) + ' 段';
+    const text = label ? label[2] : body;
+    const sources = citedSources(body, segments);
+    // A reading scope is useful for follow-ups but is not a claim-level citation.
+    steps.push(sources.length ? {title, text, sources} : {title, text, sources: segments, unanchored: true});
+    heading = '';
+    lines = [];
+  }
+  for (const raw of out.split('\n')) {
+    const line = raw.trim();
+    if (!line) {
+      flush();
+      continue;
+    }
+    const type = noteLineType(line);
+    if (!['heading', 'paragraph', 'list'].includes(type)) return null;
+    const bullet =
+      line.match(noteListLine) ||
+      line.match(/^(?:•|[一二三四五六七八九\d]+、|（[一二三四五六七八九\d]+）)\s*/);
+    if (bullet) flush();
+    const content = bullet ? line.slice(bullet[0].length) : line;
+    const title = content.match(/^#{1,6}\s+(.+)$/) || content.match(/^\*\*([^*]+)\*\*$/);
+    if (title) {
+      flush();
+      if (heading) return null;
+      heading = title[1].replace(/\*\*/g, '').trim();
+    } else lines.push(content);
+  }
+  flush();
+  return !heading && steps.length >= 2 && steps.length <= 8 ? steps : null;
+}
 
 export function guideSteps(out, segments) {
+  if (!segments.length) return null;
   const steps = out
     .split(/\n+/)
     .filter(line => line.trim())
     .map(line => {
       const [title, ...rest] = line.split(/[｜|]/);
-      const refs = new Set([...line.matchAll(/\[(S\d+)\]/g)].map(m => m[1]));
       return {
         title: title.replace(/^\s*[#*> -]*(?:\d+[.、]\s*)?/, '').trim() || '要点',
         text: rest.join('｜').trim(),
-        sources: segments.filter(segment => refs.has(segment.id))
+        sources: citedSources(line, segments)
       };
     });
-  // Keep a provider's free-form response intact when it does not follow the outline.
-  return steps.length && steps.length <= 8 && steps.every(s => s.text && s.sources.length) ? steps : null;
+  if (steps.length && steps.length <= 8 && steps.every(s => s.text && s.sources.length)) return steps;
+  return paragraphSteps(out, segments);
+}
+
+export function guideLocation(step) {
+  return step.unanchored ? {page: step.sources[0].page} : step.sources[0];
 }
 
 const rates = [1, 1.25, 1.5, 0.75];
@@ -112,7 +161,7 @@ export function Guide({model, actions, current, children, presenting}) {
       setPaused(false);
       select(i);
     }
-    actions.locate(steps[i].sources[0]);
+    actions.locate(guideLocation(steps[i]));
   }
   function toggleFocus() {
     if (!current()) return;
@@ -226,15 +275,23 @@ export function Guide({model, actions, current, children, presenting}) {
       <div key={index} className="guide-body">
         <strong>{step.title}</strong>
         <p>{plain}</p>
-        {step.sources.map(s => (
-          <button type="button" className="guide-source" key={s.id} onClick={() => actions.locate(s)}>
+        {step.unanchored ? (
+          <button type="button" className="guide-source" onClick={() => actions.locate(guideLocation(step))}>
             <b>
-              {actions.pageLabel(s.page)}
-              {step.sources.length > 1 && ' · ' + s.id} <ReaderSymbol name="jump" />
+              {actions.pageLabel(step.sources[0].page)} <ReaderSymbol name="jump" />
             </b>
-            {!presenting && <span>{s.text}</span>}
           </button>
-        ))}
+        ) : (
+          step.sources.map(s => (
+            <button type="button" className="guide-source" key={s.id} onClick={() => actions.locate(s)}>
+              <b>
+                {actions.pageLabel(s.page)}
+                {step.sources.length > 1 && ' · ' + s.id} <ReaderSymbol name="jump" />
+              </b>
+              {!presenting && <span>{s.text}</span>}
+            </button>
+          ))
+        )}
       </div>
       <div className="guide-row">
         <div className="guide-view">

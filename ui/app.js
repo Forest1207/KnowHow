@@ -1340,7 +1340,6 @@ function disposeAttachmentInfo(){
 }
 function closeAttachmentPreview(){disposeAttachmentInfo();previewGeneration++;previewModule?.closePreview()}
 function requestReaderAssist(...args){return readerModelController.requestReaderAssist(...args)}
-function openPapergraphModel(...args){return readerModelController.openPapergraphModel(...args)}
 function restoreReaderDocument(){
  try{
   const id=sessionStorage.getItem('knowhow-reader:'+session.user.id);
@@ -1358,7 +1357,7 @@ async function openReaderNote(id){
  // A view change already hides the reader. Also minimize if it was opened from Notes.
  if(opened&&generation===previewGeneration&&!session.expired&&sessionRequestCurrent(epoch,owner))previewModule?.showLibrary();
 }
-async function previewAttachment(a,anchor){const generation=++previewGeneration;try{if(session.expired||!session.user)throw Error('请重新登录后预览');previewModule=await import('/attachment-preview.mjs');if(generation!==previewGeneration)return;const owner=session.user.id,epoch=session.epoch;await previewModule.openPreview(a,{userId:owner,anchor,findAttachment:findReaderAttachment,openAttachment:previewAttachment,noteAction:readerNoteAction,saveExcerpt:excerpt=>{if(sessionRequestCurrent(epoch,owner))projectExcerptEditor(a,excerpt)},onExpired:expireSession,assist:(input,signal)=>requestReaderAssist(owner,epoch,input,signal),papergraph:signal=>openPapergraphModel(owner,epoch,a.id,signal)})}catch(e){if(generation===previewGeneration)notify(e.message||'预览无法载入，请下载查看',true)}}
+async function previewAttachment(a,anchor){const generation=++previewGeneration;try{if(session.expired||!session.user)throw Error('请重新登录后预览');previewModule=await import('/attachment-preview.mjs');if(generation!==previewGeneration)return;const owner=session.user.id,epoch=session.epoch;await previewModule.openPreview(a,{userId:owner,anchor,findAttachment:findReaderAttachment,openAttachment:previewAttachment,noteAction:readerNoteAction,saveExcerpt:excerpt=>{if(sessionRequestCurrent(epoch,owner))projectExcerptEditor(a,excerpt)},onExpired:expireSession,assist:(input,signal)=>requestReaderAssist(owner,epoch,input,signal)})}catch(e){if(generation===previewGeneration)notify(e.message||'预览无法载入，请下载查看',true)}}
 
 function closeIdentifyDialog(...args){return attachmentController.closeIdentifyDialog(...args)}
 function identifyCandidateMeta(...args){return attachmentController.identifyCandidateMeta(...args)}

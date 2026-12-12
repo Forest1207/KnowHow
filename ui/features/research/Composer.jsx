@@ -11,17 +11,17 @@ function Composer({host,ports,current}){
  const binding=host.researchConversation?.projectBinding||host.projectRequest().projectBinding;
  const project=host.workspace.data.topics.find(t=>t.id===binding?.id);
  const active=host.researchProviders?.find(p=>p.active),file=host.researchFile,attachment=host.researchConversation?.attachment;
- const disabled=!host.researchActiveJob&&(host.researchPending||host.researchLoading||!(draft.trim()||file));
+ const disabled=!host.researchActiveJob&&(host.researchPending||host.researchLoading||!draft.trim());
  return <section className="composer research-composer" id="researchForm">
   {!!host.researchFocus.size&&<div className="research-focus-summary"><span className="research-focus-chip"><span>关注 {host.researchFocus.size} 篇文献</span><button type="button" className="icon-button" aria-label="取消关注全部文献" onClick={()=>run(()=>{host.researchFocus.clear();host.researchRefresh()})}>×</button></span></div>}
-  {attachment&&!file&&<p className="research-focus-summary">附件：{attachment.fileName||attachment.name||'文字摘录'}</p>}
+  {attachment&&!file&&<p className="research-focus-summary">附件：{attachment.fileName||attachment.name||'文字摘录'}{attachment.truncated&&' · 部分原文'}</p>}
   {binding&&<p className="research-focus-summary">{[project?.title,project?.project?.questions?.find(q=>q.id===binding.questionId)?.text].filter(Boolean).join(' · ')}</p>}
-  {file&&<div className="research-file"><span className="research-file-icon">{/\.pdf$/i.test(file.name)?'PDF':'TXT'}</span><span className="research-file-name">{file.name}</span><button type="button" className="icon-button" aria-label={'移除文件 '+file.name} disabled={host.researchPending} onClick={()=>run(()=>{if(host.researchFile!==file)return;host.researchFile=null;host.researchRefresh()})}>×</button></div>}
+  {file&&<div className="research-file"><span className="research-file-icon">{/\.pdf$/i.test(file.name)?'PDF':'TXT'}</span><span className="research-file-name">{file.name}</span>{file.truncated&&<span role="status">部分原文</span>}<button type="button" className="icon-button" aria-label={'移除文件 '+file.name} disabled={host.researchPending} onClick={()=>run(()=>{if(host.researchFile!==file)return;host.researchFile=null;host.researchRefresh()})}>×</button></div>}
   {host.researchStage==='reading'&&<div className="research-file research-status" role="status">正在读取文件…</div>}
   <textarea id="researchQuestion" className="research-query" defaultValue={draft} rows={1} maxLength={2000} placeholder={host.researchStage==='responding'?'输入下一条消息':'发送消息'} aria-label="研究问题" disabled={host.researchNavigationBlocked()||host.researchLoading}
    onCompositionStart={()=>{composing.current=true}} onCompositionEnd={()=>{composing.current=false}}
    onInput={e=>run(()=>{host.researchQuestion=e.currentTarget.value;host.researchMode='auto';setDraft(e.currentTarget.value)})}
-   onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&!composing.current){e.preventDefault();run(()=>ports.aiResearchSearch())}}}/>
+   onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&!composing.current){e.preventDefault();if(e.currentTarget.value.trim())run(()=>ports.aiResearchSearch())}}}/>
   <div className="composer-actions research-bar">
    <div className="research-menu-wrap">
     <button type="button" id="researchAdd" className="icon-button research-add" aria-label="添加" aria-expanded={menu==='add'} disabled={host.researchPending} onClick={()=>changeMenu(menu==='add'?'':'add')}>＋</button>

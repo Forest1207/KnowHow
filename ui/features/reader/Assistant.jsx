@@ -1,6 +1,7 @@
 import {NativeNote} from './NativeNote.jsx';
 import {ReaderSymbol} from './Symbol.jsx';
 import {Guide} from './Guide.jsx';
+import {Reply} from './Reply.jsx';
 import {useLayoutEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import {mountReact} from '../../core/react-mount.jsx';
@@ -23,7 +24,7 @@ function Answer({model, actions, current, presenting}) {
     return (
       <>
         <p className="reader-hint" role="status">
-          处理中…
+          {model.progress || '处理中…'}
         </p>
         <Button
           label="取消本次阅读请求"
@@ -87,35 +88,14 @@ function Answer({model, actions, current, presenting}) {
         </Guide>
       </>
     );
-  const parts = [];
-  let last = 0;
-  for (const match of model.out.matchAll(/\[(S[1-9]\d{0,2})\]/g)) {
-    parts.push(model.out.slice(last, match.index));
-    const source = model.segments.find(s => s.id === match[1]);
-    parts.push(
-      source ? (
-        <Button
-          key={match.index}
-          className="reader-citation"
-          label={'定位证据：' + actions.pageLabel(source.page)}
-          onClick={() => {
-            if (current()) actions.locate(source);
-          }}
-        >
-          {'[' + source.id + ']'}
-        </Button>
-      ) : (
-        match[0]
-      )
-    );
-    last = match.index + match[0].length;
-  }
-  parts.push(model.out.slice(last));
   return (
     <>
-      {model.partial && <p className="reader-hint">本页文字较多，回答仅依据前段</p>}
-      <div className="reader-reply">{parts}</div>
-      {!model.cited && <p className="reader-hint">回答未标注可定位的原文片段</p>}
+      {model.partial && (
+        <p className="reader-hint">
+          {model.scope === 'document' ? '部分页面或段落未纳入本轮' : '本页文字较多，回答仅依据前段'}
+        </p>
+      )}
+      <Reply model={model} actions={actions} current={current} />
       <NativeNote node={model.note} current={current} />
     </>
   );
@@ -126,6 +106,7 @@ function Assistant({state, actions, current}) {
     panel = useRef(null),
     composing = useRef(false),
     [width, setWidth] = useState(380);
+  const scope = state.scope === 'document' ? '全文' : '本页';
   const last = state.entries.at(-1),
     nearBottom = useRef(true),
     previous = useRef(null);
@@ -171,7 +152,7 @@ function Assistant({state, actions, current}) {
           {control.selection ? '讲解选文' : '讲解本页'}
         </Button>
         <Button label="关闭阅读助手" onClick={actions.close}>
-          ×
+          <ReaderSymbol name="close" />
         </Button>
       </div>
       <div
@@ -211,7 +192,7 @@ function Assistant({state, actions, current}) {
             <ReaderSymbol name="right" />
           </summary>
           <p className="reader-hint">{state.selectionMessage}</p>
-          <Button label="清除选文，改用本页" onClick={actions.clear}>
+          <Button label={'清除选文，改用' + scope} onClick={actions.clear}>
             清除选文
           </Button>
         </details>
@@ -230,11 +211,13 @@ function Assistant({state, actions, current}) {
         {state.entries.map(entry => (
           <article key={entry.id} className="reader-assist-entry">
             {!entry.model?.steps && <div className="reader-chat-question">{entry.title}</div>}
-            {!entry.model?.steps && entry.model?.kind !== 'translation' && (
-              <span className={entry.page === state.page ? 'sr-only' : 'reader-history-page'}>
-                {actions.pageLabel(entry.page)}
-              </span>
-            )}
+            {!entry.model?.steps &&
+              entry.model?.kind !== 'translation' &&
+              entry.model?.scope !== 'document' && (
+                <span className={entry.page === state.page ? 'sr-only' : 'reader-history-page'}>
+                  {actions.pageLabel(entry.page)}
+                </span>
+              )}
             <div className="reader-assist-result" aria-live="polite">
               <Answer
                 model={entry.model}
@@ -329,8 +312,20 @@ function Assistant({state, actions, current}) {
             }}
           />
           <div className="reader-chat-send-row">
+            {state.multi && !state.follow && !control.selection && (
+              <Button
+                className="reader-chat-scope"
+                label={'提问范围：' + scope}
+                title={scope === '全文' ? '切换到本页' : '切换到全文'}
+                disabled={state.busy}
+                onClick={actions.toggleScope}
+              >
+                {scope}
+              </Button>
+            )}
             <Button
-              label="基于选文或本页提问"
+              label="发送阅读问题"
+              title="发送问题"
               className="reader-primary"
               disabled={!control.ask}
               onClick={actions.ask}

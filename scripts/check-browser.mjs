@@ -51,7 +51,7 @@ const rangeBytes=Buffer.from(rangePdf);let transferred=0;
 const publicRoot=resolve('public'),mime={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.json':'application/json'};
 const server=createServer(async(req,res)=>{
  try{const path=new URL(req.url,'http://local').pathname;
-  if(path==='/api/attachments/range-pdf'){
+  if(path==='/api/attachments/range-pdf'||path==='/api/attachments/conversation-pdf'){
    assert.equal(req.headers['x-pkm-user'],'fixture-user');const m=/^bytes=(\d+)-(\d+)$/.exec(req.headers.range||'');assert.ok(m,'reader must request ranges');
    if(req.headers['if-match'])assert.equal(req.headers['if-match'],'"range-v1"');
    const begin=Number(m[1]),end=Math.min(Number(m[2]),rangeBytes.length-1),chunk=rangeBytes.subarray(begin,end+1);transferred+=chunk.length;
@@ -216,6 +216,63 @@ try{
   assert.ok(transferred<rangeBytes.length/2,'navigation must not force a whole file download');
   console.log(name,'incremental PDF bytes',transferred,'of',rangeBytes.length);
   await page.evaluate(async()=>{(await import('/attachment-preview.mjs')).closePreview()});
+  // Open the same two-page PDF under a fresh ID so page two has never been visited.
+  await page.evaluate(async()=>{
+   window.paperRequests=[];
+   const preview=await import('/attachment-preview.mjs');
+   await preview.openPreview({id:'conversation-pdf',name:'paper.pdf',mime:'application/pdf'},{
+    userId:'fixture-user',
+    assist:async payload=>{
+     window.paperRequests.push(payload);
+     const source=payload.segments.find(segment=>segment.page===2);
+     return {result:source?'全文回答 ['+source.id+']':'本页回答 [S1]'};
+    }
+   });
+  });
+  const paperReader=page.getByRole('dialog',{name:'文件阅读器'});
+  await paperReader.locator('.reader-text-layer').getByText('Evidence from two observatories',{exact:true}).waitFor();
+  for (const label of ['导航','阅读助手']) {
+   const control=paperReader.locator('button[title="'+label+'"]');
+   assert.equal(await control.locator('svg[aria-hidden=true]').count(),1);
+   assert.equal(await control.innerText(),'');
+  }
+  assert.equal(await paperReader.getByText('证据图',{exact:true}).count(),0);
+  await paperReader.getByRole('button',{name:'选文翻译和问答',exact:true}).click();
+  const paperQuestion=paperReader.getByRole('textbox',{name:'阅读问题'});
+  const paperSend=paperReader.getByRole('button',{name:'发送阅读问题',exact:true});
+  const fullScope=paperReader.getByRole('button',{name:'提问范围：全文',exact:true});
+  await fullScope.waitFor();
+  await paperQuestion.fill('第二页写了什么？');
+  await paperSend.click();
+  await paperReader.locator('.reader-citation').first().waitFor();
+  assert.equal(await paperQuestion.inputValue(),'');
+  const pageControls=await paperReader.locator('.reader-paging').evaluate(node=>Array.from(node.children,c=>c.getBoundingClientRect().y+c.clientHeight/2));
+  assert.ok(Math.max(...pageControls)-Math.min(...pageControls)<4);
+  await paperReader.screenshot({path:resolve(output,name+'-paper-chat.png')});
+  const fullRequest=await page.evaluate(()=>window.paperRequests[0]);
+  assert.equal(fullRequest.operation,'ask');
+  assert.equal(fullRequest.question,'第二页写了什么？');
+  assert.equal(fullRequest.scope,'document');
+  assert.deepEqual(fullRequest.history,[]);
+  assert.ok(fullRequest.segments.some(segment=>segment.page===1&&segment.text.includes('observatories')));
+  const pageTwo=fullRequest.segments.find(segment=>segment.page===2);
+  assert.equal(pageTwo?.text,'Second page loaded on demand');
+  assert.equal(await paperReader.getByRole('spinbutton',{name:'页码'}).inputValue(),'1');
+  await fullScope.click();
+  await paperReader.getByRole('button',{name:'提问范围：本页',exact:true}).waitFor();
+  await paperQuestion.fill('这页提到哪些观测站？');
+  await paperSend.click();
+  await paperReader.getByText('本页回答',{exact:false}).waitFor();
+  const pageRequest=await page.evaluate(()=>window.paperRequests[1]);
+  assert.equal(pageRequest.question,'这页提到哪些观测站？');
+  assert.equal(pageRequest.scope,'page');
+  assert.deepEqual(pageRequest.history,[]);
+  assert.ok(pageRequest.segments.length&&pageRequest.segments.every(segment=>segment.page===1));
+  await paperReader.locator('.reader-assist-entry').first().locator('.reader-citation').click();
+  await paperReader.locator('.reader-text-layer').getByText('Second page loaded on demand',{exact:true}).waitFor();
+  await paperReader.locator('.reader-mark').first().waitFor();
+  assert.equal(await paperReader.getByRole('spinbutton',{name:'页码'}).inputValue(),'2');
+  await page.evaluate(async()=>{(await import('/attachment-preview.mjs')).closePreview()});
   await page.evaluate(async()=>{const reader=await import('/attachment-preview.mjs');await reader.openPreview({id:'fixture-pdf',name:'GW150914.pdf',mime:'application/pdf'},{userId:'fixture-user'})});
   const reader=page.getByRole('dialog',{name:'文件阅读器'});await reader.waitFor();
   await reader.locator('.reader-text-layer').getByText('Evidence from two observatories',{exact:true}).waitFor();
@@ -234,22 +291,29 @@ try{
   await reader.getByRole('button',{name:'跳转 Evidence',exact:true}).click();
   await reader.getByRole('button',{name:'选文翻译和问答',exact:true}).click();
   await reader.getByRole('textbox',{name:'阅读问题'}).fill('What evidence is on this page?');
-  assert.equal(await reader.getByRole('button',{name:'基于选文或本页提问',exact:true}).isDisabled(),true);
+  assert.equal(await reader.getByRole('button',{name:'发送阅读问题',exact:true}).isDisabled(),true);
   await reader.getByRole('button',{name:'关闭阅读助手',exact:true}).click();
   await page.keyboard.press('Escape');await reader.waitFor({state:'hidden'});
   await page.evaluate(async()=>{window.readerFixtureRequests=[];const preview=await import('/attachment-preview.mjs');preview.closePreview();await preview.openPreview({id:'fixture-pdf',name:'GW150914.pdf',mime:'application/pdf'},{userId:'fixture-user',noteAction:body=>{
    const save=document.createElement('button');save.textContent='保存为笔记';save.className='text-btn';
    save.onclick=()=>{window.savedGuide=body;save.disabled=true;save.textContent='已保存为笔记'};
    return save;
-  },assist:async payload=>{window.readerFixtureRequests.push(payload);if(payload.question?.startsWith('请用中文带我'))return {result:'研究问题｜如何区分引力波和本地干扰？[S1]\n原文依据｜同一信号先到达利文斯顿，约 7 毫秒后才到达汉福德。[S2]'};return {result:'Fixture answer '+window.readerFixtureRequests.length+' [S1]'}}})});
+  },assist:async payload=>{window.readerFixtureRequests.push(payload);if(payload.question==='讲解本页')return {result:'研究问题｜如何区分引力波和本地干扰？[S1]\n原文依据｜同一信号先到达利文斯顿，约 7 毫秒后才到达汉福德。[S2]'};return {result:'Fixture answer '+window.readerFixtureRequests.length+' [S1]'}}})});
   await reader.waitFor();await reader.locator('.reader-text-layer').getByText('Evidence from two observatories',{exact:true}).waitFor();
   await reader.getByRole('button',{name:'选文翻译和问答',exact:true}).click();
   for(const question of ['First question','Second question']){
    await reader.getByRole('textbox',{name:'阅读问题'}).fill(question);
-   await reader.getByRole('button',{name:'基于选文或本页提问',exact:true}).click();
+   await reader.getByRole('button',{name:'发送阅读问题',exact:true}).click();
    await reader.getByText('Fixture answer '+(question==='First question'?1:2),{exact:false}).waitFor();
   }
   assert.equal(await reader.locator('.reader-assist-entry').count(),2);
+  const [firstQuestion,secondQuestion]=await page.evaluate(()=>window.readerFixtureRequests);
+  assert.equal(firstQuestion.question,'First question');
+  assert.deepEqual(firstQuestion.history,[]);
+  assert.equal(secondQuestion.question,'Second question');
+  assert.equal(secondQuestion.history.length,1);
+  assert.equal(secondQuestion.history[0].question,firstQuestion.question);
+  assert.match(secondQuestion.history[0].answer,/Fixture answer 1/);
   await reader.locator('.reader-citation').first().click();
   if(viewport.width>640){const separator=reader.getByRole('separator',{name:'调整阅读助手宽度'});await separator.focus();await page.keyboard.press('ArrowLeft');assert.equal(await separator.getAttribute('aria-valuenow'),'400')}
   await reader.getByRole('button',{name:'生成分步讲解'}).click();
@@ -341,10 +405,13 @@ try{
   assert.equal(await reader.getByRole('textbox',{name:'阅读问题'}).inputValue(),'');
   await reader.screenshot({path:resolve(output,name+'-guide.png')});
   await reader.getByRole('textbox',{name:'阅读问题'}).fill('请给出原文');
-  await reader.getByRole('button',{name:'基于选文或本页提问'}).click();
+  await reader.getByRole('button',{name:'发送阅读问题'}).click();
   await reader.getByText('Fixture answer 4',{exact:false}).waitFor();
-  assert.match(await page.evaluate(()=>window.readerFixtureRequests.at(-1).question),/原文依据/);
-  assert.deepEqual(await page.evaluate(()=>window.readerFixtureRequests.at(-1).segments.map(s=>s.id)),['S2']);
+  const followUp=await page.evaluate(()=>window.readerFixtureRequests.at(-1));
+  assert.equal(followUp.question,'请给出原文');
+  assert.equal(followUp.scope,'step');
+  assert.match(followUp.history.at(-1).answer,/同一信号先到达利文斯顿/);
+  assert.deepEqual(followUp.segments.map(s=>s.id),['S2']);
   const assistantLayout=await reader.locator('.reader-assist').evaluate(el=>{const conversation=el.querySelector('.reader-assist-conversation').getBoundingClientRect(),footer=el.querySelector('.reader-assist-footer').getBoundingClientRect();return {conversationBottom:conversation.bottom,footerTop:footer.top,scroll:el.scrollWidth,width:el.clientWidth}});
   assert.ok(assistantLayout.conversationBottom<=assistantLayout.footerTop+1,name+' assistant footer overlaps answers');
   assert.ok(assistantLayout.scroll<=assistantLayout.width+2,name+' assistant horizontal overflow');

@@ -20,7 +20,7 @@
 - [research-project-workflow.md](research-project-workflow.md) — 研究项目工作流、证据链与导出契约
 - [excalidraw-whiteboard.md](excalidraw-whiteboard.md) — Excalidraw 研究白板集成
 - [sites-collaboration.md](sites-collaboration.md) — 白板实时协同服务协议
-- [papergraph.md](papergraph.md) — 论文知识图谱与阅读器集成
+- [papergraph.md](papergraph.md) — 证据图历史实现（已撤下阅读器入口）
 - [web-retrieval.md](web-retrieval.md) — 内置受控浏览器与网页抓取约定
 - [original-download.md](original-download.md) — 开放获取原文下载与解析策略
 - [canvas-shapes-stage1.md](canvas-shapes-stage1.md) — 画布图形契约

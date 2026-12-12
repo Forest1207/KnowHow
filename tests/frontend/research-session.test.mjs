@@ -16,3 +16,40 @@ await test('stale stream errors cannot expire or stop a new job',async()=>{const
 await test('cancel response cannot change a replacement job to stopping',async()=>{const f=fixture();try{const wait=deferred();f.host.api=()=>wait.promise;f.host.researchActiveJob={id:'old'};const cancelling=f.controller.stopResearchJob();f.host.researchActiveJob={id:'new',phase:'running'};wait.resolve({});await cancelling;assert.equal(f.host.researchActiveJob.phase,'running')}finally{f.close()}});
 await test('stream reconnect resumes after last event ID and restores the completed conversation',async()=>{const f=fixture(),savedFetch=globalThis.fetch;try{const paths=[],snapshots=[];f.ports.updateResearchJobView=()=>snapshots.push(f.host.researchActiveJob?.text);globalThis.fetch=async(path,options)=>{paths.push(path);assert.equal(options.headers['X-PKM-User'],'user');return new Response(paths.length===1?'id: 5\r\nevent: snapshot\r\ndata: {"text":"部分回答"}\r\n\r\n':'id: 6\nevent: terminal\ndata: {"status":"complete"}\n\n')};f.host.api=async path=>path.startsWith('/api/research/jobs?')?{job:null}:completed('chat','request');await f.controller.watchResearchJob({id:'job',conversationId:'chat',requestId:'request'});assert.equal(paths.length,2);assert.ok(paths[1].endsWith('after=5'));assert.ok(snapshots.includes('部分回答'));assert.equal(f.host.researchConversation.id,'chat');assert.equal(f.host.researchPending,false);assert.equal(f.host.researchActiveJob,null)}finally{globalThis.fetch=savedFetch;f.close()}});
 await test('explicit job retry reuses request ID after an uncertain submit response',async()=>{const f=fixture();try{f.host.researchJobsCapability={owner:'user',epoch:1,enabled:true};const ids=[];f.host.api=async(path,options)=>{assert.equal(path,'/api/research/jobs');ids.push(JSON.parse(options.body).requestId);throw Object.assign(Error('response lost'),{status:503})};await f.controller.aiResearchSearch();await f.controller.aiResearchSearch();assert.equal(ids.length,2);assert.equal(ids[0],ids[1]);assert.equal(f.host.researchQuestion,'question')}finally{f.close()}});
+
+await test('paper uploads wait for the user question and retries preserve the document and original question',async()=>{
+ for(const jobs of [true,false]){
+  const f=fixture();
+  try{
+   const text='研究正文'.repeat(17995)+'最终结果为 0.89';
+   const document={name:'paper.pdf',text,truncated:true,...(jobs?{id:'paper-id'}:{})};
+   const sent=[];
+   f.host.researchJobsCapability={owner:'user',epoch:1,enabled:jobs};
+   f.host.researchQuestion='   ';
+   f.host.api=async(path,options)=>{
+    if(path===(jobs?'/api/research/files':'/api/research/file-text'))return document;
+    sent.push({path,payload:JSON.parse(options.body)});
+    throw Object.assign(Error('temporarily unavailable'),{status:jobs?503:400});
+   };
+   await f.controller.attachResearchFile({name:document.name,size:350000});
+   assert.equal(f.host.researchFile.truncated,true);
+   await f.controller.aiResearchSearch();
+   assert.equal(sent.length,0);
+   const file=f.host.researchFile,question='最后一页报告的指标是什么？';
+   f.host.researchQuestion=question;
+   await f.controller.aiResearchSearch();
+   assert.equal(f.host.researchFile,file);
+   assert.equal(f.host.researchQuestion,question);
+   await f.controller.aiResearchSearch();
+   assert.equal(sent.length,2);
+   for(const {path,payload} of sent){
+    assert.equal(path,jobs?'/api/research/jobs':'/api/research/chat');
+    assert.equal(payload.question,question);
+    assert.equal(payload.fileName,document.name);
+    assert.equal(payload.attachmentId,document.id);
+    assert.equal(payload.context,jobs?undefined:text);
+   }
+   if(jobs)assert.equal(sent[0].payload.requestId,sent[1].payload.requestId);
+  }finally{f.close()}
+ }
+});

@@ -1,11 +1,8 @@
-# PaperGraph in the attachment Reader
+# PaperGraph archive
 
-Open a PDF and use **证据图 → 生成证据图**. Only generation uses the active
-member-owned model; no extra confirmation dialog. Reopening a completed graph
-does not call the model. Results are cached for this attachment in this
-browser, keyed by member ID and PDF fingerprint. Export portable HTML or a
-ZIP data package to move it to another computer. The ZIP includes the
-extracted text of the paper. Nothing from the upstream demo paper ships.
+The current reader no longer offers graph generation. A truncated model response
+could invalidate the entire graph. Existing local caches are left untouched.
+The notes below document the previous implementation.
 
 The generation pass reads the text layer and preserves physical page and
 text-item locations. It makes independent coverage/inventory calls before

@@ -42,6 +42,11 @@ function activeDocument(id){
  if(!owner)return;
  try{const key='knowhow-reader:'+owner;if(id)sessionStorage.setItem(key,id);else sessionStorage.removeItem(key)}catch{}
 }
+function closeTabButton(label,close){
+ const control=button('',label,close);
+ control.append(readerIcon('close'));
+ return control;
+}
 function rememberTabs(){
  if(!owner)return;
  try{sessionStorage.setItem('knowhow-reader-tabs:'+owner,JSON.stringify([...dormantTabs.keys(),...sessions.keys()].slice(-5)))}catch{}
@@ -56,8 +61,8 @@ function restoreTabs(options,activeId){
    if(id===activeId||dormantTabs.has(id))continue;
    const file=options.findAttachment(id);if(!file)continue;
    const wrap=node('div',undefined,'reader-document-tab');
-   const tab=button(file.name||file.filename,'继续阅读',()=>options.openAttachment(file));tab.setAttribute('role','tab');tab.setAttribute('aria-selected','false');
-   wrap.append(tab,button('×','关闭文件',()=>{wrap.remove();dormantTabs.delete(id);rememberTabs()}));
+   const tab=button(file.name||file.filename,'继续阅读',()=>options.openAttachment(file));tab.setAttribute('role','tab');tab.prepend(readerIcon('file'));tab.setAttribute('aria-selected','false');
+   wrap.append(tab,closeTabButton('关闭文件',()=>{wrap.remove();dormantTabs.delete(id);rememberTabs()}));
    tabbar.append(wrap);dormantTabs.set(id,wrap);
   }
  }catch{}
@@ -87,7 +92,7 @@ function ensureShell(userId){
  windowTitle=node('span','文件阅读器','reader-window-title');windowTitle.id='readerWindowTitle';
  titlebar.append(lights,windowTitle,node('span',undefined,'reader-titlebar-spacer'));
  tabbar=node('div',undefined,'reader-tabs');tabbar.setAttribute('role','tablist');
- libraryTab=button('▥ 我的文库','返回我的文库',showLibrary);libraryTab.className='reader-library-tab';libraryTab.setAttribute('role','tab');
+ libraryTab=button('我的文库','返回我的文库',showLibrary);libraryTab.prepend(readerIcon('library'));libraryTab.className='reader-library-tab';libraryTab.setAttribute('role','tab');
  tabbar.append(libraryTab);window.append(titlebar,tabbar);shell.append(window);
  const main=document.querySelector?.('main')||document.body;if(main.prepend)main.prepend(shell);else main.append(shell);
 }
@@ -143,7 +148,7 @@ export async function openPreview(attachment,options={}){
  if(sessions.has(id)){const prior=sessions.get(id);if(!prior.failed?.()){activate(prior);if(options.anchor)prior.jump(options.anchor);return}prior.close()}
  if(sessions.size>=5)sessions.values().next().value.close();
  ensureShell(options.userId);
- const panel=node('div',undefined,'reader-panel'),tabWrap=node('div',undefined,'reader-document-tab'),tab=button('▱ '+(attachment.name||attachment.filename||'附件'),'切换文件',()=>activate(session));tab.setAttribute('role','tab');
+ const panel=node('div',undefined,'reader-panel'),tabWrap=node('div',undefined,'reader-document-tab'),tab=button((attachment.name||attachment.filename||'附件'),'切换文件',()=>activate(session));tab.setAttribute('role','tab');tab.prepend(readerIcon('file'));
  const status=node('p','正在载入…','reader-status');status.setAttribute('role','status');
  const toolbar=node('div',undefined,'reader-toolbar');toolbar.setAttribute('aria-label','文件阅读工具');
  const work=node('div',undefined,'reader-work');const stage=node('div',undefined,'reader-stage');stage.tabIndex=0;
@@ -164,7 +169,7 @@ export async function openPreview(attachment,options={}){
  const close=()=>{if(closed)return;closed=true;reader.dispose();clearTimeout(timer);resizeObserver?.disconnect();renderTask?.cancel();resource.close();canvas.width=canvas.height=0;panel.remove();tabWrap.remove();sessions.delete(id);rememberTabs();if(current===session)showLibrary();if(!sessions.size&&!dormantTabs.size){shell?.remove();shell=tabbar=libraryTab=null;readerMode(false)}};
  const reader=readerTools({work,stage,textLayer,marks,resource,attachment,options,go,currentPage:()=>pageNo});
  const session={id,goPage:go,pageInfo:()=>({page:pageNo,pages:resource.pdf?.numPages||1}),zoomBy:delta=>{if(closed||failed||!resource.info)return;zoom=Math.max(.5,Math.min(3,zoom+delta));void paint()},focusSearch:reader.focusSearch,closePanels:reader.closePanels,jump(value){requestedAnchor=value;if(resource.pdf){reader.locate(value);requestedAnchor=null}},name:attachment.name||attachment.filename||'附件',panel,tab,close,failed:()=>failed,suspend:reader.suspend,paint:()=>{if(resource.pdf||resource.bitmap||resource.info?.type==='text')void paint()}};sessions.set(id,session);rememberTabs();
- tabWrap.append(tab,button('×','关闭 '+(attachment.name||attachment.filename||'附件'),close));activate(session);
+ tabWrap.append(tab,closeTabButton('关闭 '+(attachment.name||attachment.filename||'附件'),close));activate(session);
  const fail=message=>{if(closed||failed)return;failed=true;clearTimeout(timer);renderTask?.cancel();resource.close();canvas.width=canvas.height=0;status.hidden=false;status.textContent=message;status.setAttribute('role','alert');controls.forEach(b=>b.disabled=true);reader.dispose()};
  const armTimeout=()=>{clearTimeout(timer);timer=setTimeout(()=>fail('预览超时，请关闭后重试或下载'),30000)};armTimeout();
  const tool=(name,label,action)=>{
@@ -179,8 +184,16 @@ export async function openPreview(attachment,options={}){
  const zoomLabel=node('span','100%','reader-zoom-label');
  const minus=tool('minus','缩小',()=>{zoom=Math.max(.5,zoom-.25);void paint()}),plus=tool('plus','放大',()=>{zoom=Math.min(3,zoom+.25);void paint()});
  const fitWidth=tool('width','适合宽度',()=>{fitMode='width';zoom=1;void paint()}),fitPage=tool('page','适合整页',()=>{fitMode='page';zoom=1;void paint()});
- const download=node('a','下载原文件','reader-download');download.prepend(readerIcon('download'));download.href='/api/attachments/'+encodeURIComponent(attachment.id);download.download=attachment.name||attachment.filename||'';
- const controls=[previous,next,pageInput,minus,plus,fitWidth,fitPage];controls.forEach(b=>b.disabled=true);toolbar.append(minus,plus,fitWidth,fitPage,zoomLabel,node('span','','reader-separator'),previous,next,pageInput,pages,reader.indexButton,reader.aiButton,reader.graphButton,download);
+ const download=node('a',undefined,'reader-download');
+ download.title='下载原文件';download.setAttribute('aria-label',download.title);
+ download.append(readerIcon('download'),node('span',download.title));
+ download.href='/api/attachments/'+encodeURIComponent(attachment.id);download.download=attachment.name||attachment.filename||'';
+ const controls=[previous,next,pageInput,minus,plus,fitWidth,fitPage];controls.forEach(b=>b.disabled=true);
+ const sizing=node('div',undefined,'reader-sizing'),paging=node('div',undefined,'reader-paging'),tools=node('div',undefined,'reader-panels');
+ sizing.append(minus,plus,fitWidth,fitPage,zoomLabel);
+ paging.append(previous,next,pageInput,pages);
+ tools.append(reader.indexButton,reader.aiButton,download);
+ toolbar.append(sizing,paging,tools);
  function go(value){if(!resource.pdf||!Number.isInteger(value)||value<1||value>resource.pdf.numPages){pageInput.value=String(pageNo);return}if(value!==pageNo){pageNo=value;reader.navigate();stage.scrollTop=0}void paint()}
  async function paint(){
   if(closed||failed)return;if(rendering){pending=true;return}rendering=true;armTimeout();controls.forEach(b=>b.disabled=true);
@@ -190,7 +203,7 @@ export async function openPreview(attachment,options={}){
     canvas.width=Math.ceil(viewport.width*dpr);canvas.height=Math.ceil(viewport.height*dpr);canvas.style.width=viewport.width+'px';canvas.style.height=viewport.height+'px';
     reader.clearLayer();renderTask=page.render({canvasContext:canvas.getContext('2d'),viewport,transform:dpr===1?null:[dpr,0,0,dpr,0,0],annotationMode:0});await renderTask.promise;if(closed||failed)return;
     if(paintedPage===pageNo)void reader.paintText(page,viewport,paintedPage);else page.cleanup();
-    pages.textContent=reader.pageLabel(paintedPage)+' / '+pdf.numPages;pageInput.max=String(pdf.numPages);pageInput.value=String(pageNo);zoomLabel.textContent=Math.round(scale*100)+'%';
+    pages.textContent=reader.pageCount(paintedPage);pageInput.max=String(pdf.numPages);pageInput.value=String(pageNo);zoomLabel.textContent=Math.round(scale*100)+'%';
    }else if(bitmap){canvas.width=bitmap.width;canvas.height=bitmap.height;canvas.getContext('2d').drawImage(bitmap,0,0);const widthFit=Math.min(1,Math.max(240,stage.clientWidth-48)/bitmap.width),heightFit=Math.max(180,(stage.clientHeight||800)-48)/bitmap.height;const fit=fitMode==='page'?Math.min(widthFit,heightFit):widthFit;canvas.style.width=Math.round(bitmap.width*fit*zoom)+'px';pages.textContent='/ 1';zoomLabel.textContent=Math.round(fit*zoom*100)+'%'}
    if(resource.info?.type==='text'){
     let pre=surface.querySelector('pre');
