@@ -25,7 +25,7 @@ export function guideSteps(out, segments) {
     : null;
 }
 
-export function Guide({ model, actions, current }) {
+export function Guide({ model, actions, current, children }) {
   const [index, select] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState('');
@@ -79,16 +79,17 @@ export function Guide({ model, actions, current }) {
 
   return (
     <section ref={root} className="reader-guide" aria-label="分步讲解">
-      <div className="guide-track">
+      <div className="guide-track" role="group" aria-label="讲解步骤">
         {steps.map((s, i) => (
           <button
             key={i}
+            title={s.title}
             type="button"
             aria-label={'第 ' + (i + 1) + ' 步 ' + s.title}
             aria-current={i === index ? 'step' : undefined}
             onClick={() => move(i)}
           >
-            {i + 1}
+            {steps.length <= 4 ? s.title : i + 1}
           </button>
         ))}
       </div>
@@ -111,6 +112,9 @@ export function Guide({ model, actions, current }) {
       </div>
       <div className="guide-row">
         <button type="button" disabled={!index} onClick={() => move(index - 1)}>
+          <svg aria-hidden="true" viewBox="0 0 16 16">
+            <path d="M10 3 5 8l5 5" />
+          </svg>
           上一步
         </button>
         {synth && window.SpeechSynthesisUtterance && (
@@ -127,6 +131,13 @@ export function Guide({ model, actions, current }) {
               setPlaying(!playing);
             }}
           >
+            <svg aria-hidden="true" viewBox="0 0 16 16">
+              <path
+                d={playing ? 'M4 4h8v8H4z' : 'M4 2.5 13 8l-9 5.5z'}
+                fill="currentColor"
+                stroke="none"
+              />
+            </svg>
             {playing ? '停止朗读' : '朗读'}
           </button>
         )}
@@ -136,19 +147,25 @@ export function Guide({ model, actions, current }) {
           onClick={() => move(index + 1)}
         >
           下一步
+          <svg aria-hidden="true" viewBox="0 0 16 16">
+            <path d="m6 3 5 5-5 5" />
+          </svg>
         </button>
       </div>
       {error && <p role="status">{error}</p>}
-      <button
-        type="button"
-        className="reader-primary"
-        onClick={() => {
-          setPlaying(false);
-          actions.follow(step);
-        }}
-      >
-        追问这一步
-      </button>
+      <div className="guide-actions">
+        {children}
+        <button
+          type="button"
+          className="reader-primary"
+          onClick={() => {
+            setPlaying(false);
+            actions.follow(step);
+          }}
+        >
+          追问这一步
+        </button>
+      </div>
     </section>
   );
 }

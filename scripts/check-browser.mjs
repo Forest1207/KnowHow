@@ -220,7 +220,11 @@ try{
   assert.equal(await reader.getByRole('button',{name:'基于选文或本页提问',exact:true}).isDisabled(),true);
   await reader.getByRole('button',{name:'关闭阅读助手',exact:true}).click();
   await page.keyboard.press('Escape');await reader.waitFor({state:'hidden'});
-  await page.evaluate(async()=>{window.readerFixtureRequests=[];const module=await import('/attachment-preview.mjs');module.closePreview();await module.openPreview({id:'fixture-pdf',name:'fixture.pdf',mime:'application/pdf'},{userId:'fixture-user',assist:async payload=>{window.readerFixtureRequests.push(payload);if(payload.question?.startsWith('请用中文带我'))return {result:'研究问题｜研究中使用了哪些证据？[S1]\n原文依据｜本页给出一个用于验证阅读器的证据片段。[S1]'};return {result:'Fixture answer '+window.readerFixtureRequests.length+' [S1]'}}})});
+  await page.evaluate(async()=>{window.readerFixtureRequests=[];const module=await import('/attachment-preview.mjs');module.closePreview();await module.openPreview({id:'fixture-pdf',name:'fixture.pdf',mime:'application/pdf'},{userId:'fixture-user',noteAction:body=>{
+   const save=document.createElement('button');save.textContent='保存为笔记';save.className='text-btn';
+   save.onclick=()=>{window.savedGuide=body;save.disabled=true;save.textContent='已保存为笔记'};
+   return save;
+  },assist:async payload=>{window.readerFixtureRequests.push(payload);if(payload.question?.startsWith('请用中文带我'))return {result:'研究问题｜研究中使用了哪些证据？[S1]\n原文依据｜本页给出一个用于验证阅读器的证据片段。[S1]'};return {result:'Fixture answer '+window.readerFixtureRequests.length+' [S1]'}}})});
   await reader.waitFor();await reader.locator('.reader-text-layer').getByText('Research evidence browser fixture',{exact:true}).waitFor();
   await reader.getByRole('button',{name:'选文翻译和问答',exact:true}).click();
   for(const question of ['First question','Second question']){
@@ -236,6 +240,17 @@ try{
   await guide.getByRole('button',{name:'第 2 步 原文依据'}).click();
   await guide.locator('.guide-source').click();
   await reader.locator('.reader-mark').first().waitFor();
+  const theme=await page.evaluate(()=>document.documentElement.dataset.theme);
+  for(const appearance of ['light','dark']){
+   await page.evaluate(value=>document.documentElement.dataset.theme=value,appearance);
+   assert.equal(await guide.locator('[aria-current="step"]').textContent(),'原文依据');
+   assert.ok(await guide.evaluate(el=>el.scrollWidth<=el.clientWidth+1),name+' '+appearance+' guided reading overflow');
+   await page.mouse.move(0,0);
+   await reader.screenshot({path:resolve(output,name+'-guide-'+appearance+'.png')});
+  }
+  await page.evaluate(value=>{if(value)document.documentElement.dataset.theme=value;else delete document.documentElement.dataset.theme},theme);
+  await guide.getByRole('button',{name:'保存为笔记',exact:true}).click();
+  assert.match(await page.evaluate(()=>window.savedGuide),/knowhow-source:/);
   await guide.getByText('追问这一步').click();
   await reader.getByRole('button',{name:'取消本步追问'}).waitFor();
   assert.equal(await reader.getByRole('textbox',{name:'阅读问题'}).inputValue(),'');

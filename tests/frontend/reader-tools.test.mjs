@@ -35,7 +35,7 @@ await test('guided narration advances through sources and stops on panel close',
   f.tools.aiButton.disabled=false;f.tools.aiButton.click();
   f.options.assist=async()=>({result:'问题｜原文问题 [S1]\n证据｜原文依据 [S1]'});
   f.button('生成分步讲解').click();await tick();
-  const speak=[...f.work.querySelectorAll('.guide-row button')].find(b=>b.textContent==='朗读');
+  const speak=[...f.work.querySelectorAll('.guide-row button')].find(b=>b.textContent.trim()==='朗读');
   globalThis.IS_REACT_ACT_ENVIRONMENT=true;await act(async()=>speak.click());
   assert.equal(spoken[0].text,'问题。原文问题');
   await act(async()=>spoken[0].onend());assert.equal(spoken[1].text,'证据。原文依据');
