@@ -14,12 +14,13 @@ export function ResearchShortcut({store,sessionStore,mount}){
  const route=useSyncExternalStore(store.subscribe,store.getSnapshot,store.getSnapshot);
  const session=useSyncExternalStore(sessionStore.subscribe,sessionStore.getSnapshot,sessionStore.getSnapshot);
  const scope=route.view+':'+session.epoch+':'+(session.user?.id||'');
- const [opened,setOpened]=useState(null),trigger=useRef(null);
- useLayoutEffect(()=>setOpened(null),[scope]);
  const available=compactViews.has(route.view)&&!session.expired;
- const expanded=available&&opened===scope;
- const close=()=>{setOpened(null);trigger.current?.focus()};
- return available?<><button ref={trigger} className="research-shortcut" type="button" aria-expanded={expanded} aria-controls="inlineResearch" onClick={()=>expanded?close():setOpened(scope)}>{expanded?'收起提问':'问问资料库'}</button>{expanded&&<div id="inlineResearch"><InlineResearch mount={mount} onClose={close}/></div>}</>:null;
+ return available?<ScopedShortcut key={scope} mount={mount}/>:null;
+}
+function ScopedShortcut({mount}){
+ const [expanded,setExpanded]=useState(false),trigger=useRef(null);
+ const close=()=>{setExpanded(false);trigger.current?.focus()};
+ return <><button ref={trigger} className="research-shortcut" type="button" aria-expanded={expanded} aria-controls="inlineResearch" onClick={()=>expanded?close():setExpanded(true)}>{expanded?'收起提问':'问问资料库'}</button>{expanded&&<div id="inlineResearch"><InlineResearch mount={mount} onClose={close}/></div>}</>;
 }
 export function mountResearchShortcut(document,store,sessionStore,mount){
  const host=document.createElement('div');host.className='research-shortcut-host';document.body.append(host);

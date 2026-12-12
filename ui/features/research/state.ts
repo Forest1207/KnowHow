@@ -1,6 +1,6 @@
 import {createStore} from '../../core/store';
 // Server-owned research records retain their existing JSON contract during migration.
-type ResearchRecord=Record<string,any>;
+type ResearchRecord=Record<string,unknown>;
 export type ResearchFile={id?:string;name:string;text:string};
 export type ResearchState={
 researchQuestion:string;

@@ -1,7 +1,7 @@
 import {renderFeatureStatus,disposeFeatureStatus} from '../components/FeatureStatus';
 type View=(host:HTMLElement)=>void;
-type ModuleFactory={createFeature:(context:any)=>Record<string,View>};
-export function createFeatureLoader(loaders:Record<string,()=>Promise<ModuleFactory>>,context:any,scopeKey:()=>string=()=>''){
+type ModuleFactory<Context>={createFeature:(context:Context)=>Record<string,View>};
+export function createFeatureLoader<Context>(loaders:Record<string,()=>Promise<ModuleFactory<Context>>>,context:Context,scopeKey:()=>string=()=>''){
  const installed=new Map<string,Record<string,View>>(),pending=new Map<string,Promise<Record<string,View>>>();
  let generation=0,activeStatus:HTMLElement|null=null;
  function clearStatus(){if(activeStatus){disposeFeatureStatus(activeStatus);activeStatus.remove();activeStatus=null}}

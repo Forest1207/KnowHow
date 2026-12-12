@@ -14,7 +14,7 @@ function SourceLink({url,host,current}){
  useLayoutEffect(()=>{const link=host.webLink('查看来源 ↗',url),guard=e=>{if(!current()){e.preventDefault();e.stopImmediatePropagation()}};link.addEventListener('click',guard,true);ref.current.append(link);return()=>{link.removeEventListener('click',guard,true);link.remove()}},[url,host,current]);
  return <span ref={ref} style={{display:'contents'}}/>;
 }
-function Citation({citation,terms,detail,host,current}){
+function Citation({citation,terms,detail,host,current,mappingRef,returnRef}){
  const authors=String(citation.authors||'').split('; ').filter(Boolean),meta=[authors.length>3?authors.slice(0,3).join(', ')+' 等':authors.join(', '),citation.journal,String(citation.year||'').slice(0,4)].filter(Boolean);
  const level={fulltext_passages:'原文',abstract:'摘要',metadata:'书目信息',web_page:'网页原文摘录',web_headline:'新闻标题',web_metadata:'项目资料',web_snippet:'搜索摘要'}[citation.evidenceLevel];
  const passages=(Array.isArray(citation.passages)?citation.passages:[]).filter(p=>p&&typeof p.excerpt==='string'&&p.excerpt.trim());
@@ -24,7 +24,7 @@ function Citation({citation,terms,detail,host,current}){
   <div className="research-evidence-body">
    {!!meta.length&&<p className="research-evidence-meta">{meta.join(' · ')}</p>}
    {(citation.source||level)&&<div className="research-tags">{citation.source&&<span className="research-tag">{host.researchSourceNames[String(citation.source).toLowerCase()]||citation.source}</span>}{level&&<span className={'research-tag'+(citation.evidenceLevel==='metadata'?'':' is-good')}>{level}</span>}</div>}
-   <p className="research-evidence-mapping-note" aria-live="polite" ref={node=>{detail.researchMappingNote=node}}/>
+   <p className="research-evidence-mapping-note" aria-live="polite" ref={mappingRef}/>
    {passages.map((passage,index)=><details key={index} className="research-evidence-passage" data-context-id={typeof passage.contextId==='string'&&/^pqac-[A-Za-z0-9_-]{1,120}$/.test(passage.contextId)?passage.contextId:undefined}>
     <summary className="research-evidence-passage-head"><span className="research-evidence-passage-kind">{passage.evidenceLevel==='abstract'?'摘要':'原文'}</span><span className="research-evidence-passage-section">{passage.section||''}</span><span className="research-evidence-passage-current">当前引用</span></summary>
     <p className="research-evidence-passage-text"><Highlight text={passage.excerpt} terms={terms}/></p>
@@ -34,11 +34,11 @@ function Citation({citation,terms,detail,host,current}){
    {citation.webExcerpt&&<p className="research-evidence-passage-text"><Highlight text={citation.webExcerpt} terms={terms}/></p>}
    {citation.quote&&<blockquote className="research-evidence-quote"><span className="research-evidence-quote-label">引用原文</span><p><Highlight text={citation.quote} terms={terms}/></p></blockquote>}
    {citation.abstract&&<details className="research-evidence-abstract"><summary>摘要</summary><p><Highlight text={researchSourceText(citation.abstract)} terms={terms}/></p></details>}
-   <div className="research-evidence-links">{citation.doi&&<span className="research-evidence-doi">DOI {citation.doi}</span>}{url&&<SourceLink url={url} host={host} current={current}/>}<button type="button" className="research-evidence-return" hidden ref={node=>{detail.researchReturnButton=node}} onClick={()=>{const origin=detail.researchCitationOrigin;if(!current()||!origin?.isConnected)return;origin.scrollIntoView({behavior:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});origin.focus({preventScroll:true})}}>返回正文引用</button></div>
+   <div className="research-evidence-links">{citation.doi&&<span className="research-evidence-doi">DOI {citation.doi}</span>}{url&&<SourceLink url={url} host={host} current={current}/>}<button type="button" className="research-evidence-return" hidden ref={returnRef} onClick={()=>{const origin=detail.researchCitationOrigin;if(!current()||!origin?.isConnected)return;origin.scrollIntoView({behavior:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});origin.focus({preventScroll:true})}}>返回正文引用</button></div>
   </div>
  </>;
 }
-function Answer({text,evidence,citationMentions,current,open}){
+function renderAnswer({text,evidence,citationMentions,current,open}){
  const mentions=researchCitationMentions(text,citationMentions);let occurrence=0;
  const inline=value=>String(value).split(/(\[\d+\]|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/g).map((part,index)=>{
   const match=part.match(/^\[(\d+)\]$/),mention=match?mentions[occurrence++]:null,source=match&&evidence.get(match[1]);
@@ -66,8 +66,8 @@ export function createCitationComponents(host){
  }
  return {
   current:node=>roots.get(node)?.current()===true,
-  citation(detail,citation,terms){mount(detail,current=><Citation citation={citation} terms={terms} detail={detail} host={host} current={current}/>);detail.researchPassages=new Map();for(const fragment of detail.querySelectorAll('[data-context-id]')){const id=fragment.dataset.contextId;detail.researchPassages.set(id,detail.researchPassages.has(id)?null:fragment)}},
-  answer(body,props){mount(body,current=><Answer {...props} current={current}/>);},
+  citation(detail,citation,terms){mount(detail,current=><Citation mappingRef={node=>{detail.researchMappingNote=node}} returnRef={node=>{detail.researchReturnButton=node}} citation={citation} terms={terms} detail={detail} host={host} current={current}/>);detail.researchPassages=new Map();for(const fragment of detail.querySelectorAll('[data-context-id]')){const id=fragment.dataset.contextId;detail.researchPassages.set(id,detail.researchPassages.has(id)?null:fragment)}},
+  answer(body,props){mount(body,current=>renderAnswer({...props,current}));},
   dispose(){for(const view of [...roots.values()])view.dispose()}
  };
 }

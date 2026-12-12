@@ -8,8 +8,8 @@ export function createStore<T extends object>(initial: T) {
  return {state,getSnapshot:()=>snapshot,subscribe(listener:Listener){listeners.add(listener);return()=>{listeners.delete(listener)}},patch(value:Partial<T>){Object.assign(state,value)}};
 }
 // Workspace JSON remains governed by the server's versioned schema during the DOM migration.
-export const workspaceStore=createStore<{data:any;revision:number|null;busy:boolean}>({data:null,revision:null,busy:false});
-export const sessionStore=createStore<{user:any;expired:boolean;epoch:number}>({user:null,expired:false,epoch:0});
+export const workspaceStore=createStore<{data:Record<string,unknown>|null;revision:number|null;busy:boolean}>({data:null,revision:null,busy:false});
+export const sessionStore=createStore<{user:{id:string;displayName?:string;email?:string;role?:string}|null;expired:boolean;epoch:number}>({user:null,expired:false,epoch:0});
 export const routeStore=createStore({view:'library',collection:'all',selected:null as string|null,query:'',tag:'',detailTab:'reading'});
 export const workspace=workspaceStore.state,session=sessionStore.state,route=routeStore.state;
 

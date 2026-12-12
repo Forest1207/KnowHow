@@ -3,12 +3,12 @@ import {flushSync} from 'react-dom';
 import {mountReact} from '../../core/react-mount.jsx';
 import {createConversationManagement} from './conversation-management.js';
 
-function Toolbar({host,management,current}){
+function Toolbar({host,management,current,togglePapers}){
  const [busy,setBusy]=useState(false),conversation=host.researchConversation;
  const manage=async kind=>{if(!current()||busy)return;setBusy(true);try{await management[kind](current)}finally{if(current())setBusy(false)}};
  return <><button type="button" className="icon-button research-sidebar-toggle" aria-label="展开对话记录" onClick={()=>{if(current())host.$('#menuToggle')?.click()}}>☰</button><div><h2>{conversation?.title||'新对话'}</h2></div>
   {conversation&&<details className="research-conversation-menu" data-research-key={'conversation-menu:'+conversation.id}><summary aria-label="对话操作" title="对话操作">···</summary><button type="button" className="text-btn" disabled={busy||host.researchPending||host.researchLoading} onClick={()=>void manage('rename')}>重命名</button>{[['markdown','导出 Markdown'],['json','导出完整会话 JSON']].map(([format,label])=><a key={format} className="text-btn" href={'/api/research/conversations/'+encodeURIComponent(conversation.id)+'/export?format='+format} download={'conversation.'+(format==='json'?'json':'md')} onClick={e=>{if(!current())e.preventDefault()}}>{label}</a>)}<button type="button" className="text-btn" disabled={busy||host.researchPending||host.researchLoading} onClick={()=>void manage('remove')}>删除对话</button></details>}
-  {host.researchSession&&<button type="button" className="research-papers-toggle" aria-expanded={!!host.researchPapersOpen} onClick={()=>{if(!current())return;host.researchPapersOpen=!host.researchPapersOpen;host.researchRefresh();if(host.researchPapersOpen)host.$('#researchPapers')?.focus({preventScroll:true})}}>文献 · {host.researchSession.candidates?.length||0}</button>}
+  {host.researchSession&&<button type="button" className="research-papers-toggle" aria-expanded={!!host.researchPapersOpen} onClick={()=>{if(!current())return;togglePapers()}}>文献 · {host.researchSession.candidates?.length||0}</button>}
  </>;
 }
 function NativeProcess({node}){const ref=useRef(null);useLayoutEffect(()=>{if(node)ref.current.append(node);return()=>node?.remove()},[node]);return node?<div ref={ref} style={{display:'contents'}}/>:null}
@@ -27,7 +27,7 @@ export function createResearchChrome(host,ports){
   flushSync(()=>{view.unmount=mountReact(node,render(view.current))});return node;
  }
  return {
-  toolbar:()=>mount('div','research-toolbar',current=><Toolbar host={host} management={management} current={current}/>),
+  toolbar:()=>mount('div','research-toolbar',current=><Toolbar host={host} togglePapers={()=>{host.researchPapersOpen=!host.researchPapersOpen;host.researchRefresh();if(host.researchPapersOpen)host.$('#researchPapers')?.focus({preventScroll:true})}} management={management} current={current}/>),
   hero:()=>mount('div','research-hero',()=> <h2>你想研究什么问题？</h2>),
   status(){const node=mount('p','research-status',()=>host.researchLoading?'正在恢复对话…':host.researchStage==='reading'?'正在提取附件文字…':host.researchStage==='importing'?'正在入库…':host.researchMode==='search'?'正在检索并整理文献…':'正在回复…');node.setAttribute('role','status');node.setAttribute('aria-live','polite');return node},
   pending(){const process=host.researchObserver&&host.researchConversation.pending.process?ports.researchProcessPanel(host.researchConversation.pending.process,{live:true,key:'pending:'+host.researchConversation.pending.requestId}):null;return mount('div','research-pending',current=><Pending host={host} ports={ports} current={current} process={process}/>)},

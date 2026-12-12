@@ -7,7 +7,7 @@ function Discovery({runtime,ports,view}){
  const [query,setQuery]=useState(runtime.discoveryQuery||''),composing=useRef(false);
  useEffect(()=>{if(!composing.current)setQuery(runtime.discoveryQuery||'')},[runtime.discoveryQuery]);
  const candidates=view.ready?runtime.discoveryData?.candidates||[]:[],visible=candidates.filter(ports.matches),selected=visible.filter(c=>runtime.discoverySelection.has(c.id)),needsType=selected.some(c=>!ports.importable(c)),blocked=runtime.workspace.busy||view.loading;
- const change=(key,value)=>{if(!view.current())return;runtime[key]=value;runtime.discoverySelection.clear();view.paint()};
+ const {change}=view;
  const act=action=>{if(view.current()&&!view.loading)void action()};
  return <>
   <div className="review-heading"><h2>待审核</h2><button type="button" className="text-btn" data-allow-while-busy="true" disabled={view.loading} onClick={()=>{if(view.current())void ports.load(view.panel)}}>刷新</button></div>
@@ -33,7 +33,7 @@ export function createDiscoveryComponents(runtime,ports){
  function ensure(panel){
   const owner=runtime.session.user?.id,epoch=runtime.session.epoch;
   if(active&&(active.panel!==panel||active.owner!==owner||active.epoch!==epoch)){dispose();closeDetail()}
-  if(!active){const view={panel,owner,epoch,ready:false,loading:false,error:''};view.current=()=>active===view&&panel.isConnected&&sameSession(owner,epoch)&&runtime.route.view==='journals';view.paint=()=>paint(panel);view.observer=new MutationObserver(()=>{if(!panel.isConnected&&active===view){dispose();closeDetail()}});view.observer.observe(document.body,{childList:true,subtree:true});active=view}
+  if(!active){const view={panel,owner,epoch,ready:false,loading:false,error:''};view.change=(key,value)=>{if(!view.current())return;runtime[key]=value;runtime.discoverySelection.clear();view.paint()};view.current=()=>active===view&&panel.isConnected&&sameSession(owner,epoch)&&runtime.route.view==='journals';view.paint=()=>paint(panel);view.observer=new MutationObserver(()=>{if(!panel.isConnected&&active===view){dispose();closeDetail()}});view.observer.observe(document.body,{childList:true,subtree:true});active=view}
   return active;
  }
  function paint(panel,changes={}){const view=ensure(panel);Object.assign(view,changes);if(detail&&(detail.data!==runtime.discoveryData||!detail.current()))closeDetail();if(view.current())view.unmount=mountReact(panel,<Discovery runtime={runtime} ports={ports} view={view}/>)}

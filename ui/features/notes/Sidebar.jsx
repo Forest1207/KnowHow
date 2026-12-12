@@ -3,8 +3,8 @@ import {mountReact,unmountReact} from '../../core/react-mount.jsx';
 import {searchHitRanges} from '../../core/search.mjs';
 function Highlight({text,terms}){const parts=[];let end=0;for(const [start,next] of searchHitRanges(text,terms)){parts.push(text.slice(end,start),<mark className="search-hit" key={start}>{text.slice(start,next)}</mark>);end=next}return <>{parts}{text.slice(end)}</>}
 function Search({query,act}){const composing=useRef(false);return <input type="search" className="note-search" placeholder="搜索笔记" aria-label="搜索笔记" defaultValue={query} onCompositionStart={()=>{composing.current=true}} onCompositionEnd={event=>{composing.current=false;act('query',event.currentTarget.value)}} onInput={event=>{if(!composing.current&&!event.nativeEvent.isComposing)act('query',event.currentTarget.value)}}/>}
-function Sidebar({tab,query,entries,headings,draft,active,collapsed,terms,addIcon,current,act}){
- const tabs=useRef({}),items=useRef(null),focused=document.activeElement,restore=items.current?.contains(focused),scroll=items.current?.scrollTop;
+function Sidebar({tab,query,entries,headings,draft,active,collapsed,terms,addIcon,current,act,focused,restore,scroll}){
+ const tabs=useRef({}),items=useRef(null);
  useLayoutEffect(()=>{if(items.current&&scroll!==undefined)items.current.scrollTop=scroll;if(restore&&document.activeElement===document.body){if(focused.isConnected)focused.focus({preventScroll:true});else items.current?.parentElement?.querySelector('.note-search')?.focus({preventScroll:true})}});
  const outline=[],min=headings.length?Math.min(...headings.map(heading=>heading.level)):0;let hideBelow=Infinity;
  for(let index=0;index<headings.length;index++){const heading=headings[index];if(heading.level>hideBelow)continue;hideBelow=Infinity;const key=(draft?.id||'')+':'+heading.index+':'+heading.level+':'+heading.text,parent=headings[index+1]?.level>heading.level,isCollapsed=parent&&collapsed.has(key);outline.push({heading,key,parent,isCollapsed});if(isCollapsed)hideBelow=heading.level}
@@ -34,7 +34,8 @@ export function createNoteSidebarController(runtime){
   const act=(action,value,event)=>{if(!current())return;view.props.act(action,value,event)};
   const needle=props.query.trim().toLocaleLowerCase(),terms=runtime.oneSearchPhrase(props.query);
   const entries=props.entries.filter(note=>!needle||note.body.toLocaleLowerCase().includes(needle)).map(note=>{const title=runtime.noteTitle(note.body),snippet=String(note.body).split('\n').filter(line=>line.trim()&&!runtime.noteFence.test(line)&&!/^\s*\|?\s*:?-{3,}/.test(line)).slice(1).map(runtime.notePlain).join(' ').replace(/\s*\|\s*/g,' ').trim().slice(0,90),hit=runtime.searchHitSnippet(runtime.hiddenSearchTerms(terms,title),title,note.body);return {id:note.id,title,date:note.updatedAt?new Date(note.updatedAt).toLocaleDateString('zh-CN'):'未保存',snippet:hit||snippet}});
-  mountReact(box,<Sidebar {...props} entries={entries} terms={terms} addIcon={runtime.icons.add} current={current} act={act}/>);
+  const list=box.querySelector('#noteItems'),focused=box.ownerDocument.activeElement;
+  mountReact(box,<Sidebar {...props} focused={focused} restore={list?.contains(focused)} scroll={list?.scrollTop} entries={entries} terms={terms} addIcon={runtime.icons.add} current={current} act={act}/>);
  }
  return {render,dispose};
 }
