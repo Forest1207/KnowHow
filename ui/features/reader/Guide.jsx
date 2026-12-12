@@ -105,7 +105,7 @@ export function Guide({ model, actions, current, children }) {
             onClick={() => actions.locate(s)}
           >
             <b>
-              {actions.pageLabel(s.page)} · {s.id} <ReaderSymbol name="jump" />
+              {actions.pageLabel(s.page)}{step.sources.length > 1 && " · "+s.id} <ReaderSymbol name="jump" />
             </b>
             <span>{s.text}</span>
           </button>

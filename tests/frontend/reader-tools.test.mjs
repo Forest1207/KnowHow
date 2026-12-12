@@ -7,6 +7,13 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve}};
 async function fixture(pdf){document.body.replaceChildren();const work=document.createElement('div'),stage=document.createElement('div'),textLayer=document.createElement('div'),marks=document.createElement('div');document.body.append(work);work.append(stage);stage.append(textLayer,marks);let pageNumber=1;const options={assist:async()=>({result:'Answer [S1]'}),userId:'user'},resource={pdf,controller:new AbortController(),lib:{TextLayer:class{constructor({container}){const span=document.createElement('span');span.textContent='Original source';container.append(span);this.textDivs=[span];this.textContentItemsStr=['Original source']}async render(){}cancel(){}}}},page={streamTextContent(){return {}},cleanup(){}};const tools=readerTools({work,stage,textLayer,marks,resource,attachment:{id:'file',name:'Paper.pdf'},options,currentPage:()=>pageNumber,go:n=>{pageNumber=n}});await tools.paintText(page,{},1);const question=work.querySelector('textarea');question.value='Question';question.dispatchEvent(new window.Event('input',{bubbles:true}));const button=label=>work.querySelector('[aria-label="'+label+'"]');return {tools,work,stage,options,resource,button,currentPage:()=>pageNumber,result:()=>[...work.querySelectorAll('.reader-assist-result')].at(-1),send:async()=>{button('基于选文或本页提问').click();await tick()}}}
 try{
+await test('reader omits idle instructions without removing the accessible composer',async()=>{
+ const f=await fixture();
+ assert.equal(f.work.querySelector('.reader-assist-source'),null);
+ assert.doesNotMatch(f.work.textContent,/阅读范围|Enter 发送|和这篇文献聊聊|未选择时使用本页/);
+ assert.ok(f.button('阅读问题'));assert.ok(f.button('基于选文或本页提问'));
+ f.tools.dispose();
+});
 await test('guided reading uses real source anchors, keeps drafts and scopes follow-up to the step',async()=>{
  const f=await fixture(),requests=[]; let note;
  f.options.noteAction=body=>{note=body;return document.createElement('button')};
