@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {test} from 'node:test';
+import {buildProjectContext} from '../../lib/research-projects.mjs';
 import {runDialogue} from '../../lib/research-dialogue.mjs';
 import {persistentCreate} from '../../lib/research-store.mjs';
 
@@ -38,11 +39,11 @@ function database(t) {
   };
 }
 
-async function fixture(t, {fileOwner = owner, fileConversation = 'chat-alpha'} = {}) {
+async function fixture(t, {fileOwner = owner, fileConversation = 'chat-alpha', projectBinding = null} = {}) {
   const db = database(t);
   const now = new Date().toISOString();
   const {conversation} = await persistentCreate(db, owner, {
-    id: 'chat-alpha', kind: 'conversation', title: 'Methods', turns: [],
+    id: 'chat-alpha', kind: 'conversation', title: 'Methods', turns: [], projectBinding,
     revision: 0, latestSessionId: null, createdAt: now, updatedAt: now
   });
   const pages = [{page: 17, excerpt: 'Validation AUC was 0.846.', contextId: 'pqac-p17'}];
@@ -56,10 +57,13 @@ async function fixture(t, {fileOwner = owner, fileConversation = 'chat-alpha'} =
     const input = {
       requestId: crypto.randomUUID(), confirmed: true, mode: 'auto', answerStyle: 'auto',
       expectedProviderId: 'p', expectedModel: 'demo', expectedBaseUrl: 'https://example.org',
-      conversationId: conversation.id, revision, question, ...extra
+      conversationId: conversation.id, revision, question, projectBinding, ...extra
     };
     const result = await runDialogue({
       db, owner, input,
+      projectContextResolver:async binding=>buildProjectContext({
+        topics:[{id:'t1', title:'星系研究', question:'星系如何演化？'}]
+      },binding).text,
       callModel: async (messages, _input, options) => {
         calls.push({messages, options});
         return {model: 'demo', result: answer};
@@ -149,4 +153,16 @@ test('a failed turn does not become a user message and an empty file-only turn d
   const next=await ask('继续','好。');
   assert.equal(next.status,'complete');
   assert.deepEqual(calls[1].messages,[{role:'user',content:'继续'}]);
+});
+
+test('linked project chat supplies only project fields and the raw question',async t=>{
+  const {ask,calls}=await fixture(t,{projectBinding:{id:'t1',questionId:'core'}});
+  const question='这个问题该如何理解？';
+  const reply=await ask(question,'可以从质量和形态开始。');
+  assert.equal(reply.status,'complete');
+  assertDirect(calls[0],question);
+  assert.equal(calls[0].messages.length,2);
+  assert.deepEqual(calls[0].messages[0].content.trim().split('\n').map(line=>JSON.parse(line)),[
+    {研究项目:'星系研究'}, {问题:'星系如何演化？',状态:'研究中',类型:'question'}
+  ]);
 });
